@@ -31,9 +31,11 @@ export const MARKERS = Object.freeze({
 });
 const STATE_RE = /<!-- vnm-drift:state (.*?) -->/g;
 
-export const SCHEDULES = Object.freeze({ weekly: '17 1 * * 1', monthly: '41 1 1 * *' });
-/** @type {Readonly<Record<string, 'weekly' | 'monthly'>>} */
-export const CHECK_FOR_SCHEDULE = Object.freeze({ [SCHEDULES.weekly]: 'weekly', [SCHEDULES.monthly]: 'monthly' });
+export const SCHEDULES = Object.freeze({ weekly: '17 1 * * 1', keepalive: '17 1 * * 4', monthly: '41 1 1 * *' });
+/** @type {Readonly<Record<string, 'weekly' | 'keepalive' | 'monthly'>>} */
+export const CHECK_FOR_SCHEDULE = Object.freeze({
+  [SCHEDULES.weekly]: 'weekly', [SCHEDULES.keepalive]: 'keepalive', [SCHEDULES.monthly]: 'monthly',
+});
 
 export const QUIET_WARN_DAYS = 45;
 export const QUIET_STOP_DAYS = 60;
@@ -588,9 +590,13 @@ const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', s
 export async function main(argv, { env = process.env, log = console.log } = {}) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'cache-dir': { type: 'string' }, 'dry-run': { type: 'boolean' } }, strict: true });
   const check = positionals[0] || (env.SCHEDULE ? CHECK_FOR_SCHEDULE[env.SCHEDULE] : undefined);
-  if (check !== 'weekly' && check !== 'monthly' && check !== 'failure') {
-    log(`drift: name a check (weekly, monthly or failure)${env.SCHEDULE ? `; schedule "${env.SCHEDULE}" is not one of drift.yml's` : ''}`);
+  if (check !== 'weekly' && check !== 'monthly' && check !== 'failure' && check !== 'keepalive') {
+    log(`drift: name a check (weekly, monthly, keepalive or failure)${env.SCHEDULE ? `; schedule "${env.SCHEDULE}" is not one of drift.yml's` : ''}`);
     return 2;
+  }
+  if (check === 'keepalive') {
+    log('drift: keepalive, no check; the workflow re-saves .data/drift-cache so actions/cache keeps it between weekly checks');
+    return 0;
   }
   /** @type {GitHub} */
   let github;
