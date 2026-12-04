@@ -423,7 +423,9 @@ then commit both files. The month defaults to the current UTC one.
   (`ANALYTICS_RETENTION_DAYS`). A month that starts earlier is read from that day, and the period
   line gives the share of the month its totals cover. The month before is compared only when at
   least a quarter of it is still kept, and its totals are projected over the whole month first.
-  Run the report on the 1st or 2nd for the whole of last month; a month wholly older is refused.
+  Only a run on the 1st reads the whole of a 31-day month, so run last month's report then; a
+  month wholly older is refused. That run can't compare with the month before it, since none of
+  that month is still kept; only a report on the current month before about its 24th compares.
 - **Missing is not zero.** A dataset GraphQL couldn't answer is written as `missing: <why>`, and
   the run exits 1 with outcome `failed`; an empty dataset is zero.
 - **The month is the calendar month.** The subscription's renewal date, which starts the billing
