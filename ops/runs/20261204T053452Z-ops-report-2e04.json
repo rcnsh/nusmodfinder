@@ -1,0 +1,38 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-04T05:34:52.717Z",
+  "finishedAt": "2026-12-04T05:34:59.419Z",
+  "script": "ops:report",
+  "args": [
+    "--month",
+    "2026-11"
+  ],
+  "commit": {
+    "sha": "9e09ba44999153a969a8c3a7989e126ce2f097b4",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "Cloudflare GraphQL Analytics API",
+  "read": [
+    {
+      "what": "GraphQL Analytics queries",
+      "estimate": 1,
+      "actual": 1
+    }
+  ],
+  "written": [],
+  "requests": {
+    "/client/v4/graphql": 1
+  },
+  "versions": {},
+  "bookmark": null,
+  "details": {
+    "month": "2026-11",
+    "report": "ops/reports/2026-11.md",
+    "flags": 2,
+    "missing": []
+  },
+  "exitCode": 0,
+  "message": "2 flags",
+  "outcome": "ok"
+}
