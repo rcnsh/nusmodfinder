@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  LABELS, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextAcadYear, nextYearIssue,
-  parseState, pendingIssue, quietIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
+  LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextAcadYear, nextYearIssue,
+  main, parseState, pendingIssue, quietIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
 } from '../scripts/drift.mjs';
 
 const YEAR = '2026-2027';
@@ -485,5 +485,22 @@ describe('the GitHub client', () => {
     const gh = githubRest({ repo: 'o/r', token: 'ghs_secret', fetchImpl: async () => new Response('{"message":"Bad credentials"}', { status: 401 }) });
     await expect(gh.createIssue({ title: 't', body: 'b', labels: [] })).rejects.toThrow(/POST \/repos\/o\/r\/issues -> HTTP 401/);
     await expect(gh.createIssue({ title: 't', body: 'b', labels: [] })).rejects.not.toThrow(/ghs_secret/);
+  });
+});
+
+describe('main', () => {
+  it('does nothing on the keepalive schedule: no token, no fetch, exit 0', async () => {
+    /** @type {string[]} */
+    const lines = [];
+    const code = await main([], { env: { SCHEDULE: SCHEDULES.keepalive }, log: (l) => lines.push(l) });
+    expect(code).toBe(0);
+    expect(lines.join('\n')).toMatch(/keepalive/);
+  });
+
+  it('refuses a schedule drift.yml does not have', async () => {
+    /** @type {string[]} */
+    const lines = [];
+    expect(await main([], { env: { SCHEDULE: '0 0 * * *' }, log: (l) => lines.push(l) })).toBe(2);
+    expect(lines.join('\n')).toMatch(/not one of drift.yml's/);
   });
 });

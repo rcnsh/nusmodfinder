@@ -14,13 +14,15 @@ describe('the drift workflow', () => {
     expect(code.match(/permissions:/g)).toHaveLength(1);
   });
 
-  it('runs weekly and monthly on a schedule, and by hand', () => {
+  it('runs weekly, keepalive and monthly on a schedule, and by hand', () => {
     const crons = [...code.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]);
-    expect(crons).toHaveLength(2);
-    expect(crons.map((c) => CHECK_FOR_SCHEDULE[c]).sort()).toEqual(['monthly', 'weekly']);
+    expect(crons).toHaveLength(3);
+    expect(crons.map((c) => CHECK_FOR_SCHEDULE[c]).sort()).toEqual(['keepalive', 'monthly', 'weekly']);
     const [weekly] = crons.filter((c) => CHECK_FOR_SCHEDULE[c] === 'weekly');
+    const [keepalive] = crons.filter((c) => CHECK_FOR_SCHEDULE[c] === 'keepalive');
     const [monthly] = crons.filter((c) => CHECK_FOR_SCHEDULE[c] === 'monthly');
     expect(weekly.split(' ').slice(2)).toEqual(['*', '*', expect.stringMatching(/^[0-6]$/)]);
+    expect(keepalive.split(' ').slice(2)).toEqual(['*', '*', expect.stringMatching(/^[0-6]$/)]);
     expect(monthly.split(' ').slice(2)).toEqual(['1', '*', '*']);
     expect(code).toContain('github.event.schedule');
     expect(code).toMatch(/workflow_dispatch:/);
@@ -44,6 +46,12 @@ describe('the drift workflow', () => {
     const secrets = [...code.matchAll(/secrets\.([A-Za-z_]+)/g)].map((m) => m[1]);
     expect(secrets.length).toBeGreaterThan(0);
     expect(new Set(secrets)).toEqual(new Set(['GITHUB_TOKEN']));
+  });
+
+  it('saves the cache at most 4 days apart, inside actions/cache\'s 7-day eviction', () => {
+    const dayOf = (/** @type {string} */ check) => Number(Object.entries(CHECK_FOR_SCHEDULE).find(([, c]) => c === check)?.[0].split(' ')[4]);
+    const gap = (dayOf('keepalive') - dayOf('weekly') + 7) % 7;
+    expect(Math.max(gap, 7 - gap)).toBeLessThanOrEqual(4);
   });
 
   it('keeps the cached ETag with actions/cache', () => {

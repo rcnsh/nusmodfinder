@@ -446,6 +446,10 @@ needs no secret but the run's `GITHUB_TOKEN`.
   and a GET of next year's `moduleList.json`. It computes the data version offline as ingest does
   (`offeredModules` over HEAD's NG files, `rowHash`, `dataVersion`) and compares it with
   `src/data-version.json`.
+  - **Keepalive (Thursday 01:17 UTC).** No check: the run restores `.data/drift-cache/` and saves
+    it again. `actions/cache` evicts an entry nobody reads for 7 days, and a scheduled run can
+    start hours late, so one save a week loses the cache before the next weekly check and leaves its
+    `drift:pending` row with "no earlier copy was cached to compare with".
   - **`drift:pending`:** one issue, kept updated while they differ, with a row per check: courses
     added, removed and changed against the copy the check before saw, the D1 columns that changed,
     and catalogue-only counts. The check closes it once production's data version matches. The
