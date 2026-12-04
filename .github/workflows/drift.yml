@@ -1,6 +1,6 @@
 name: Drift
 
-# ADR 0011: the weekly NUSMods data-change check and the monthly reminder.
+# ADR 0011: the weekly NUSMods data-change check, its Thursday cache keepalive, and the monthly reminder.
 # It reads NUSMods' public API and writes issues; it makes no Cloudflare call and no live-site
 # call. The logic is in scripts/drift.mjs (tested in test/drift*.node.test.js); this file only
 # runs it. The crons must match SCHEDULES in scripts/drift.mjs.
@@ -14,7 +14,7 @@ on:
       check:
         description: Which check to run
         type: choice
-        options: [weekly, monthly]
+        options: [weekly, monthly, keepalive]
         default: weekly
 
 permissions:
