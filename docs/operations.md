@@ -422,7 +422,10 @@ then commit both files. The month defaults to the current UTC one.
   the script reads nothing older than 31 days before today's UTC midnight
   (`ANALYTICS_RETENTION_DAYS`). A month that starts earlier is read from that day, and the period
   line gives the share of the month its totals cover. The month before is compared only when at
-  least a quarter of it is still kept, and its totals are projected over the whole month first.
+  least a quarter of it is still kept, and its totals are projected over the whole month first;
+  when either month is cut short, the busiest neuron day and the CPU quantiles aren't compared, as
+  the missing days may hold the peak. A total under 25% of its allowance in the days kept is still
+  flagged when it is over 25% projected over the whole month.
   Only a run on the 1st reads the whole of a 31-day month, so run last month's report then; a
   month wholly older is refused. That run can't compare with the month before it, since none of
   that month is still kept; only a report on the current month before about its 24th compares.

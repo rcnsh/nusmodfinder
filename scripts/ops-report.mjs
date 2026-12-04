@@ -281,13 +281,16 @@ export function flagsFor(window, current, previous, prevWindow) {
     const v = m.get(current);
     if (isMissingValue(v) || m.allowance === null) continue;
     const share = v / m.allowance;
+    const whole = m.total && window.clipped ? share / window.covered : share;
     if (share > FLAG_SHARE) flags.push(`${m.label} is at ${(share * 100).toFixed(1)}% of its allowance (above ${FLAG_SHARE * 100}%).`);
+    else if (whole > FLAG_SHARE) flags.push(`${m.label} is at ${(whole * 100).toFixed(1)}% of its allowance projected over the whole month (above ${FLAG_SHARE * 100}%).`);
   }
   const prev = previousMonth(window.month);
   for (const m of MEASURES) {
     const v = m.get(current);
     const p = m.get(previous);
-    if (!prevWindow || isMissingValue(v) || isMissingValue(p)) continue;
+    if (!prevWindow || window.covered === 0 || isMissingValue(v) || isMissingValue(p)) continue;
+    if (!m.total && (window.clipped || prevWindow.clipped)) continue;
     const projected = m.total ? v / window.covered : v;
     const before = m.total ? p / prevWindow.covered : p;
     if (!(projected > before)) continue;
@@ -366,9 +369,9 @@ export function buildReport({ window, current, previous, prevWindow, generatedAt
   if (flags.length) for (const f of flags) lines.push(`- ${f}`);
   else lines.push(`None: nothing is above ${FLAG_SHARE * 100}% of its allowance${prevWindow ? `, and nothing grew on ${prev}` : ''}.`);
   const prevMissing = DATASETS.filter((k) => isMissingValue(previous[k]));
-  if (!prevWindow) lines.push('', `${prev} is not compared: less than ${MIN_COMPARED_SHARE * 100}% of it is within the ${ANALYTICS_RETENTION_DAYS} days Cloudflare's analytics keep.`);
+  if (!prevWindow) lines.push('', `${prev} is not compared: less than ${MIN_COMPARED_SHARE * 100}% of it is within the ${ANALYTICS_RETENTION_DAYS} days before today that Cloudflare's analytics still answer for.`);
   else if (prevMissing.length) lines.push('', `${prev} could not be read for ${prevMissing.join(', ')}, so those measures are not compared.`);
-  else if (prevWindow.clipped) lines.push('', `${prev} is read from ${prevWindow.dateFrom}, the oldest day Cloudflare's analytics keep, and its totals are projected over its whole month.`);
+  else if (prevWindow.clipped) lines.push('', `${prev} is read from ${prevWindow.dateFrom}, the oldest day Cloudflare's analytics keep, and its totals are projected over its whole month; the busiest day and the CPU quantiles are not compared.`);
   if (missing.length) lines.push('', `**Missing for ${window.month}:** ${missing.join(', ')}. A missing dataset is not zero; rerun once the cause above is fixed.`);
   return { markdown: `${lines.join('\n')}\n`, flags, missing };
 }

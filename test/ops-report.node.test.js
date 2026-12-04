@@ -341,7 +341,7 @@ describe('Cloudflare\'s 31 days of analytics', () => {
     expect(cf.calls[0].body.variables).toMatchObject({ from: '2026-11-03T00:00:00Z', dateFrom: '2026-11-03', dateTo: '2026-11-30' });
     const r = /** @type {string} */ (report);
     expect(r).toContain('2026-11-03 to 2026-11-30 (UTC), to the end of the month; the days before are older than Cloudflare\'s analytics keep, so totals cover 93.3% of the month');
-    expect(r).toContain('2026-10 is not compared: less than 25% of it is within the 31 days Cloudflare\'s analytics keep.');
+    expect(r).toContain('2026-10 is not compared: less than 25% of it is within the 31 days before today that Cloudflare\'s analytics still answer for.');
     expect(r).toContain('None: nothing is above 25% of its allowance.');
     expect(r).not.toMatch(/could not be read/);
     expect(JSON.parse(/** @type {string} */ (record))).toMatchObject({ outcome: 'ok', read: [{ estimate: 1, actual: 1 }] });
@@ -352,8 +352,22 @@ describe('Cloudflare\'s 31 days of analytics', () => {
     const { report } = await run(['--month', '2026-11'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
     expect(cf.calls[1].body.variables).toMatchObject({ from: '2026-10-20T00:00:00Z', to: '2026-10-31T23:59:59Z' });
     const r = /** @type {string} */ (report);
-    expect(r).toContain('2026-10 is read from 2026-10-20, the oldest day Cloudflare\'s analytics keep, and its totals are projected over its whole month.');
+    expect(r).toContain('2026-10 is read from 2026-10-20, the oldest day Cloudflare\'s analytics keep, and its totals are projected over its whole month; the busiest day and the CPU quantiles are not compared.');
+    expect(r).not.toMatch(/busiest day grew|p50 grew|p99 grew/);
     expect(r).toMatch(/- Worker requests grew 22% on 2026-10, projected over the whole month \(483,690 → 591,268\)/);
+  });
+
+  it('flags a total that is under 25% of its allowance in the days kept but over it projected over the whole month', async () => {
+    const over = { workersAccount: [{ dimensions: { scriptName: 'x' }, sum: { requests: 1000, errors: 0, cpuTimeUs: 7_200_000_000 } }] };
+    const cf = fakeCloudflare([answer({ over })], '2026-12-04T05:25:00Z');
+    const { report } = await run(['--month', '2026-11'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(report).toMatch(/- Worker CPU is at 25\.7% of its allowance projected over the whole month \(above 25%\)/);
+  });
+
+  it('compares nothing for a current month with no time in it yet', async () => {
+    const cf = fakeCloudflare([answer(), answer()], '2026-12-01T00:00:00Z');
+    const { report } = await run([], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(report).not.toMatch(/Infinity|NaN|^- .* grew /m);
   });
 
   it('refuses a month wholly older than Cloudflare keeps, before any call', async () => {
