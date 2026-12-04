@@ -14,6 +14,9 @@ export const WORKER = 'nusmodfinder';
 export const DATABASE_NAME = 'nusmods-apac';
 export const MIN_SPACING_MS = 4000;
 export const FLAG_SHARE = 0.25;
+export const ANALYTICS_RETENTION_DAYS = 31;
+export const MIN_COMPARED_SHARE = 0.25;
+const DAY_MS = 86_400_000;
 
 export const ALLOWANCES = Object.freeze({
   workerRequests: 10_000_000,
@@ -62,35 +65,56 @@ export const DATASETS = /** @type {const} */ (['workersAccount', 'worker', 'work
  *   d1: { rowsRead: number, rowsWritten: number, db: { rowsRead: number, rowsWritten: number } } | Missing,
  *   ai: { total: number, busiest: { date: string | null, neurons: number } } | Missing,
  * }} Usage
- * @typedef {{ month: string, from: string, to: string, dateFrom: string, dateTo: string, complete: boolean, elapsed: number }} MonthWindow
+ * @typedef {{ month: string, from: string, to: string, dateFrom: string, dateTo: string, complete: boolean, clipped: boolean,
+ *   covered: number }} MonthWindow
  */
 
 const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
 const isoSeconds = (/** @type {Date} */ d) => d.toISOString().replace(/\.\d+Z$/, 'Z');
 
 /**
+ * @param {Date} now
+ * @param {number} [retentionDays]
+ */
+export const oldestReadable = (now, retentionDays = ANALYTICS_RETENTION_DAYS) =>
+  Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - retentionDays * DAY_MS;
+
+/**
  * @param {string} month
  * @param {Date} now
+ * @param {{ retentionDays?: number }} [o]
  * @returns {MonthWindow}
  */
-export function monthWindow(month, now) {
+export function monthWindow(month, now, { retentionDays = ANALYTICS_RETENTION_DAYS } = {}) {
   const m = /^(\d{4})-(\d{2})$/.exec(month);
   if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw new Error(`--month must be yyyy-mm, not "${month}"`);
   const start = Date.UTC(Number(m[1]), Number(m[2]) - 1, 1);
   const end = Date.UTC(Number(m[1]), Number(m[2]), 1);
   if (start > now.getTime()) throw new Error(`${month} is in the future`);
+  const oldest = oldestReadable(now, retentionDays);
+  if (end <= oldest) {
+    throw new Error(`${month} is older than Cloudflare's analytics keep: nothing before ${new Date(oldest).toISOString().slice(0, 10)} can be read`);
+  }
+  const from = Math.max(start, oldest);
   const complete = end <= now.getTime();
   const to = complete ? new Date(end - 1000) : now;
   return {
     month,
-    from: isoSeconds(new Date(start)),
+    from: isoSeconds(new Date(from)),
     to: isoSeconds(to),
-    dateFrom: new Date(start).toISOString().slice(0, 10),
+    dateFrom: new Date(from).toISOString().slice(0, 10),
     dateTo: to.toISOString().slice(0, 10),
     complete,
-    elapsed: complete ? 1 : (now.getTime() - start) / (end - start),
+    clipped: from > start,
+    covered: ((complete ? end : now.getTime()) - from) / (end - start),
   };
 }
+
+/** @param {string} month */
+const monthEnd = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return Date.UTC(y, m, 1);
+};
 
 /** @param {string} month */
 export function previousMonth(month) {
@@ -247,9 +271,10 @@ const MEASURES = [
  * @param {MonthWindow} window
  * @param {Usage} current
  * @param {Usage} previous
+ * @param {MonthWindow | null} prevWindow
  * @returns {string[]}
  */
-export function flagsFor(window, current, previous) {
+export function flagsFor(window, current, previous, prevWindow) {
   /** @type {string[]} */
   const flags = [];
   for (const m of MEASURES) {
@@ -262,27 +287,32 @@ export function flagsFor(window, current, previous) {
   for (const m of MEASURES) {
     const v = m.get(current);
     const p = m.get(previous);
-    if (isMissingValue(v) || isMissingValue(p)) continue;
-    const projected = window.complete || !m.total ? v : v / window.elapsed;
-    if (!(projected > p)) continue;
-    const growth = p === 0 ? 'from zero' : `${Math.round((projected / p - 1) * 100)}%`;
-    const how = projected === v ? '' : ', projected over the whole month';
-    flags.push(`${m.label} grew ${growth} on ${prev}${how} (${fmt(p, m.digits)}${m.unit} → ${fmt(projected, m.digits)}${m.unit}).`);
+    if (!prevWindow || isMissingValue(v) || isMissingValue(p)) continue;
+    const projected = m.total ? v / window.covered : v;
+    const before = m.total ? p / prevWindow.covered : p;
+    if (!(projected > before)) continue;
+    const growth = before === 0 ? 'from zero' : `${Math.round((projected / before - 1) * 100)}%`;
+    const how = projected === v && before === p ? '' : ', projected over the whole month';
+    flags.push(`${m.label} grew ${growth} on ${prev}${how} (${fmt(before, m.digits)}${m.unit} → ${fmt(projected, m.digits)}${m.unit}).`);
   }
   return flags;
 }
 
 /**
- * @param {{ window: MonthWindow, current: Usage, previous: Usage, generatedAt: Date, commit: string | null }} o
+ * @param {{ window: MonthWindow, current: Usage, previous: Usage, prevWindow: MonthWindow | null, generatedAt: Date, commit: string | null }} o
  * @returns {{ markdown: string, flags: string[], missing: string[] }}
  */
-export function buildReport({ window, current, previous, generatedAt, commit }) {
+export function buildReport({ window, current, previous, prevWindow, generatedAt, commit }) {
   const prev = previousMonth(window.month);
   const lines = [];
   const missing = DATASETS.filter((k) => isMissingValue(current[k]));
-  const period = window.complete
-    ? `${window.dateFrom} to ${window.dateTo} (UTC), the whole month`
-    : `${window.dateFrom} to ${window.to.slice(0, 10)} ${window.to.slice(11, 16)} (UTC), month to date`;
+  const span = window.complete
+    ? `${window.dateFrom} to ${window.dateTo} (UTC)`
+    : `${window.dateFrom} to ${window.to.slice(0, 10)} ${window.to.slice(11, 16)} (UTC)`;
+  const how = window.clipped
+    ? `${window.complete ? 'to the end of the month' : 'month to date'}; the days before are older than Cloudflare's analytics keep, so totals cover ${pct(window.covered)} of the month and allowance shares are of that part`
+    : window.complete ? 'the whole month' : 'month to date';
+  const period = `${span}, ${how}`;
   lines.push(`# Usage report: ${window.month}`, '');
   lines.push(`- **Period:** ${period}.`);
   lines.push(`- **Generated:** ${isoSeconds(generatedAt)} by \`npm run ops:report\`${commit ? ` at \`${commit.slice(0, 7)}\`` : ''}, from Cloudflare's GraphQL Analytics API.`);
@@ -331,12 +361,14 @@ export function buildReport({ window, current, previous, generatedAt, commit }) 
     for (const s of ws) lines.push(`| ${s.status} | ${fmt(s.requests)} |`);
   }
 
-  const flags = flagsFor(window, current, previous);
+  const flags = flagsFor(window, current, previous, prevWindow);
   lines.push('', '## Flags', '');
   if (flags.length) for (const f of flags) lines.push(`- ${f}`);
-  else lines.push(`None: nothing is above ${FLAG_SHARE * 100}% of its allowance, and nothing grew on ${prev}.`);
+  else lines.push(`None: nothing is above ${FLAG_SHARE * 100}% of its allowance${prevWindow ? `, and nothing grew on ${prev}` : ''}.`);
   const prevMissing = DATASETS.filter((k) => isMissingValue(previous[k]));
-  if (prevMissing.length) lines.push('', `${prev} could not be read for ${prevMissing.join(', ')}, so those measures are not compared.`);
+  if (!prevWindow) lines.push('', `${prev} is not compared: less than ${MIN_COMPARED_SHARE * 100}% of it is within the ${ANALYTICS_RETENTION_DAYS} days Cloudflare's analytics keep.`);
+  else if (prevMissing.length) lines.push('', `${prev} could not be read for ${prevMissing.join(', ')}, so those measures are not compared.`);
+  else if (prevWindow.clipped) lines.push('', `${prev} is read from ${prevWindow.dateFrom}, the oldest day Cloudflare's analytics keep, and its totals are projected over its whole month.`);
   if (missing.length) lines.push('', `**Missing for ${window.month}:** ${missing.join(', ')}. A missing dataset is not zero; rerun once the cause above is fixed.`);
   return { markdown: `${lines.join('\n')}\n`, flags, missing };
 }
@@ -347,13 +379,14 @@ export function buildReport({ window, current, previous, generatedAt, commit }) 
  *   env?: Record<string, string | undefined>, exec?: import('./d1-read.mjs').Exec, fetchImpl?: typeof fetch,
  *   sleep?: (ms: number) => Promise<void>, now?: () => Date, log?: (line: string) => void, outDir?: string,
  *   runsDir?: string, databaseId?: string, accountCacheFile?: string, commit?: import('./run-record.mjs').CommitState,
+ *   retentionDays?: number,
  * }} [deps]
  * @returns {Promise<{ exitCode: number, path: string | null, flags: string[] }>}
  */
 export async function opsReport(argv, deps = {}) {
   const {
     env = process.env, fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => new Date(),
-    log = console.log, outDir = OUT_DIR, runsDir, commit, exec = runCommand, accountCacheFile,
+    log = console.log, outDir = OUT_DIR, runsDir, commit, exec = runCommand, accountCacheFile, retentionDays = ANALYTICS_RETENTION_DAYS,
   } = deps;
   /** @type {{ month?: string }} */
   let values;
@@ -366,11 +399,15 @@ export async function opsReport(argv, deps = {}) {
   const started = now();
   /** @type {MonthWindow} */
   let window;
-  /** @type {MonthWindow} */
-  let prevWindow;
+  /** @type {MonthWindow | null} */
+  let prevWindow = null;
   try {
-    window = monthWindow(values.month ?? currentMonth(started), started);
-    prevWindow = monthWindow(previousMonth(window.month), started);
+    window = monthWindow(values.month ?? currentMonth(started), started, { retentionDays });
+    const before = previousMonth(window.month);
+    if (monthEnd(before) > oldestReadable(started, retentionDays)) {
+      const w = monthWindow(before, started, { retentionDays });
+      if (w.covered >= MIN_COMPARED_SHARE) prevWindow = w;
+    }
   } catch (err) {
     log(`ops:report: ${/** @type {Error} */ (err).message}`);
     return { exitCode: 2, path: null, flags: [] };
@@ -409,10 +446,13 @@ export async function opsReport(argv, deps = {}) {
       return parseUsage(res, { databaseId, token });
     };
     const current = await usageFor(window);
-    const previous = await usageFor(prevWindow);
-    run.read('GraphQL Analytics queries', { estimate: 2, actual: 2 });
+    /** @type {Missing} */
+    const unread = { missing: 'older than Cloudflare\'s analytics keep' };
+    const previous = prevWindow ? await usageFor(prevWindow) : { workersAccount: unread, worker: unread, workerStatus: unread, d1: unread, ai: unread };
+    const calls = prevWindow ? 2 : 1;
+    run.read('GraphQL Analytics queries', { estimate: calls, actual: calls });
 
-    const { markdown, flags, missing } = buildReport({ window, current, previous, generatedAt: started, commit: run.data.commit.sha });
+    const { markdown, flags, missing } = buildReport({ window, current, previous, prevWindow, generatedAt: started, commit: run.data.commit.sha });
     mkdirSync(outDir, { recursive: true });
     const path = join(outDir, `${window.month}.md`);
     writeFileSync(path, redact(markdown, token));
