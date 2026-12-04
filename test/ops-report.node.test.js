@@ -1,10 +1,10 @@
 // @ts-check
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  ALLOWANCES, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport, previousMonth,
+  ALLOWANCES, ANALYTICS_RETENTION_DAYS, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport, previousMonth,
 } from '../scripts/ops-report.mjs';
 
 const TOKEN = 'cf-test-token-0123456789abcdefSECRET';
@@ -12,6 +12,7 @@ const DB = 'de4527ff-19ec-4a5b-9c5c-4d1791078b25';
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const ENV = { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT };
 const COMMIT = { sha: 'a'.repeat(40), dirty: false, diffSha256: null };
+const KEEP_ALL = { retentionDays: 100_000 };
 
 /** @type {string} */
 let dir;
@@ -48,9 +49,12 @@ function answer({ scale = 1, over = {}, errors } = {}) {
   return { data: { viewer: { accounts: [account] } }, ...(errors ? { errors } : {}) };
 }
 
-/** @param {unknown[]} answers */
-function fakeCloudflare(answers) {
-  let t = Date.parse('2026-11-12T03:00:00Z');
+/**
+ * @param {unknown[]} answers
+ * @param {string} [at]
+ */
+function fakeCloudflare(answers, at = '2026-11-12T03:00:00Z') {
+  let t = Date.parse(at);
   /** @type {{ url: string, init: RequestInit, at: number, body: any }[]} */
   const calls = [];
   /** @type {typeof fetch} */
@@ -72,18 +76,18 @@ function fakeCloudflare(answers) {
 /**
  * @param {string[]} argv
  * @param {ReturnType<typeof fakeCloudflare>} cf
- * @param {{ env?: Record<string, string | undefined>, exec?: import('../scripts/d1-read.mjs').Exec }} [o]
+ * @param {{ env?: Record<string, string | undefined>, exec?: import('../scripts/d1-read.mjs').Exec, retentionDays?: number }} [o]
  */
-async function run(argv, cf, { env = ENV, exec } = {}) {
+async function run(argv, cf, { env = ENV, exec, retentionDays = KEEP_ALL.retentionDays } = {}) {
   /** @type {string[]} */
   const logs = [];
   const result = await opsReport(argv, {
     env, exec: exec ?? (async () => { throw new Error('exec must not run when the env has a token and an account'); }),
     accountCacheFile: join(dir, 'no-wrangler-account.json'),
     fetchImpl: cf.fetchImpl, sleep: cf.sleep, now: cf.now, log: (l) => logs.push(l),
-    outDir: join(dir, 'ops'), runsDir: join(dir, 'runs'), databaseId: DB, commit: COMMIT,
+    outDir: join(dir, 'ops'), runsDir: join(dir, 'runs'), databaseId: DB, commit: COMMIT, retentionDays,
   });
-  const runs = readdirSync(join(dir, 'runs'));
+  const runs = existsSync(join(dir, 'runs')) ? readdirSync(join(dir, 'runs')) : [];
   const record = runs.length === 1 ? readFileSync(join(dir, 'runs', runs[0]), 'utf8') : null;
   const report = result.path ? readFileSync(result.path, 'utf8') : null;
   return { result, logs, runs, record, report };
@@ -91,21 +95,33 @@ async function run(argv, cf, { env = ENV, exec } = {}) {
 
 describe('the month', () => {
   it('a past month is complete, from its first second to its last', () => {
-    expect(monthWindow('2026-10', new Date('2026-11-12T03:00:00Z'))).toMatchObject({
+    expect(monthWindow('2026-10', new Date('2026-11-12T03:00:00Z'), KEEP_ALL)).toMatchObject({
       month: '2026-10', from: '2026-10-01T00:00:00Z', to: '2026-10-31T23:59:59Z', dateFrom: '2026-10-01', dateTo: '2026-10-31', complete: true,
     });
   });
 
   it('the current month runs to now and is not complete', () => {
-    const w = monthWindow('2026-11', new Date('2026-11-12T03:00:00Z'));
+    const w = monthWindow('2026-11', new Date('2026-11-12T03:00:00Z'), KEEP_ALL);
     expect(w).toMatchObject({ from: '2026-11-01T00:00:00Z', to: '2026-11-12T03:00:00Z', dateFrom: '2026-11-01', dateTo: '2026-11-12', complete: false });
-    expect(w.elapsed).toBeCloseTo((11 * 24 + 3) / (30 * 24), 6);
+    expect(w.covered).toBeCloseTo((11 * 24 + 3) / (30 * 24), 6);
   });
 
   it('refuses a future month and a malformed one', () => {
     expect(() => monthWindow('2026-12', new Date('2026-11-12T03:00:00Z'))).toThrow(/future/);
     expect(() => monthWindow('2026-13', new Date('2026-11-12T03:00:00Z'))).toThrow(/yyyy-mm/);
     expect(() => monthWindow('26-11', new Date('2026-11-12T03:00:00Z'))).toThrow(/yyyy-mm/);
+  });
+
+  it('starts no earlier than Cloudflare keeps analytics: 31 days before today, at midnight UTC', () => {
+    expect(ANALYTICS_RETENTION_DAYS).toBe(31);
+    const w = monthWindow('2026-11', new Date('2026-12-04T05:25:00Z'));
+    expect(w).toMatchObject({ from: '2026-11-03T00:00:00Z', to: '2026-11-30T23:59:59Z', dateFrom: '2026-11-03', complete: true, clipped: true });
+    expect(w.covered).toBeCloseTo(28 / 30, 6);
+    expect(monthWindow('2026-11', new Date('2026-12-01T01:41:00Z'))).toMatchObject({ from: '2026-11-01T00:00:00Z', clipped: false, covered: 1 });
+  });
+
+  it('refuses a month wholly older than Cloudflare keeps', () => {
+    expect(() => monthWindow('2026-10', new Date('2026-12-04T05:25:00Z'))).toThrow(/older than Cloudflare's analytics keep/);
   });
 
   it('the previous month crosses a year', () => {
@@ -313,5 +329,52 @@ describe('the token', () => {
       outDir: join(dir, 'ops'), runsDir: join(dir, 'runs'), databaseId: DB, commit: COMMIT,
     })).resolves.toMatchObject({ exitCode: 2 });
     expect(cf.calls).toHaveLength(0);
+  });
+});
+
+describe('Cloudflare\'s 31 days of analytics', () => {
+  it('a late report reads what is kept, says so, and skips a previous month too little of which is left', async () => {
+    const cf = fakeCloudflare([answer()], '2026-12-04T05:25:00Z');
+    const { result, report, record } = await run(['--month', '2026-11'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(result.exitCode).toBe(0);
+    expect(cf.calls).toHaveLength(1);
+    expect(cf.calls[0].body.variables).toMatchObject({ from: '2026-11-03T00:00:00Z', dateFrom: '2026-11-03', dateTo: '2026-11-30' });
+    const r = /** @type {string} */ (report);
+    expect(r).toContain('2026-11-03 to 2026-11-30 (UTC), to the end of the month; the days before are older than Cloudflare\'s analytics keep, so totals cover 93.3% of the month');
+    expect(r).toContain('2026-10 is not compared: less than 25% of it is within the 31 days before today that Cloudflare\'s analytics still answer for.');
+    expect(r).toContain('None: nothing is above 25% of its allowance.');
+    expect(r).not.toMatch(/could not be read/);
+    expect(JSON.parse(/** @type {string} */ (record))).toMatchObject({ outcome: 'ok', read: [{ estimate: 1, actual: 1 }] });
+  });
+
+  it('a previous month partly kept is projected over its whole month before it is compared', async () => {
+    const cf = fakeCloudflare([answer(), answer({ scale: 0.5 })], '2026-11-20T00:00:00Z');
+    const { report } = await run(['--month', '2026-11'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(cf.calls[1].body.variables).toMatchObject({ from: '2026-10-20T00:00:00Z', to: '2026-10-31T23:59:59Z' });
+    const r = /** @type {string} */ (report);
+    expect(r).toContain('2026-10 is read from 2026-10-20, the oldest day Cloudflare\'s analytics keep, and its totals are projected over its whole month; the busiest day and the CPU quantiles are not compared.');
+    expect(r).not.toMatch(/busiest day grew|p50 grew|p99 grew/);
+    expect(r).toMatch(/- Worker requests grew 22% on 2026-10, projected over the whole month \(483,690 → 591,268\)/);
+  });
+
+  it('flags a total that is under 25% of its allowance in the days kept but over it projected over the whole month', async () => {
+    const over = { workersAccount: [{ dimensions: { scriptName: 'x' }, sum: { requests: 1000, errors: 0, cpuTimeUs: 7_200_000_000 } }] };
+    const cf = fakeCloudflare([answer({ over })], '2026-12-04T05:25:00Z');
+    const { report } = await run(['--month', '2026-11'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(report).toMatch(/- Worker CPU is at 25\.7% of its allowance projected over the whole month \(above 25%\)/);
+  });
+
+  it('compares nothing for a current month with no time in it yet', async () => {
+    const cf = fakeCloudflare([answer(), answer()], '2026-12-01T00:00:00Z');
+    const { report } = await run([], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(report).not.toMatch(/Infinity|NaN|^- .* grew /m);
+  });
+
+  it('refuses a month wholly older than Cloudflare keeps, before any call', async () => {
+    const cf = fakeCloudflare([answer()], '2026-12-04T05:25:00Z');
+    const { result, logs } = await run(['--month', '2026-10'], cf, { retentionDays: ANALYTICS_RETENTION_DAYS });
+    expect(result.exitCode).toBe(2);
+    expect(cf.calls).toHaveLength(0);
+    expect(logs.join('\n')).toMatch(/2026-10 is older than Cloudflare's analytics keep: nothing before 2026-11-03 can be read/);
   });
 });

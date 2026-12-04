@@ -322,7 +322,7 @@ export function reminderIssue({ month, today, lastCommit, ngUpdatedAsAt, acadYea
     `- [ ] The Registrar's list of courses offered to Non-Graduating (NG) students: is its "updated as at" later than ${ngUpdatedAsAt ?? 'the one recorded'} (\`data/ng-courses-${acadYear}.json\`), or is a new semester's list out?`,
     `- [ ] The Registrar's course restrictions for NG students: a revision later than the one in \`data/ng-sources-${acadYear}.json\`?`,
     '- [ ] YST\'s pages of courses for NUS non-music majors: a new semester\'s page?',
-    `- [ ] Last month's usage report, on the Mac: \`npm run ops:report -- --month ${report}\`, then commit \`ops/reports/${report}.md\` and its run record.`,
+    `- [ ] Last month's usage report, on the Mac on the 1st, before the start of the month ages out of the 32 days of analytics kept: \`npm run ops:report -- --month ${report}\`, then commit \`ops/reports/${report}.md\` and its run record.`,
     '',
     'A changed source is a revision: "A mid-year revision" in `docs/year-refresh/README.md`. The weekly check covers NUSMods.',
     ...(note ? ['', note] : []),

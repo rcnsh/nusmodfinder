@@ -408,8 +408,8 @@ usage report to `ops/reports/<month>.md`, with a run record. Run it on the Mac m
 monthly reminder issue asks for last month's) and after a deploy that changes the search path,
 then commit both files. The month defaults to the current UTC one.
 
-- **What it reads.** Cloudflare's GraphQL Analytics API: two calls, one combined query for the
-  month and one for the month before, at least 4 s apart. Account-wide Worker requests and CPU
+- **What it reads.** Cloudflare's GraphQL Analytics API: one combined query for the month and,
+  when it is compared, one for the month before, at least 4 s apart. Account-wide Worker requests and CPU
   (`workersInvocationsAdaptive`), D1 rows read and written (`d1AnalyticsAdaptiveGroups`) and
   Workers AI neurons by day (`aiInferenceAdaptiveGroups`), each against Workers Paid's allowance
   (`ALLOWANCES` in the script, which cites the pricing pages). Then this Worker's share: requests,
@@ -418,6 +418,17 @@ then commit both files. The month defaults to the current UTC one.
   account-wide measures, and this Worker's requests, CPU, CPU p50 and p99, exceptions, 4xx and 5xx
   responses and database rows. Totals in a month in progress are projected over the whole month
   before they are compared; the busiest neuron day and the quantiles are not.
+- **Cloudflare keeps 32 days of analytics,** and refuses a query that reaches further back, so
+  the script reads nothing older than 31 days before today's UTC midnight
+  (`ANALYTICS_RETENTION_DAYS`). A month that starts earlier is read from that day, and the period
+  line gives the share of the month its totals cover. The month before is compared only when at
+  least a quarter of it is still kept, and its totals are projected over the whole month first;
+  when either month is cut short, the busiest neuron day and the CPU quantiles aren't compared, as
+  the missing days may hold the peak. A total under 25% of its allowance in the days kept is still
+  flagged when it is over 25% projected over the whole month.
+  Only a run on the 1st reads the whole of a 31-day month, so run last month's report then; a
+  month wholly older is refused. That run can't compare with the month before it, since none of
+  that month is still kept; only a report on the current month before about its 24th compares.
 - **Missing is not zero.** A dataset GraphQL couldn't answer is written as `missing: <why>`, and
   the run exits 1 with outcome `failed`; an empty dataset is zero.
 - **The month is the calendar month.** The subscription's renewal date, which starts the billing
