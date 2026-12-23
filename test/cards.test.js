@@ -1,10 +1,11 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import cardsFile from './fixtures/cards.json';
 import { HASHES_SQL } from '../src/admin-hashes.js';
 import { cards } from '../src/cards.js';
 import { RESULT_COLUMNS } from '../src/modules.js';
+import { VERSION_MEMORY_MS, forgetCardsMatch } from '../src/search.js';
 import { TEST_INGEST_SECRET, adminCall, callJson, fixture, seed } from './helpers.js';
 import { recordingDb } from './regressions/support.js';
 
@@ -51,6 +52,37 @@ describe('result cards in the Worker', () => {
     expect(rowReads(log)).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('meta down'));
     warn.mockRestore();
+  });
+});
+
+describe('the remembered version check', () => {
+  /** @type {import('./fakes.js').Fakes} */
+  let fakes;
+  beforeAll(async () => { fakes = await seed({ facets: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** @param {string} query */
+  const versionReads = async (query) => {
+    /** @type {import('./regressions/support.js').DbCall[]} */
+    const log = [];
+    const { body } = await callJson(`/search?mode=lexical&q=${query}`, { fakes, env: { DB: recordingDb(log) }, keepVersion: true });
+    expect(body.count).toBeGreaterThan(0);
+    return log.filter((c) => c.sql.includes('FROM meta')).length;
+  };
+
+  it('a match is remembered for 30 s, then read again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    forgetCardsMatch();
+    expect(await versionReads('machine%20learning')).toBe(1);
+    expect(await versionReads('statistics')).toBe(0);
+    vi.setSystemTime(Date.now() + VERSION_MEMORY_MS);
+    expect(await versionReads('programming')).toBe(1);
+  });
+
+  it('a mismatch is never remembered', async () => {
+    forgetCardsMatch();
+    await env.DB.prepare("UPDATE meta SET value = 'other' WHERE key = 'data_version'").run();
+    expect(await versionReads('machine%20learning')).toBe(1);
+    expect(await versionReads('statistics')).toBe(1);
   });
 });
 

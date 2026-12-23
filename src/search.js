@@ -450,6 +450,9 @@ async function denseRun(env, texts, trace, cache, then) {
 const D1_PARAMS = 100;
 const STANDBY_NG_DEPTH = 100;
 const VERSION_TIMEOUT_MS = 1000;
+export const VERSION_MEMORY_MS = 30_000;
+let cardsMatchUntil = 0;
+export function forgetCardsMatch() { cardsMatchUntil = 0; }
 
 /**
  * @param {D1DatabaseSession} db
@@ -457,11 +460,14 @@ const VERSION_TIMEOUT_MS = 1000;
  * @returns {Promise<boolean>}
  */
 async function cardsMatchD1(db, trace) {
+  if (Date.now() < cardsMatchUntil) return true;
   try {
     const res = /** @type {D1Result<{ value: string }>} */ (await trace.time('version', () =>
       withTimeout('D1', VERSION_TIMEOUT_MS, () => storedVersionStatement(db).all())));
     trace.d1Result(res);
-    return res.results[0]?.value === cards().dataVersion;
+    const match = res.results[0]?.value === cards().dataVersion;
+    if (match) cardsMatchUntil = Date.now() + VERSION_MEMORY_MS;
+    return match;
   } catch (err) {
     console.warn(`cards unavailable, reading D1: ${/** @type {any} */ (err)?.message ?? err}`);
     return false;

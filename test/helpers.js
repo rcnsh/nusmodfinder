@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import worker from '../src/index.js';
 import { DEFAULT_MODEL } from '../src/embedding.js';
 import { forgetEmbedding } from '../src/embedding-cache.js';
-import { parseSearch, searchCacheKey } from '../src/search.js';
+import { forgetCardsMatch, parseSearch, searchCacheKey } from '../src/search.js';
 import { denseCircuit } from '../src/upstream.js';
 import { createFakes } from './fakes.js';
 import fixtureJson from './fixtures/corpus.json';
@@ -43,6 +43,7 @@ export function buildEnv(fakes, extra = {}) {
  * @property {Record<string, unknown>} [env]
  * @property {boolean} [keepCache]
  * @property {boolean} [keepCircuit]
+ * @property {boolean} [keepVersion]
  */
 
 /**
@@ -51,7 +52,7 @@ export function buildEnv(fakes, extra = {}) {
  * @returns {Promise<Response>}
  */
 export async function call(path, options = {}) {
-  const { fakes = createFakes(), init, env: extra, keepCache = false, keepCircuit = false } = options;
+  const { fakes = createFakes(), init, env: extra, keepCache = false, keepCircuit = false, keepVersion = false } = options;
   const url = new URL(path, BASE);
   if (url.pathname === '/search' && !keepCache) {
     const key = searchCacheKey(url);
@@ -60,6 +61,7 @@ export async function call(path, options = {}) {
     if (query) await forgetEmbedding(url.origin, String(extra?.EMBEDDING_MODEL ?? DEFAULT_MODEL), query);
   }
   if (!keepCircuit) denseCircuit.reset();
+  if (!keepVersion) forgetCardsMatch();
   const ctx = createExecutionContext();
   const response = await worker.fetch(new Request(url, init), buildEnv(fakes, extra), ctx);
   await waitOnExecutionContext(ctx);

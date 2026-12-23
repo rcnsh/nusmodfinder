@@ -13,9 +13,11 @@ and the same text is embedded again each time a student changes a filter.
   with the bundle from the same corpus. A search whose cards match D1 reads no result row from D1.
 - **D1 says whether the cards are current.** Rebuilding the facets, the last step of an ingest,
   records the data version of the rows D1 holds in `meta` (`data_version`), and every admin write
-  to `modules` removes it first. Each search reads that one row beside its other first queries. When
+  to `modules` removes it first. A search reads that one row beside its other first queries. When
   it is not the cards' version (between an ingest and its deploy, during an ingest, after a
   rollback, or when the read fails), the search reads its rows from D1.
+- **An isolate remembers a match for 30 s,** so a student changing filters doesn't wait on D1 each
+  time. A mismatch is never remembered.
 - **The keyword search runs in the Worker** over `data/keyword-index.bin`, an index of the same corpus
   built by SQLite's own FTS5, with FTS5's bm25 and weights. It is used while D1's data version is the
   cards', the index's and the vectors bundle's; otherwise D1's FTS5 answers.
@@ -23,15 +25,16 @@ and the same text is embedded again each time a student changes a filter.
   answer cache, so a new text waits no longer for it.
 
 ## Consequences
-- D1 stays the authority: a card is served after an ingest's first write only while the replica that
-  answers still lags behind it, as a row read from that replica would be.
+- D1 stays the authority: a card is served after an ingest's first write for at most the 30 s an isolate
+  remembers a match, plus any lag of the replica that answered. The answer cache already holds a
+  whole answer for an hour, so this adds nothing a student could notice.
 - The uptime check takes another query when its answer reused an embedding, since that says nothing
   about Workers AI. The uptime Worker needs its own deploy for this (`npm run deploy:uptime`).
 - A hand `d1 execute` on `modules` leaves the recorded version in place, so cards hide the change
   until the next facets rebuild. The deploy guard refuses such rows (`rowHashes`).
 - A database whose facets were last rebuilt by an older Worker has no `data_version`. Searches read
   D1 until `npm run remote -- ingest --d1-only` runs once; with no row changed, it writes only `meta`.
-- Each search costs one more D1 row read, and saves one per card and variant.
+- A search costs at most one more D1 row read, and saves one per card and variant.
 - Typed-code lookups, and masks in code order (`rangeMembers`), still read D1.
 - When the versions differ, the keyword search starts only after the version read.
 - Equal scores order by course code, as they do in the eval, which loads the corpus in code order.
