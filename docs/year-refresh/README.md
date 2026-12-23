@@ -85,11 +85,12 @@ and the oracle stay as they are, so there are no sources, no transcription, no k
    ```
    Then upload the bundle with the `gh release create …` line the build prints. The build rewrites
    `data/vectors.json`, `src/data-version.json`, `data/vocabulary.json`, `data/groups.json`,
-   `data/ng-unscheduled.json` and the code-parser files (`data/prefixes.json`, `data/catalogue-codes.json`,
+   `data/cards.json`, `data/ng-unscheduled.json` and the code-parser files (`data/prefixes.json`, `data/catalogue-codes.json`,
    `data/catalogue-only.json`).
 3. **Checks.**
    ```bash
    node scripts/build-groups.mjs --corpus production --check
+   node scripts/build-cards.mjs --corpus production --check
    node scripts/build-ng-unscheduled.mjs --corpus production --check
    npm run corpus -- check
    npm run year -- check

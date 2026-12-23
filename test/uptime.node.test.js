@@ -49,7 +49,7 @@ function fakeSite(attempts = [{}], o = {}) {
     } else answer = { status: 404, body: { error: 'not_found' } };
     if (answer.throws) throw answer.throws;
     /** @type {Record<string, string>} */
-    const headers = u.pathname === '/search' ? { 'server-timing': `cache;desc=${answer.cache ?? 'miss'}, total;dur=200` } : {};
+    const headers = u.pathname === '/search' ? { 'server-timing': `cache;desc=${answer.cache ?? 'miss'}${/** @type {any} */ (answer).cachedEmbedding ? ', embed;desc=cached' : ''}, total;dur=200` } : {};
     return Response.json(answer.body ?? {}, { status: answer.status ?? 200, headers });
   };
   const sleep = async (/** @type {number} */ ms) => { clock += ms; };
@@ -171,6 +171,15 @@ describe('the uptime check', () => {
     const qs = site.sent.filter((s) => s.path === '/search').map((s) => s.q);
     const i = queryIndex(PERIOD);
     expect(qs).toEqual([QUERIES[i], QUERIES[(i + 1) % QUERIES.length]]);
+    expect(pinger.pings).toEqual([{ url: PING, body: undefined }]);
+  });
+
+  it('an answer from a cached embedding moves to the next query: it says nothing about Workers AI', async () => {
+    const site = fakeSite([{}], { searchAnswers: [/** @type {any} */ ({ cache: 'miss', cachedEmbedding: true, body: { results: [{ code: 'X' }] } }), { cache: 'miss', body: { results: [{ code: 'X' }] } }] });
+    const pinger = fakePinger();
+    const { code } = await run(site, pinger);
+    expect(code).toBe(0);
+    expect(site.sent.filter((s) => s.path === '/search')).toHaveLength(2);
     expect(pinger.pings).toEqual([{ url: PING, body: undefined }]);
   });
 

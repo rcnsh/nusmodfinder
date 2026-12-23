@@ -11,6 +11,7 @@ import { hashEmbed } from '../test/fakes.js';
 import { encodeBundle, parseBundle } from '../src/vector-bundle.js';
 import { dataVersion, rowHash } from '../src/rowhash.js';
 import { build as build3b } from './build-catalogue-data.mjs';
+import { writeProductionCards } from './build-cards.mjs';
 import { writeProductionGroups } from './build-groups.mjs';
 import { writeProductionNgUnscheduled } from './build-ng-unscheduled.mjs';
 import { writeProductionVocabulary } from './build-vocabulary.mjs';
@@ -158,6 +159,7 @@ async function build(argv, log) {
     await writeFile(DATA_VERSION_PATH, dataVersionFile(dv));
     log(`  src/data-version.json -> ${dv} (offline, from the rows ingest will write)`);
     log(`  ${await writeProductionVocabulary(modules)} -> the vocabulary of the same corpus`);
+    log(`  ${await writeProductionCards(modules)} -> the result cards of the same corpus`);
     log(`  ${await writeProductionGroups(modules)} -> the duplicate groups of the same corpus`);
     log(`  ${await writeProductionNgUnscheduled(modules)} -> the NG-listed codes with no classes, from the same moduleInfo`);
     for (const [rel, bytes] of Object.entries(await build3b('production'))) {
@@ -166,7 +168,7 @@ async function build(argv, log) {
     }
   }
   log(`upload: gh release create ${asset.replace(/\.bin$/, '')} ${relative(ROOT, bin)} --title "${asset}" --notes "vectors bundle, sha256 ${manifest.bundles[corpus]?.sha256}"`);
-  log('then commit data/vectors.json' + (corpus === 'production' ? ', src/data-version.json, data/vocabulary.json, data/groups.json, data/ng-unscheduled.json and the catalogue files (runbook step 1)' : ''));
+  log('then commit data/vectors.json' + (corpus === 'production' ? ', src/data-version.json, data/vocabulary.json, data/groups.json, data/cards.json, data/ng-unscheduled.json and the catalogue files (runbook step 1)' : ''));
   return 0;
 }
 

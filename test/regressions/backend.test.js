@@ -84,14 +84,14 @@ describe('search pipeline', () => {
     const db = recordingDb(log);
     const pending = callJson('/search?q=programming%20methodology', { fakes: f, env: { DB: db, ...STANDBY, COLLAPSE_GROUPS: 'off' } });
     expect(await settlesWithin(pending, 50)).toBe('pending');
-    const kinds = () => log.map((c) => (c.sql.includes('MATCH') ? 'fts' : c.sql.includes('IN (') ? 'hydrate' : 'pin'));
+    const kinds = () => log.map((c) => (c.sql.includes('MATCH') ? 'fts' : c.sql.includes('IN (') ? 'hydrate' : c.sql.includes('FROM meta') ? 'version' : 'pin'));
     expect(order).toEqual(['ai:start']);
-    expect(kinds().sort()).toEqual(['fts']);
+    expect(kinds().sort()).toEqual(['fts', 'version']);
     release();
     const { status } = await pending;
     expect(status).toBe(200);
     expect(order).toEqual(['ai:start', 'ai:end', 'vec:start', 'vec:end']);
-    expect(kinds()).toEqual(['fts', 'hydrate']);
+    expect(kinds()).toEqual(['version', 'fts', 'hydrate']);
     expect(log.every((c) => c.session === 'first-unconstrained')).toBe(true);
 
     log.length = 0;
@@ -100,7 +100,7 @@ describe('search pipeline', () => {
     held.ai.hangs();
     const pinned = callJson('/search?q=cs1010s', { fakes: held, env: { DB: db, COLLAPSE_GROUPS: 'off' } });
     expect(await settlesWithin(pinned, 50)).toBe('pending');
-    expect(kinds().sort()).toEqual(['fts', 'pin']);
+    expect(kinds().sort()).toEqual(['fts', 'pin', 'version']);
     expect((await pinned).body.results[0]).toMatchObject({ code: 'CS1010S', score: 1 });
     expect(kinds().filter((k) => k === 'hydrate').length).toBeLessThanOrEqual(1);
   });
@@ -109,7 +109,7 @@ describe('search pipeline', () => {
     const res = await call('/search?q=databases%20timing', { fakes });
     expect(res.status).toBe(200);
     const names = (res.headers.get('server-timing') ?? '').split(', ').map((p) => p.split(';')[0]);
-    expect(names).toEqual(['cache', 'limit', 'embed', 'vector', 'fts', 'hydrate', 'total']);
+    expect(names).toEqual(['cache', 'limit', 'version', 'embed', 'vector', 'fts', 'hydrate', 'total']);
   });
 });
 

@@ -1,6 +1,8 @@
 // @ts-check
 import dataVersion from './data-version.json';
+import { cards } from './cards.js';
 import { bundleSearch, denseBundle } from './dense.js';
+import { embeddingCache } from './embedding-cache.js';
 import { DEFAULT_MODEL } from './embedding.js';
 import { appVersion, bad, json, upstream, withHeaders } from './http.js';
 import { groups } from './group-data.js';
@@ -14,6 +16,7 @@ import { STUDIES, bitOf, ngBit } from './ng-bit.js';
 import { unscheduled } from './ng-unscheduled.js';
 import { canonicalQuery, parseIgnore, parseQuery } from './query-intent.js';
 import { denseTexts } from './query-texts.js';
+import { storedVersionStatement } from './stored-version.js';
 import { filterValues, hasCode } from './vector-bundle.js';
 import {
   AI_TIMEOUT_MS, D1_TIMEOUT_MS, TimeoutError, VECTORIZE_TIMEOUT_MS, denseCircuit, withTimeout,
@@ -32,6 +35,7 @@ import {
  * @typedef {{ source: string, reason: 'error' | 'timeout' | 'circuit-open' }} Degraded
  * @typedef {{ code: string, score: number }} DenseHit
  * @typedef {'bundle' | 'vectorize'} DenseBackend
+ * @typedef {import('./embedding-cache.js').EmbeddingCache} EmbeddingCache
  */
 
 const MAX_QUERY_CHARS = 200;
@@ -345,9 +349,17 @@ async function embedOne(env, text) {
  * @param {Env} env
  * @param {string[]} texts
  * @param {Trace} trace
- * @returns {Promise<number[][]>}
+ * @param {EmbeddingCache | null} cache
+ * @returns {Promise<{ vectors: number[][], cached: boolean }>}
  */
-const embedAll = (env, texts, trace) => trace.time('embed', () => Promise.all(texts.map((t) => embedOne(env, t))));
+async function embedAll(env, texts, trace, cache) {
+  const known = await cache?.get(texts);
+  if (known) {
+    trace.describe('embed', 'cached');
+    return { vectors: known, cached: true };
+  }
+  return { vectors: await trace.time('embed', () => Promise.all(texts.map((t) => embedOne(env, t)))), cached: false };
+}
 
 
 /**
@@ -417,34 +429,74 @@ async function vectorSearch(env, vectors, constraints, filter, depth, trace, fir
  * @param {Env} env
  * @param {string[]} texts
  * @param {Trace} trace
+ * @param {EmbeddingCache | null} cache
  * @param {(vectors: number[][]) => Promise<T>} then
  * @returns {Promise<T>}
  */
-const denseRun = (env, texts, trace, then) => embedAll(env, texts, trace).then(then).then(
-  (value) => { denseCircuit.success(); return value; },
-  (err) => { denseCircuit.failure(err.source); throw err; },
-);
+async function denseRun(env, texts, trace, cache, then) {
+  try {
+    const { vectors, cached } = await embedAll(env, texts, trace, cache);
+    const value = await then(vectors);
+    if (!cached) cache?.put(texts, vectors);
+    if (!cached || denseCircuit.lastSource !== 'workers-ai') denseCircuit.success();
+    return value;
+  } catch (err) {
+    denseCircuit.failure(/** @type {DenseFailure} */ (err).source);
+    throw err;
+  }
+}
 
 const D1_PARAMS = 100;
 const STANDBY_NG_DEPTH = 100;
-
-/** @typedef {{ rows: Map<string, ResultRow>, load: (codes: string[], span?: 'hydrate' | 'variants') => Promise<void> }} RowReader */
+const VERSION_TIMEOUT_MS = 1000;
 
 /**
  * @param {D1DatabaseSession} db
  * @param {Trace} trace
+ * @returns {Promise<boolean>}
+ */
+async function cardsMatchD1(db, trace) {
+  try {
+    const res = /** @type {D1Result<{ value: string }>} */ (await trace.time('version', () =>
+      withTimeout('D1', VERSION_TIMEOUT_MS, () => storedVersionStatement(db).all())));
+    trace.d1Result(res);
+    return res.results[0]?.value === cards().dataVersion;
+  } catch (err) {
+    console.warn(`cards unavailable, reading D1: ${/** @type {any} */ (err)?.message ?? err}`);
+    return false;
+  }
+}
+
+/** @typedef {{ rows: Map<string, ResultRow>, source: () => 'cards' | 'd1' | null, load: (codes: string[], span?: 'hydrate' | 'variants') => Promise<void> }} RowReader */
+
+/**
+ * @param {D1DatabaseSession} db
+ * @param {Trace} trace
+ * @param {Promise<boolean>} cardsMatch
  * @returns {RowReader}
  */
-function rowReader(db, trace) {
+function rowReader(db, trace, cardsMatch) {
   /** @type {Map<string, ResultRow>} */
   const rows = new Map();
   /** @type {Set<string>} */
   const asked = new Set();
+  /** @type {'cards' | 'd1' | null} */
+  let source = null;
   return {
     rows,
+    source: () => source,
     async load(codes, span = 'hydrate') {
       const missing = [...new Set(codes)].filter((c) => !asked.has(c));
       if (missing.length === 0) return;
+      source = await cardsMatch ? 'cards' : 'd1';
+      if (source === 'cards') {
+        for (const code of missing) {
+          asked.add(code);
+          const card = cards().get(code);
+          if (card) rows.set(code, /** @type {ResultRow} */ (card));
+        }
+        return;
+      }
       /** @type {string[][]} */
       const batches = [];
       for (let i = 0; i < missing.length; i += D1_PARAMS) batches.push(missing.slice(i, i + D1_PARAMS));
@@ -617,18 +669,20 @@ const catalogueText = (row) => [row.title, row.description]
  * @param {Env} env
  * @param {Trace} trace
  * @param {Record<string, unknown>} log
+ * @param {EmbeddingCache | null} embeddings
  * @returns {Promise<{ response: Response, degraded: Degraded | null }>}
  */
-async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, env, trace, log) {
+async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, env, trace, log, embeddings) {
   const db = readSession(env);
-  const reader = rowReader(db, trace);
+  const cardsMatch = cardsMatchD1(db, trace);
+  const reader = rowReader(db, trace, cardsMatch);
   const traceMode = oracleTraceMode(env);
   const ignoreAllow = traceMode === 'ignore' && requestEcho.ng === true;
   /** @type {FilterEcho & { ngIgnoreAllow?: true }} */
   const echo = ignoreAllow ? { ...requestEcho, ngIgnoreAllow: true } : requestEcho;
   /** @type {Record<string, unknown>} */
   const oracleLists = {};
-  trace.reserve('pin', 'embed', 'vector', 'fts', 'hydrate');
+  trace.reserve('version', 'pin', 'embed', 'vector', 'fts', 'hydrate');
 
   /** @type {ParsedQuery} */
   let parsed;
@@ -671,6 +725,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
       trace.describe('degraded', `${degraded.source}-${degraded.reason}`);
     }
     log.dense = mode === 'lexical' ? null : denseBackend(env);
+    log.rows = reader.source();
     return {
       degraded,
       response: json({
@@ -745,7 +800,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
       const standbyRecheck = denseBackend(env) !== 'bundle' && (INTENT_PARAMS.some((k) => intentFilter[k] !== undefined) || echo.ng === true);
       const recheck = standbyRecheck || echo.ng === true;
       const depth = standbyRecheck ? STANDBY_RELATED_DEPTH : RELATED_K;
-      const hits = await settle(denseRun(env, [text], trace, (vs) => vectorSearch(env, vs, intentFilter, filter, depth, trace)));
+      const hits = await settle(denseRun(env, [text], trace, embeddings, (vs) => vectorSearch(env, vs, intentFilter, filter, depth, trace)));
       if (hits.ok) related = hits.value.map((h) => h.code);
       else degrade(/** @type {DenseFailure} */ (hits.error));
       if (related.length && recheck) {
@@ -777,7 +832,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
       : collapsing ? Math.min(topK * CANDIDATE_MULTIPLIER, MAX_TOPK * CANDIDATE_MULTIPLIER) : topK;
     oracleLists.maskDepth = maskDepth;
     if (tryDense && denseBackend(env) === 'bundle') {
-      const r = await settle(denseRun(env, denseTexts(parsed), trace, (vs) => bundleHits(vs, maskConstraints, maskDepth, trace)));
+      const r = await settle(denseRun(env, denseTexts(parsed), trace, embeddings, (vs) => bundleHits(vs, maskConstraints, maskDepth, trace)));
       if (r.ok) hits = r.value;
       else if (mode === 'vector') return { response: upstream(r.error.source, r.error), degraded: null };
       else degrade(r.error);
@@ -837,7 +892,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
   let topCosine = Infinity;
   const tau = noSignalTau(env);
   const dense = tryDense
-    ? settle(denseRun(env, denseTexts(parsed), trace, async (vs) => ({
+    ? settle(denseRun(env, denseTexts(parsed), trace, embeddings, async (vs) => ({
       main: await vectorSearch(env, vs, constraints, filter, depth, trace, parsed.noSignal && tau !== null ? (s) => { topCosine = s; } : undefined),
       code: codeByDense && codeCons ? await bundleHits(vs, codeCons, depth, trace) : null,
     })))
@@ -1011,6 +1066,9 @@ export async function searchRoute(request, env, ctx, trace) {
   const cache = caches.default;
   const cacheKey = canonicalCacheKey(url.origin, parsed.query, versionId(env));
   const tracing = oracleTraceMode(env) !== null;
+  const embeddings = tracing || parsed.query.mode === 'lexical' ? null : embeddingCache({
+    origin: url.origin, model: env.EMBEDDING_MODEL ?? DEFAULT_MODEL, query: parsed.query, ttlSeconds: CACHE_TTL_S, ctx,
+  });
   const hit = tracing ? undefined : await trace.time('cache', () => cache.match(cacheKey));
   trace.describe('cache', hit ? 'hit' : 'miss');
   if (hit) return finish(withHeaders(hit, { 'cache-control': cacheControl(hit.headers.has(DEGRADED_HEADER)) }), 'hit');
@@ -1036,7 +1094,7 @@ export async function searchRoute(request, env, ctx, trace) {
     }
   }
 
-  const { response, degraded } = await runSearch(parsed.query, env, trace, log);
+  const { response, degraded } = await runSearch(parsed.query, env, trace, log, embeddings);
   if (tracing) {
     const traced = new Response(response.body, response);
     traced.headers.set('cache-control', 'no-store');

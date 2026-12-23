@@ -2,7 +2,9 @@
 import { applyD1Migrations, createExecutionContext, reset, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import worker from '../src/index.js';
-import { searchCacheKey } from '../src/search.js';
+import { DEFAULT_MODEL } from '../src/embedding.js';
+import { forgetEmbedding } from '../src/embedding-cache.js';
+import { parseSearch, searchCacheKey } from '../src/search.js';
 import { denseCircuit } from '../src/upstream.js';
 import { createFakes } from './fakes.js';
 import fixtureJson from './fixtures/corpus.json';
@@ -54,6 +56,8 @@ export async function call(path, options = {}) {
   if (url.pathname === '/search' && !keepCache) {
     const key = searchCacheKey(url);
     if (key) await caches.default.delete(key);
+    const { query } = parseSearch(url.searchParams);
+    if (query) await forgetEmbedding(url.origin, String(extra?.EMBEDDING_MODEL ?? DEFAULT_MODEL), query);
   }
   if (!keepCircuit) denseCircuit.reset();
   const ctx = createExecutionContext();

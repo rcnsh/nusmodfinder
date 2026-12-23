@@ -155,6 +155,7 @@ export async function checkAndReport({
         if (!body) return '/search answered no JSON';
         const timing = s.res.headers.get('server-timing') ?? '';
         if (/(^|,)\s*cache;desc=hit\b/.test(timing)) { say(`uptime: /search "${q}" was a cache hit; taking the next query`); continue; }
+        if (/(^|,)\s*embed;desc=cached\b/.test(timing)) { say(`uptime: /search "${q}" reused a cached embedding; taking the next query`); continue; }
         if (!/(^|,)\s*cache;desc=miss\b/.test(timing)) return '/search has no cache;desc=miss in Server-Timing';
         if (body.degraded) return `/search degraded (${word(body.degraded.source)}-${word(body.degraded.reason)})`;
         if (!Array.isArray(body.results) || body.results.length === 0) return '/search answered no results';

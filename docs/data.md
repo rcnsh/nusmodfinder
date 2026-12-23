@@ -22,7 +22,7 @@ snapshot that is 6,771 of the 21,130 records in `moduleInfo.json`. Production's 
 (`prod-<year>-<yyyymmdd>`, the gzipped `moduleInfo.json`; ADR 0014 for the licence) with its
 sha256, size and the time NUSMods served it, and names `current`, the one production runs on.
 Ingest, `vectors.mjs build --corpus production`, `vectors.mjs data-version`, every per-corpus
-builder (`build-vocabulary`, `build-groups`, `build-ng-unscheduled`,
+builder (`build-vocabulary`, `build-groups`, `build-cards`, `build-ng-unscheduled`,
 `build-catalogue-data --corpus production`) and the live checks read only `current`, from
 `.data/prod/<sha256>.json`, sha-checked, with the NG files of its year; none fetches from NUSMods,
 and a missing or mismatched file is refused with the command that fixes it.
@@ -110,11 +110,12 @@ node scripts/vectors.mjs build --corpus production --expect-count <rows> --extra
 gh release create <release> .data/vectors/<asset> --title <asset> --notes "vectors bundle, sha256 <sha256>"
 #    For a new acad year, rebuild the reason texts from that year's rules file first:
 node scripts/build-ng-reasons.mjs
-#    The build rewrites the NG-listed codes with no classes too; both checks must pass:
+#    The build rewrites the NG-listed codes with no classes and the result cards too; the checks must pass:
 node scripts/build-groups.mjs --corpus production --check
+node scripts/build-cards.mjs --corpus production --check
 node scripts/build-ng-unscheduled.mjs --corpus production --check
 npm run corpus -- check   # the data version and catalogueKey follow current; the catalogue files are fresh
-git add data/corpus.json data/vectors.json src/data-version.json data/vocabulary.json data/groups.json data/ng-unscheduled.json data/ng-reasons.json data/prefixes.json data/catalogue-codes.json data/catalogue-only.json   # plus any code the change needs; open a PR
+git add data/corpus.json data/vectors.json src/data-version.json data/vocabulary.json data/groups.json data/cards.json data/ng-unscheduled.json data/ng-reasons.json data/prefixes.json data/catalogue-codes.json data/catalogue-only.json   # plus any code the change needs; open a PR
 #    A new acad year changes DEFAULT_ACAD_YEAR in scripts/lib.mjs, public/year.js and the header
 #    in public/index.html, the only places in code a year is written (test/year-scan.node.test.js
 #    fails on any other and checks those three agree; a year's own overlay and oracle files are
@@ -182,13 +183,13 @@ answer null where the stored `row_hash` differs, so a row changed behind its has
   `metadata.textHash` is not the module's `text_hash` (a vector written before `textHash` was
   stored, or one Vectorize has not yet replaced with a newer embedding). Then the module is
   re-embedded, so old values never overwrite a pending new embedding.
-- Unchanged: skipped. A rerun with nothing changed writes nothing but the facets row.
+- Unchanged: skipped. A rerun with nothing changed writes nothing but the `meta` rows.
 - Codes D1 holds that the corpus no longer offers are deleted through `/admin/delete`: their
   hashes are cleared in D1, then Vectorize deletes the vectors, then D1 deletes the rows. If the
   D1 delete fails and the module comes back, its cleared hash makes ingest re-embed it. Deletes
   run last, and only if every upsert batch succeeded.
 
-The run then rebuilds the facets row and waits, by polling `describe()`, until Vectorize has
+The run then rebuilds the facets row, records the data version of the rows D1 holds (ADR 0023) and waits, by polling `describe()`, until Vectorize has
 processed its last mutation. Only then does it write `src/data-version.json`, the `/search`
 cache-key version (a hash of every code and row hash). Every mutation id is saved in
 `.data/ingest-state.json` (git-ignored, per `--url`) as it is sent, with the Worker's `Date.now()`

@@ -42,7 +42,7 @@ export const DYNAMIC_IMPORTS = Object.freeze({
   'eval/lib/compliance.mjs': ['src/vocabulary.js', 'src/query-intent.js', 'src/intents.js', 'src/vector-bundle.js', 'src/ng-bit.js'],
 });
 
-export const ALIASES = Object.freeze(['vectors-bundle', 'vocabulary-data', 'groups-data', 'ng-unscheduled-data', 'catalogue-codes-data', 'prefixes-data']);
+export const ALIASES = Object.freeze(['vectors-bundle', 'vocabulary-data', 'groups-data', 'cards-data', 'ng-unscheduled-data', 'catalogue-codes-data', 'prefixes-data']);
 
 export const LOCK_INPUTS = Object.freeze([
   ...HASHED,

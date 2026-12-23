@@ -43,6 +43,7 @@ How NUS Mod Finder works and how to maintain it. For what the site is, start at 
 | [0020](decisions/0020-no-comments-in-code.md) | The code carries no comments; decisions live in ADRs and workarounds in issues |
 | [0021](decisions/0021-safe-writes-within-platform-limits.md) | Ingest and the admin routes write safely within the platform's limits |
 | [0022](decisions/0022-isolated-tests.md) | Tests run isolated from metered services and production, and never pass by skipping |
+| [0023](decisions/0023-searches-wait-on-fewer-round-trips.md) | A search waits on as few round trips as it can |
 
 A new decision gets the next number and a kebab-case title naming the decision. Change a record
 when the decision changes, and keep its reasons.

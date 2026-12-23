@@ -44,7 +44,7 @@ describe('Server-Timing on /search', () => {
     const res = await call('/search?q=machine%20learning%20timing', { fakes });
     expect(res.status).toBe(200);
     const spans = parseTiming(res.headers.get('server-timing'));
-    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'embed', 'vector', 'fts', 'hydrate', 'total']);
+    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'version', 'embed', 'vector', 'fts', 'total']);
     expect(spans.cache.desc).toBe('miss');
     expect(allHaveDurations(spans)).toBe(true);
   });
@@ -52,7 +52,7 @@ describe('Server-Timing on /search', () => {
   it('an exact module code adds the pin span; lexical mode has no embed or vector', async () => {
     const res = await call('/search?q=cs1010s&mode=lexical', { fakes });
     const spans = parseTiming(res.headers.get('server-timing'));
-    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'pin', 'fts', 'hydrate', 'total']);
+    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'version', 'pin', 'fts', 'total']);
   });
 
   it('a cache hit gets fresh cache;desc=hit and total spans, and the stored copy has none', async () => {
@@ -89,12 +89,12 @@ describe('Server-Timing on /search', () => {
     failing.ai.throws('down');
     const res502 = await call('/search?q=databases%20failing&mode=vector', { fakes: failing });
     expect(res502.status).toBe(502);
-    expect(Object.keys(parseTiming(res502.headers.get('server-timing')))).toEqual(['cache', 'limit', 'embed', 'total']);
+    expect(Object.keys(parseTiming(res502.headers.get('server-timing'))).filter((k) => k !== 'version')).toEqual(['cache', 'limit', 'embed', 'total']);
 
     const degraded = await call('/search?q=databases%20failing', { fakes: failing });
     expect(degraded.status).toBe(200);
     const spans = parseTiming(degraded.headers.get('server-timing'));
-    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'embed', 'fts', 'hydrate', 'degraded', 'total']);
+    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'version', 'embed', 'fts', 'degraded', 'total']);
     expect(spans.degraded.desc).toBe('workers-ai-error');
   });
 });
@@ -122,14 +122,14 @@ describe('structured /search log', () => {
     const line = lines[0];
     expect(line).toMatchObject({
       event: 'search', status: 200, cache: 'miss', q: 'machine learning logged', qLength: 23,
-      mode: 'hybrid', filters: { sem: 1 }, topK: 20, degraded: null,
+      mode: 'hybrid', filters: { sem: 1 }, topK: 20, degraded: null, rows: 'cards',
       counts: {
         vector: body.retrieval.vector, lexical: body.retrieval.lexical, fused: body.retrieval.fused,
         returned: body.count, stale: 0,
       },
       colo: null, version: 'abc1234',
     });
-    expect(Object.keys(line.spans)).toEqual(['cache', 'limit', 'embed', 'vector', 'fts', 'hydrate', 'total']);
+    expect(Object.keys(line.spans)).toEqual(['cache', 'limit', 'version', 'embed', 'vector', 'fts', 'total']);
     expect(line.d1.queries).toBe(2);
     expect(line.d1.servedByPrimary).toBe(true);
     expect(line.d1.rowsRead).toBeGreaterThan(0);

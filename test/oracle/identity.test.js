@@ -1,10 +1,13 @@
 // @ts-check
+import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import catalogueFile from 'catalogue-only-data';
 import devQueries from '../../eval/dev/queries.json';
 import studyMap from '../../eval/study-map.json';
+import { cards } from '../../src/cards.js';
 import { groups } from '../../src/group-data.js';
 import { groupKeyOf } from '../../src/groups.js';
+import { RESULT_COLUMNS } from '../../src/modules.js';
 import { fuse } from '../../src/search.js';
 import { createFakes } from '../fakes.js';
 import { adminCall, callJson, seed } from '../helpers.js';
@@ -24,7 +27,7 @@ describe.skipIf(!corpus)('per-list identity on dev', () => {
   beforeAll(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await seed({ modules: c.modules });
+    await seed({ modules: c.modules, facets: true });
     const rows = /** @type {[string, string, string | null][]} */ (catalogueFile.rows);
     for (let i = 0; i < rows.length; i += 100) {
       const upsert = rows.slice(i, i + 100).map(([code, title, description]) => ({ code, title, description, acadYear: c.acadYear }));
@@ -32,6 +35,13 @@ describe.skipIf(!corpus)('per-list identity on dev', () => {
       if (res.status !== 200) throw new Error(`catalogue_only load: HTTP ${res.status}`);
     }
   }, 600_000);
+
+  it('every production card is the row D1 holds, and D1 records the cards\' data version', async () => {
+    const { results } = await env.DB.prepare(`SELECT ${RESULT_COLUMNS} FROM modules`).all();
+    expect(results.length).toBe(c.modules.length);
+    expect(results.filter((r) => JSON.stringify(cards().get(String(r.code))) !== JSON.stringify(r)).map((r) => r.code)).toEqual([]);
+    expect(await env.DB.prepare("SELECT value FROM meta WHERE key = 'data_version'").first('value')).toBe(cards().dataVersion);
+  });
 
   it('each list is the ignore-mode list projected by the oracle and cut at its depth; the page is their fusion', async () => {
     const { groupOf } = groups();

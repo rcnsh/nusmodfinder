@@ -4,6 +4,7 @@ import { DEFAULT_MODEL, EMBEDDING_DIMS } from './embedding.js';
 import { bad, json, upstream } from './http.js';
 import { computeFacets } from './modules.js';
 import { ROW_COLUMNS, UPSERT_SET, boundTuple, catalogueRowHash, fieldsFromRow, rowHash, storedVectorMetadata, vectorizeMetadata } from './rowhash.js';
+import { forgetVersionStatement, recordVersion } from './stored-version.js';
 import { base64ToFloat32, float32ToBase64, suGrading } from './vector-bundle.js';
 
 /**
@@ -157,7 +158,7 @@ async function writeRows(env, batch, { embedded, mutationId, sentAt, d1Only }) {
        VALUES (${ROW_COLUMNS.map(() => '?').join(',')},?)
        ON CONFLICT(code) DO UPDATE SET ${UPSERT_SET}`,
     );
-    const results = await env.DB.batch(batch.map((m, i) => stmt.bind(...boundTuple(m), hashes[i])));
+    const results = await env.DB.batch([forgetVersionStatement(env.DB), ...batch.map((m, i) => stmt.bind(...boundTuple(m), hashes[i]))]);
     return json({
       upserted: batch.length, embedded, reused: d1Only ? 0 : batch.length - embedded,
       mutationId, sentAt, ...(d1Only ? { d1Only: true } : {}), meta: metaOf(results),
@@ -185,18 +186,22 @@ export async function handleDelete(request, env) {
   const marks = codes.map(() => '?').join(',');
   if (d1OnlyOf(request)) {
     try {
+      const forgot = await forgetVersionStatement(env.DB).run();
       const res = /** @type {D1Result<{ code: string }>} */ (await env.DB.prepare(
         `DELETE FROM modules WHERE code IN (${marks}) RETURNING code`).bind(...codes).all());
-      return json({ deleted: res.results.length, codes: res.results.map((r) => r.code), mutationId: null, sentAt: null, d1Only: true, meta: metaOf([res]) });
+      return json({ deleted: res.results.length, codes: res.results.map((r) => r.code), mutationId: null, sentAt: null, d1Only: true, meta: metaOf([forgot, res]) });
     } catch (err) {
       return upstream('d1', err);
     }
   }
 
-  /** @type {D1Result} */
+  /** @type {D1Result[]} */
   let cleared;
   try {
-    cleared = await env.DB.prepare(`UPDATE modules SET text_hash = '', row_hash = NULL WHERE code IN (${marks})`).bind(...codes).run();
+    cleared = await env.DB.batch([
+      forgetVersionStatement(env.DB),
+      env.DB.prepare(`UPDATE modules SET text_hash = '', row_hash = NULL WHERE code IN (${marks})`).bind(...codes),
+    ]);
   } catch (err) {
     return upstream('d1', err);
   }
@@ -213,7 +218,7 @@ export async function handleDelete(request, env) {
   try {
     const res = /** @type {D1Result<{ code: string }>} */ (await env.DB.prepare(
       `DELETE FROM modules WHERE code IN (${marks}) RETURNING code`).bind(...codes).all());
-    return json({ deleted: res.results.length, codes: res.results.map((r) => r.code), mutationId, sentAt, meta: metaOf([cleared, res]) });
+    return json({ deleted: res.results.length, codes: res.results.map((r) => r.code), mutationId, sentAt, meta: metaOf([...cleared, res]) });
   } catch (err) {
     return upstream('d1', err);
   }
@@ -425,9 +430,10 @@ export async function handleFacetsRebuild(request, env) {
     if (ngList) await upsertMeta.bind('ng_list', JSON.stringify(ngList), now).run();
     const facets = await computeFacets(env.DB);
     await upsertMeta.bind('facets', JSON.stringify(facets), now).run();
+    const version = await recordVersion(env.DB);
     return json({
       rebuilt: 'facets', faculties: facets.faculties.length, levels: facets.levels.length, ng: facets.ng.count,
-      ngListUpdatedAsAt: facets.ng.updatedAsAt,
+      ngListUpdatedAsAt: facets.ng.updatedAsAt, dataVersion: version,
     });
   } catch (err) {
     return upstream('d1', err);

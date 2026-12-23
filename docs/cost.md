@@ -13,7 +13,7 @@ Workers CPU or Workers AI neurons, not Vectorize queried dimensions.**
 | | Workers Paid, included | cost here |
 |---|---|---|
 | D1 rows read | 25,000,000,000 / month | per search, measured on production: p50 255, max 1,403; unfiltered p50 240, filtered p50 613.5; the local grid's worst filtered search 7,772; 1 per page load (`/facets`); 1 per `/module/:code` (2 on a 404 for a code outside `data/ng-unscheduled.json`); ~21k per deploy (the guard reads every module and catalogue row) and one per module for a standby refresh |
-| D1 rows written | 50,000,000 / month | about 34,400 per forced full re-ingest, measured against production; a rerun with nothing changed writes 2; the standby refresh writes 0 |
+| D1 rows written | 50,000,000 / month | about 34,400 per forced full re-ingest, measured against production; a rerun with nothing changed writes 4; the standby refresh writes 0 |
 | Vectorize stored dims | 10,000,000 | <!-- pointer --> the standby holds one vector per module the database holds, the production bundle's count in `data/vectors.json`. At 384 dimensions each that is about a quarter of the allowance |
 | Vectorize queried dims | 50,000,000 / month | **~0 per search** (only under `DENSE_BACKEND=vectorize`); the stored term still counts once a month |
 | **Workers CPU** | **30,000,000 ms / month** | live: **p50 9.1 ms, p75 15.5 ms** CPU per request (`/health` included), 33–34 ms on a fresh isolate's first search; the exact search alone is 1.44 ms locally and 3.4 ms on a CI runner |

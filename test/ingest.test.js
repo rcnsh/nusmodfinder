@@ -36,7 +36,7 @@ const memoryPending = () => {
 };
 
 const deleteFailsDb = () => ({
-  prepare: (/** @type {string} */ sql) => (/^\s*DELETE\b/i.test(sql)
+  prepare: (/** @type {string} */ sql) => (/^\s*DELETE FROM modules\b/i.test(sql)
     ? { bind: () => ({ all: async () => { throw new Error('d1: DELETE failed'); } }) }
     : env.DB.prepare(sql)),
   batch: (/** @type {D1PreparedStatement[]} */ stmts) => env.DB.batch(stmts),

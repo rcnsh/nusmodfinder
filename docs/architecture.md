@@ -51,8 +51,10 @@ NUSMods, exchange availability from the NUS Registrar; both are loaded by a loca
 6. **No signal** ([`src/no-signal.js`](../src/no-signal.js)): a query with no route and no
    catalogue word whose best cosine is below τ answers `noMatch: { reason: "no-signal" }`.
 7. **Fuse and hydrate.** After the pins, the lists are combined by reciprocal-rank fusion,
-   `1/(60 + rank)`, and only enough candidates to fill the page are read from D1, in one query
-   with the other members of their duplicate groups. A dense-only
+   `1/(60 + rank)`, and only enough candidates to fill the page are read, with the other
+   members of their duplicate groups. The rows come from the cards in the Worker
+   ([`src/cards.js`](../src/cards.js)) when D1 records their data version, else from D1 in one query
+   ([ADR 0023](decisions/0023-searches-wait-on-fewer-round-trips.md)). A dense-only
    candidate whose fresh D1 row fails the filters is dropped, so a bundle older than D1 (between
    a re-ingest and its deploy) never shows a row that no longer passes.
 8. **Collapse duplicates** ([`src/groups.js`](../src/groups.js)): one result per duplicate group,
@@ -68,6 +70,9 @@ data version in `src/data-version.json` and the deployed version's id
 (`CF_VERSION_METADATA.id`), so every deploy starts a fresh cache. A new parameter joins the key in
 parsed form in the PR that adds it. A repeated search (a shared link, a reload, an eval run)
 costs no D1 read, no Vectorize query and no Workers AI call, however it is spelled.
+
+**The embedding cache** holds a query's vectors by model and text for an hour, so the same text
+under another filter costs no Workers AI call ([`src/embedding-cache.js`](../src/embedding-cache.js)).
 
 ## The vectors bundle
 
@@ -144,7 +149,7 @@ The vocabulary and groups are bare-name aliases too: `src/intent-data.js` and
 `data/vocabulary.json` and `data/groups.json`, the Vitest configs at the fixture's, the pinned
 corpus's (`test/full`) or production's (`test/oracle`), `test/wrangler.ui.jsonc` at the
 fixture's, and `vitest.eval.config.mjs` at each eval run's own workspace copies, so a run never
-ranks with the wrong vocabulary. `catalogue-codes-data` and `prefixes-data` work the same way
+ranks with the wrong vocabulary. `cards-data` (`src/cards.js`, `data/cards.json`) works the same way. `catalogue-codes-data` and `prefixes-data` work the same way
 ([data.md](data.md#the-catalogue-files)).
 
 `ng-unscheduled-data` (`src/ng-unscheduled.js`) is aliased the same way:
@@ -191,15 +196,15 @@ a `requestId` (the `cf-ray`) that matches the `"event":"unhandled"` log line.
 ## Instrumentation
 
 `/search`, `/module/:code` and `/facets` responses carry a `Server-Timing` header. `/search` has
-spans `cache` (`desc=hit|miss`), `limit`, `pin`, `embed`, `vector`, `fts` and `hydrate` for the
-stages that ran (pin, `fts` and `embed`→`vector` run concurrently; the header keeps that order),
+spans `cache` (`desc=hit|miss`), `limit`, `version`, `pin`, `embed` (`desc=cached` for a reused
+embedding), `vector`, `fts` and `hydrate` for the stages that ran (`version`, pin, `fts` and `embed`→`vector` run concurrently; the header keeps that order),
 `degraded` (`desc=<source>-<reason>`) on a keyword-only fallback, plus `total` from fetch entry.
 `/module` and `/facets` have `d1` and `total`. workerd's clock only advances across I/O, so the
 spans measure waiting on bindings, not CPU. A cache hit gets fresh spans, never the stored ones.
 
 Each `/search` writes one JSON log line (`"event":"search"`) with the status, cache result, the
 query (first 100 characters) and its length, the mode, filters, result counts, the fallback
-(`degraded`), spans, D1 rows read and serving region (`d1.servedByRegion`,
+(`degraded`), where the rows came from (`rows`), spans, D1 rows read and serving region (`d1.servedByRegion`,
 `d1.servedByPrimary`), and the colo. The `search` and `d1_error` lines hold no header or IP (the
 `unhandled` line carries the `cf-ray`). A D1 failure on `/module/:code` or `/facets` writes
 `{"event":"d1_error","route","error"}`: the route pattern and the error, no URL, code, query or

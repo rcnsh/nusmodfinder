@@ -1,4 +1,5 @@
 // @ts-check
+import { CARD_COLUMNS } from './card-file.js';
 import { groups } from './group-data.js';
 import { bad, json, upstream, withHeaders } from './http.js';
 import { exchangeAll, exchangeAt, NG_ACAD_YEAR, NG_SOURCES, OFF_LIST_RULES } from './ng-reasons.js';
@@ -36,8 +37,7 @@ const MODULE_CACHE = Object.freeze({ ok: 'public, max-age=300', notFound: 'publi
 /** @param {string} code */
 export const nusmodsUrl = (code) => `https://nusmods.com/courses/${code}`;
 
-export const RESULT_COLUMNS = 'code, title, department, faculty, credits, level, semesters, ng, ng_semesters, '
-  + 'exam_semesters, su, grading_basis, workload_hours, prereq_none, prereq_cohort_only, ng_allow, ng_rules, exam_dates, '
+export const RESULT_COLUMNS = `${CARD_COLUMNS.join(', ')}, `
   + "CASE WHEN prerequisite LIKE '%year%' THEN prerequisite END AS year_prereq";
 
 /**

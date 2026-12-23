@@ -332,7 +332,7 @@ describe.skipIf(!corpus)('lexical search over the full pinned corpus', () => {
     const stateBefore = await ftsState();
     const full = { read: 0, written: 0, statements: 0 };
     await ingest(c.modules, 50, meteredDb(full));
-    expect(full.statements).toBe(c.modules.length);
+    expect(full.statements).toBe(c.modules.length + Math.ceil(c.modules.length / 50));
     expect(await ftsState()).toEqual(stateBefore);
 
     const m = /** @type {NormalisedModule} */ (c.modules.find((x) => x.code === 'CS1010S'));

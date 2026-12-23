@@ -91,10 +91,12 @@ describe('the vocabulary-data and groups-data aliases', () => {
     const prod = read('wrangler.jsonc').toString();
     expect(prod).toContain('"vocabulary-data": "./data/vocabulary.json"');
     expect(prod).toContain('"groups-data": "./data/groups.json"');
+    expect(prod).toContain('"cards-data": "./data/cards.json"');
     expect(prod).toContain('"ng-unscheduled-data": "./data/ng-unscheduled.json"');
     const ui = read('test/wrangler.ui.jsonc').toString();
     expect(ui).toContain('"vocabulary-data": "./fixtures/vocabulary.json"');
     expect(ui).toContain('"groups-data": "./fixtures/groups.json"');
+    expect(ui).toContain('"cards-data": "./fixtures/cards.json"');
     expect(ui).toContain('"ng-unscheduled-data": "./fixtures/ng-unscheduled.json"');
     expect(ui).toContain('"vectors-bundle": "./fixtures/vectors.js"');
   });
@@ -121,6 +123,7 @@ describe('the vocabulary-data and groups-data aliases', () => {
         'vectors-bundle': join(ws, 'test/fixtures/vectors.js'),
         'vocabulary-data': join(ws, 'data/vocabulary.json'),
         'groups-data': join(ws, 'data/groups.json'),
+        'cards-data': join(ws, 'data/cards.json'),
         'ng-unscheduled-data': join(ws, 'data/ng-unscheduled.json'),
         'catalogue-codes-data': join(ws, 'data/catalogue-codes.json'),
         'prefixes-data': join(ws, 'data/prefixes.json'),
