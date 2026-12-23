@@ -22,7 +22,7 @@ snapshot that is 6,771 of the 21,130 records in `moduleInfo.json`. Production's 
 (`prod-<year>-<yyyymmdd>`, the gzipped `moduleInfo.json`; ADR 0014 for the licence) with its
 sha256, size and the time NUSMods served it, and names `current`, the one production runs on.
 Ingest, `vectors.mjs build --corpus production`, `vectors.mjs data-version`, every per-corpus
-builder (`build-vocabulary`, `build-groups`, `build-cards`, `build-ng-unscheduled`,
+builder (`build-vocabulary`, `build-groups`, `build-cards`, `build-keyword-index`, `build-ng-unscheduled`,
 `build-catalogue-data --corpus production`) and the live checks read only `current`, from
 `.data/prod/<sha256>.json`, sha-checked, with the NG files of its year; none fetches from NUSMods,
 and a missing or mismatched file is refused with the command that fixes it.
@@ -110,12 +110,13 @@ node scripts/vectors.mjs build --corpus production --expect-count <rows> --extra
 gh release create <release> .data/vectors/<asset> --title <asset> --notes "vectors bundle, sha256 <sha256>"
 #    For a new acad year, rebuild the reason texts from that year's rules file first:
 node scripts/build-ng-reasons.mjs
-#    The build rewrites the NG-listed codes with no classes and the result cards too; the checks must pass:
+#    The build rewrites the NG-listed codes with no classes, the result cards and the keyword index too; the checks must pass:
 node scripts/build-groups.mjs --corpus production --check
 node scripts/build-cards.mjs --corpus production --check
+node scripts/build-keyword-index.mjs --corpus production --check
 node scripts/build-ng-unscheduled.mjs --corpus production --check
 npm run corpus -- check   # the data version and catalogueKey follow current; the catalogue files are fresh
-git add data/corpus.json data/vectors.json src/data-version.json data/vocabulary.json data/groups.json data/cards.json data/ng-unscheduled.json data/ng-reasons.json data/prefixes.json data/catalogue-codes.json data/catalogue-only.json   # plus any code the change needs; open a PR
+git add data/corpus.json data/vectors.json src/data-version.json data/vocabulary.json data/groups.json data/cards.json data/keyword-index.bin data/ng-unscheduled.json data/ng-reasons.json data/prefixes.json data/catalogue-codes.json data/catalogue-only.json   # plus any code the change needs; open a PR
 #    A new acad year changes DEFAULT_ACAD_YEAR in scripts/lib.mjs, public/year.js and the header
 #    in public/index.html, the only places in code a year is written (test/year-scan.node.test.js
 #    fails on any other and checks those three agree; a year's own overlay and oracle files are

@@ -8,6 +8,7 @@ import { appVersion, bad, json, upstream, withHeaders } from './http.js';
 import { groups } from './group-data.js';
 import { groupKeyOf, semesterRepresentative } from './groups.js';
 import { intentContext } from './intent-data.js';
+import { keywordIndexUsable, searchKeywords } from './keywords.js';
 import { lexicalSearch, rangeMembers } from './lexical.js';
 import { RESULT_COLUMNS, d1Timed, readSession, rowToModule } from './modules.js';
 import { INTENT } from './intents.js';
@@ -899,7 +900,12 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     : null;
 
   const lexical = mode !== 'vector'
-    ? settle(withTimeout('D1', D1_TIMEOUT_MS, () => lexicalSearch(db, parsed.lexical, constraints, depth, trace, parsed.fts)))
+    ? settle(cardsMatch.then((match) => {
+      log.keywords = match && keywordIndexUsable() ? 'index' : 'd1';
+      return log.keywords === 'index'
+        ? trace.time('fts', () => searchKeywords(parsed.lexical, constraints, depth, parsed.fts))
+        : withTimeout('D1', D1_TIMEOUT_MS, () => lexicalSearch(db, parsed.lexical, constraints, depth, trace, parsed.fts));
+    }))
     : null;
   const codeEarly = codeCons && (!tryDense || !codeByDense) ? settle(codeOrder()) : null;
 

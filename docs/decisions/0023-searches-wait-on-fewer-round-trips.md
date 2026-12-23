@@ -16,6 +16,9 @@ and the same text is embedded again each time a student changes a filter.
   to `modules` removes it first. Each search reads that one row beside its other first queries. When
   it is not the cards' version (between an ingest and its deploy, during an ingest, after a
   rollback, or when the read fails), the search reads its rows from D1.
+- **The keyword search runs in the Worker** over `data/keyword-index.bin`, an index of the same corpus
+  built by SQLite's own FTS5, with FTS5's bm25 and weights. It is used while D1's data version is the
+  cards', the index's and the vectors bundle's; otherwise D1's FTS5 answers.
 - **Query embeddings are cached by text for an hour,** as answers are. The cache is read beside the
   answer cache, so a new text waits no longer for it.
 
@@ -29,12 +32,31 @@ and the same text is embedded again each time a student changes a filter.
 - A database whose facets were last rebuilt by an older Worker has no `data_version`. Searches read
   D1 until `npm run remote -- ingest --d1-only` runs once; with no row changed, it writes only `meta`.
 - Each search costs one more D1 row read, and saves one per card and variant.
-- The keyword search and typed-code lookups still read D1. They run beside the embedding.
+- Typed-code lookups, and masks in code order (`rangeMembers`), still read D1.
+- When the versions differ, the keyword search starts only after the version read.
+- Equal scores order by course code, as they do in the eval, which loads the corpus in code order.
+  D1 orders them by rowid, so a course added after production's first load ties last there. Over
+  515 test queries, moving the 55 courses added between the two production corpora last changes 19
+  top 50s and 4 top 10s, all among equal scores.
 
 ## In the code
 - `src/card-file.js` keeps each row as JSON text and parses it when a search shows it, so a fresh
   isolate doesn't parse every row. `RESULT_COLUMNS` (`src/modules.js`) is built from `CARD_COLUMNS`,
   so a card and a D1 row have the same fields; `year_prereq` is computed in both places.
+- `scripts/build-keyword-index.mjs` takes its terms and counts from `fts5vocab`, so indexed text is
+  tokenised and stemmed by FTS5. Only the query's terms go through `ftsTerm` (`src/porter.js`).
+- `bm25Scores` keeps the constants and the order of operations of SQLite's `fts5_aux.c`, including the
+  1e-6 floor for a term in over half the courses. Scores still differ from D1's in the last bit
+  (4e-16 relative) on arm64, where a compiler may fuse a multiply and an add. So
+  `test/keyword-parity.js` lets two courses swap only when their scores agree to 1e-12.
+- `foldDiacritics` strips one accent from a Latin letter and leaves a letter with two (`ồ`), as
+  `unicode61` does by default. It doesn't copy its Greek and compatibility folds (`ς`, `ſ`).
+- An eval run writes cards and an index of its own corpus (`writeRankerRows`) and fails if a search
+  reads its rows from D1, so the ranking lock covers the Worker's keyword search.
+- The index numbers courses as the vectors bundle does, in code order, so `compileMask` filters both.
+- The file holds the header, each course's token count, each term's end offset, the terms, then the
+  postings: varints of the course gap, and the title and description counts unless they are 0 and 1.
+- The search log's `keywords` field is `index` or `d1`.
 - `cardsMatchD1` gives up after 1 s, so a slow version read doesn't use up D1's 3 s.
 - The search log's `rows` field says where the rows came from: `cards`, `d1`, or null for none. The
   `version` span times the check; `embed;desc=cached` marks a reused embedding.

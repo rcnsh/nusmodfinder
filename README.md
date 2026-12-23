@@ -27,9 +27,9 @@ academic year in July, once NUSMods has it and NUS has published the next Sem 1 
 
 One Cloudflare Worker, no framework and no build step.
 
-- **Hybrid retrieval.** A D1 FTS5 (BM25) search and an exact dense search over
-  `bge-small-en-v1.5` embeddings, fused by reciprocal rank. The corpus vectors ship inside the
-  Worker as one bundle, so the dense half costs no network call. <!-- pointer --> The bundle's
+- **Hybrid retrieval.** A keyword search with SQLite FTS5's BM25 ranking and an exact dense search over
+  `bge-small-en-v1.5` embeddings, fused by reciprocal rank. The corpus vectors, the keyword
+  index and the result cards ship inside the Worker, so ranking costs no database call. <!-- pointer --> The bundle's
   size and course count are in [`data/vectors.json`](data/vectors.json).
 - **Query understanding.** Course codes are pinned, partial codes and GE pillars become filters,
   misspellings are corrected against the catalogue's own words, and phrases become constraints.

@@ -122,7 +122,7 @@ describe('structured /search log', () => {
     const line = lines[0];
     expect(line).toMatchObject({
       event: 'search', status: 200, cache: 'miss', q: 'machine learning logged', qLength: 23,
-      mode: 'hybrid', filters: { sem: 1 }, topK: 20, degraded: null, rows: 'cards',
+      mode: 'hybrid', filters: { sem: 1 }, topK: 20, degraded: null, rows: 'cards', keywords: 'index',
       counts: {
         vector: body.retrieval.vector, lexical: body.retrieval.lexical, fused: body.retrieval.fused,
         returned: body.count, stale: 0,
@@ -130,7 +130,7 @@ describe('structured /search log', () => {
       colo: null, version: 'abc1234',
     });
     expect(Object.keys(line.spans)).toEqual(['cache', 'limit', 'version', 'embed', 'vector', 'fts', 'total']);
-    expect(line.d1.queries).toBe(2);
+    expect(line.d1.queries).toBe(1);
     expect(line.d1.servedByPrimary).toBe(true);
     expect(line.d1.rowsRead).toBeGreaterThan(0);
     expect(line.d1).toHaveProperty('servedByRegion');

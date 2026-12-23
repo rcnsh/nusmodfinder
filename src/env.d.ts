@@ -25,3 +25,9 @@ declare module 'vectors-bundle' {
   const value: ArrayBuffer;
   export default value;
 }
+
+// The bundled keyword index (src/keywords.js), aliased the same way.
+declare module 'keyword-index-data' {
+  const value: ArrayBuffer;
+  export default value;
+}

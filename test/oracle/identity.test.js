@@ -11,6 +11,7 @@ import { RESULT_COLUMNS } from '../../src/modules.js';
 import { fuse } from '../../src/search.js';
 import { createFakes } from '../fakes.js';
 import { adminCall, callJson, seed } from '../helpers.js';
+import { expectParity } from '../keyword-parity.js';
 import * as live from './oracle.mjs';
 import { CacheAI, ngDevRequests } from './shared.js';
 
@@ -42,6 +43,10 @@ describe.skipIf(!corpus)('per-list identity on dev', () => {
     expect(results.filter((r) => JSON.stringify(cards().get(String(r.code))) !== JSON.stringify(r)).map((r) => r.code)).toEqual([]);
     expect(await env.DB.prepare("SELECT value FROM meta WHERE key = 'data_version'").first('value')).toBe(cards().dataVersion);
   });
+
+  it('the keyword index ranks the production corpus as D1\'s FTS5 does', async () => {
+    await expectParity(devQueries.queries.map(({ text }) => ({ q: text })), 1);
+  }, 600_000);
 
   it('each list is the ignore-mode list projected by the oracle and cut at its depth; the page is their fusion', async () => {
     const { groupOf } = groups();

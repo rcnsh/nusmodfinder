@@ -23,6 +23,7 @@
     "vocabulary-data": "./fixtures/vocabulary.json",
     "groups-data": "./fixtures/groups.json",
     "cards-data": "./fixtures/cards.json",
+    "keyword-index-data": "./fixtures/keyword-index.js",
     "ng-unscheduled-data": "./fixtures/ng-unscheduled.json",
     "catalogue-codes-data": "../data/catalogue-codes.json",
     "prefixes-data": "../data/prefixes.json"

@@ -46,7 +46,9 @@ NUSMods, exchange availability from the NUS Registrar; both are loaded by a loca
    query is embedded (once more when a word was corrected), then scored by exact cosine against
    every corpus vector held in the Worker, after a mask for the filters and constraints. The
    lexical half ([`src/lexical.js`](../src/lexical.js), [`src/fts-query.js`](../src/fts-query.js)):
-   a D1 FTS5 query, `ORDER BY rank` over the table's `bm25(0, 3, 1)`, porter stemming, stopwords
+   FTS5's ranking, from the index in the Worker ([`src/keyword-index.js`](../src/keyword-index.js),
+   [ADR 0023](decisions/0023-searches-wait-on-fewer-round-trips.md)) or, when D1 holds another data
+   version, a D1 FTS5 query, `ORDER BY rank` over the table's `bm25(0, 3, 1)`, porter stemming, stopwords
    removed, with the same filters in SQL. A code token adds its prefix's members as a third list.
 6. **No signal** ([`src/no-signal.js`](../src/no-signal.js)): a query with no route and no
    catalogue word whose best cosine is below τ answers `noMatch: { reason: "no-signal" }`.
@@ -149,7 +151,8 @@ The vocabulary and groups are bare-name aliases too: `src/intent-data.js` and
 `data/vocabulary.json` and `data/groups.json`, the Vitest configs at the fixture's, the pinned
 corpus's (`test/full`) or production's (`test/oracle`), `test/wrangler.ui.jsonc` at the
 fixture's, and `vitest.eval.config.mjs` at each eval run's own workspace copies, so a run never
-ranks with the wrong vocabulary. `cards-data` (`src/cards.js`, `data/cards.json`) works the same way. `catalogue-codes-data` and `prefixes-data` work the same way
+ranks with the wrong vocabulary. `cards-data` (`src/cards.js`, `data/cards.json`) and
+`keyword-index-data` (`src/keywords.js`, `data/keyword-index.bin`) work the same way. `catalogue-codes-data` and `prefixes-data` work the same way
 ([data.md](data.md#the-catalogue-files)).
 
 `ng-unscheduled-data` (`src/ng-unscheduled.js`) is aliased the same way:
@@ -204,7 +207,7 @@ spans measure waiting on bindings, not CPU. A cache hit gets fresh spans, never 
 
 Each `/search` writes one JSON log line (`"event":"search"`) with the status, cache result, the
 query (first 100 characters) and its length, the mode, filters, result counts, the fallback
-(`degraded`), where the rows came from (`rows`), spans, D1 rows read and serving region (`d1.servedByRegion`,
+(`degraded`), where the rows and keyword matches came from (`rows`, `keywords`), spans, D1 rows read and serving region (`d1.servedByRegion`,
 `d1.servedByPrimary`), and the colo. The `search` and `d1_error` lines hold no header or IP (the
 `unhandled` line carries the `cf-ray`). A D1 failure on `/module/:code` or `/facets` writes
 `{"event":"d1_error","route","error"}`: the route pattern and the error, no URL, code, query or

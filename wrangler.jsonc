@@ -42,6 +42,7 @@
     "vocabulary-data": "./data/vocabulary.json",
     "groups-data": "./data/groups.json",
     "cards-data": "./data/cards.json",
+    "keyword-index-data": "./data/keyword-index.js",
     "ng-unscheduled-data": "./data/ng-unscheduled.json",
     "catalogue-codes-data": "./data/catalogue-codes.json",
     "prefixes-data": "./data/prefixes.json"

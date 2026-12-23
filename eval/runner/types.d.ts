@@ -15,6 +15,8 @@ declare global {
     corpus: NormalisedModule[];
     /** Every precomputed vector (corpus + queries), one base64 Float32 string. */
     lookup: { model: string; dims: number; keys: string[]; b64: string };
+    /** The ranker ships its rows and keyword index, so no search may read them from D1. */
+    bundledRows: boolean;
     seedTimeoutMs: number;
   }
 

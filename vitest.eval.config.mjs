@@ -27,6 +27,7 @@ export default defineConfig(async () => {
         'vocabulary-data': join(ws, 'data/vocabulary.json'),
         'groups-data': join(ws, 'data/groups.json'),
         'cards-data': join(ws, 'data/cards.json'),
+        'keyword-index-data': join(ws, 'data/keyword-index.js'),
         'ng-unscheduled-data': join(ws, 'data/ng-unscheduled.json'),
         'catalogue-codes-data': join(ws, 'data/catalogue-codes.json'),
         'prefixes-data': join(ws, 'data/prefixes.json'),

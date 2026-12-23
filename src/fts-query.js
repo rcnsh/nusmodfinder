@@ -32,21 +32,17 @@ function ftsTokens(query) {
   return tokens.length ? tokens : all;
 }
 
-/** @param {string[]} tokens */
-function ftsMatchExpression(tokens) {
-  if (tokens.length === 0) return null;
-  return tokens.map((t) => `"${t}"`).join(' OR ');
-}
-
 /** @typedef {{ prefixes: readonly string[], corrections: readonly { from: string, to: string }[] }} FtsTerms */
+/** @typedef {{ token: string, prefix: boolean }} FtsPhrase */
 
 /**
  * @param {string} query
  * @param {FtsTerms} [terms]
+ * @returns {FtsPhrase[]}
  */
-export function ftsMatch(query, terms) {
+export function ftsPhrases(query, terms) {
   const tokens = ftsTokens(query);
-  if (!terms || (terms.prefixes.length === 0 && terms.corrections.length === 0)) return ftsMatchExpression(tokens);
+  if (!terms || (terms.prefixes.length === 0 && terms.corrections.length === 0)) return tokens.map((token) => ({ token, prefix: false }));
   const prefix = new Set(terms.prefixes);
   const present = new Set(queryTokens(query));
   /** @type {Map<string, string[]>} */
@@ -54,18 +50,27 @@ export function ftsMatch(query, terms) {
   for (const { from, to } of terms.corrections) {
     if (present.has(to)) originals.set(to, [...(originals.get(to) ?? []), from]);
   }
-  /** @type {string[]} */
+  /** @type {FtsPhrase[]} */
   const parts = [];
   /** @type {Set<string>} */
   const added = new Set();
   /** @param {string} t */
   const addOriginals = (t) => {
-    for (const o of originals.get(t) ?? []) if (!added.has(o)) { added.add(o); parts.push(`"${o}"*`); }
+    for (const o of originals.get(t) ?? []) if (!added.has(o)) { added.add(o); parts.push({ token: o, prefix: true }); }
   };
   for (const t of tokens) {
-    parts.push(prefix.has(t) ? `"${t}"*` : `"${t}"`);
+    parts.push({ token: t, prefix: prefix.has(t) });
     addOriginals(t);
   }
   for (const t of originals.keys()) addOriginals(t);
-  return parts.length ? parts.join(' OR ') : null;
+  return parts;
+}
+
+/**
+ * @param {string} query
+ * @param {FtsTerms} [terms]
+ */
+export function ftsMatch(query, terms) {
+  const phrases = ftsPhrases(query, terms);
+  return phrases.length ? phrases.map(({ token, prefix }) => `"${token}"${prefix ? '*' : ''}`).join(' OR ') : null;
 }

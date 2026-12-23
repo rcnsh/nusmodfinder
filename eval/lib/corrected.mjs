@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ftsPostings } from '../../scripts/fts-postings.mjs';
 import { MODEL, embeddingKey } from './embeddings.mjs';
 
 /**
@@ -165,4 +166,21 @@ export async function writeRankerGroups(root, modules, label) {
   const serialized = serializeGroupsFile(file);
   await writeFile(join(root, 'data/groups.json'), serialized);
   return { version: file.version, groups: file.counts.groups, sha256: createHash('sha256').update(serialized).digest('hex') };
+}
+
+/**
+ * @param {string} root
+ * @param {NormalisedModule[]} modules
+ * @returns {Promise<boolean>}
+ */
+export async function writeRankerRows(root, modules) {
+  if (!existsSync(join(root, 'src/keyword-index.js'))) return false;
+  const { buildCardsFile, serializeCardsFile } = await import(pathToFileURL(join(root, 'src/card-file.js')).href);
+  const { encodeKeywordIndex } = await import(pathToFileURL(join(root, 'src/keyword-index.js')).href);
+  const { dataVersion: versionOf, rowHash } = await import(pathToFileURL(join(root, 'src/rowhash.js')).href);
+  const sorted = [...modules].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  const dataVersion = await versionOf(await Promise.all(sorted.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) }))));
+  await writeFile(join(root, 'data/cards.json'), serializeCardsFile(buildCardsFile(sorted, { corpus: 'eval', dataVersion })));
+  await writeFile(join(root, 'data/keyword-index.bin'), encodeKeywordIndex({ corpus: 'eval', dataVersion, ...ftsPostings(sorted) }));
+  return true;
 }

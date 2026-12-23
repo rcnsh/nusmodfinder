@@ -12,7 +12,7 @@ const ai = new LookupAI(payload.lookup);
 fakes.ai = /** @type {any} */ (ai);
 
 beforeAll(async () => {
-  await seed(payload.corpus, fakes);
+  await seed(payload.corpus, fakes, { recordVersion: payload.bundledRows });
   if (ai.missing.length) throw new Error(`seeding left ${ai.missing.length} corpus texts unembedded`);
 }, payload.seedTimeoutMs);
 
@@ -47,6 +47,9 @@ describe('eval', () => {
       task.meta.vnmEval = out;
       if (ai.missing.length) {
         throw new Error(`${ai.missing.length} text(s) have no precomputed embedding; run \`npm run eval:embed\` locally`);
+      }
+      if (payload.bundledRows && /(^|,)\s*hydrate;/.test(res.headers.get('server-timing') ?? '')) {
+        throw new Error('the search read its rows from D1; the run must rank with the bundled cards and keyword index');
       }
       if (body?.degraded) {
         throw new Error(`degraded response (${body.degraded.source}: ${body.degraded.reason}); the dense half did not run`);

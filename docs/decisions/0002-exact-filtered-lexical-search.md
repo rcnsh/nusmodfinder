@@ -3,6 +3,7 @@
 Status: accepted.
 
 ## Context
+This is the search D1 runs when the Worker's own keyword index can't answer (ADR 0023).
 The keyword half of a search is a D1 FTS5 query with the request's filters in SQL. Without
 indexes on the filter columns, the exact filtered fallback scans `modules`: up to 13,278 rows
 read for one search. Bounding the scan instead (stop after N rows) would make deep matches

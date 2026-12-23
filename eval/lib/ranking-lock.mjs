@@ -38,11 +38,11 @@ export const ENTRIES = Object.freeze([
 export const DYNAMIC_IMPORTS = Object.freeze({
   'eval/runner/run.mjs': ['src/vector-bundle.js'],
   'eval/lib/corpus.mjs': ['scripts/lib.mjs'],
-  'eval/lib/corrected.mjs': ['src/vocabulary.js', 'src/typo.js', 'src/query-intent.js', 'src/query-texts.js', 'src/query-intent.js', 'src/query-texts.js', 'src/intents.js', 'src/fts-query.js', 'src/groups.js'],
+  'eval/lib/corrected.mjs': ['src/vocabulary.js', 'src/typo.js', 'src/query-intent.js', 'src/query-texts.js', 'src/query-intent.js', 'src/query-texts.js', 'src/intents.js', 'src/fts-query.js', 'src/groups.js', 'src/card-file.js', 'src/keyword-index.js', 'src/rowhash.js'],
   'eval/lib/compliance.mjs': ['src/vocabulary.js', 'src/query-intent.js', 'src/intents.js', 'src/vector-bundle.js', 'src/ng-bit.js'],
 });
 
-export const ALIASES = Object.freeze(['vectors-bundle', 'vocabulary-data', 'groups-data', 'cards-data', 'ng-unscheduled-data', 'catalogue-codes-data', 'prefixes-data']);
+export const ALIASES = Object.freeze(['vectors-bundle', 'vocabulary-data', 'groups-data', 'cards-data', 'keyword-index-data', 'ng-unscheduled-data', 'catalogue-codes-data', 'prefixes-data']);
 
 export const LOCK_INPUTS = Object.freeze([
   ...HASHED,
@@ -69,6 +69,7 @@ export const LOCK_INPUTS = Object.freeze([
   'eval/runner/retrieval.eval.js',
   'eval/runner/run.mjs',
   'eval/runner/vitest-child.mjs',
+  'scripts/fts-postings.mjs',
   'scripts/pinned-corpus.mjs',
   'test/fakes.js',
   'vitest.eval.config.mjs',

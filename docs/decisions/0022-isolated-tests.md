@@ -22,7 +22,7 @@ name fixture codes, so the fixture corpus must not move under them.
   `INGEST_SECRET` or any binding but `DB` and `TEST_MIGRATIONS`. When it fails the harness is
   unsafe, and nothing else should run until it passes.
 - Each bare data import (`vectors-bundle`, `vocabulary-data`, `groups-data`,
-  `cards-data`, `ng-unscheduled-data`, `catalogue-codes-data`, `prefixes-data`, `catalogue-only-data`) is aliased
+  `cards-data`, `keyword-index-data`, `ng-unscheduled-data`, `catalogue-codes-data`, `prefixes-data`, `catalogue-only-data`) is aliased
   in the Vitest config, because the plugin ignores wrangler's `alias`, and points at the files of
   the corpus that project searches (the fixture, `data/pinned/` or, for the oracle, `data/`),
   never at production's `data/` by accident.

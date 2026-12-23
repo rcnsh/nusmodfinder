@@ -6,7 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadCorpusFile, loadPinnedWith, writeRunCatalogue } from '../lib/corpus.mjs';
-import { assertCorrectedEmbedded, rankerCorrector, writeRankerGroups, writeRankerVocabulary } from '../lib/corrected.mjs';
+import { assertCorrectedEmbedded, rankerCorrector, writeRankerGroups, writeRankerRows, writeRankerVocabulary } from '../lib/corrected.mjs';
 import { assertCorpusTextsEmbedded, base64ToF32, cachePart, embeddingKey, loadCorpusEmbeddings, packLookup, queryTextForms, readCache, readManifest, DIMS, MODEL } from '../lib/embeddings.mjs';
 import { REPO, layout, loadQueries, runFile, searchParams, setFile, setKey, studyMapSha256 } from '../lib/sets.mjs';
 import { constraintFieldsSha256 } from '../lib/compliance.mjs';
@@ -81,6 +81,7 @@ export async function runVariant(options) {
   const vocabulary = corrector ? await writeRankerVocabulary(ws.root, corrector) : null;
   const groups = await writeRankerGroups(ws.root, corpus.modules, corpus.info.textSha256.slice(0, 12));
 
+  const bundledRows = await writeRankerRows(ws.root, corpus.modules);
   const dense = await writeBundle(ws.root, corpus.modules, lookup, String(embedding.corpus));
 
   const output = options.output ?? runFile(set, variant);
@@ -118,6 +119,7 @@ export async function runVariant(options) {
     queries: querySet.queries.map((q) => ({ id: q.id, params: { ...searchParams(q, { unfiltered, mode, strip }), ...(options.explicit?.params[q.id] ?? {}) } })),
     corpus: corpus.modules,
     lookup,
+    bundledRows,
     seedTimeoutMs: 900_000,
   };
 

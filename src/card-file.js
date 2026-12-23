@@ -7,7 +7,7 @@ export const CARD_COLUMNS = /** @type {const} */ (['code', 'title', 'department'
   'exam_semesters', 'su', 'grading_basis', 'workload_hours', 'prereq_none', 'prereq_cohort_only', 'ng_allow', 'ng_rules', 'exam_dates']);
 
 /**
- * @typedef {'production' | 'pinned' | 'fixture'} CardsCorpus
+ * @typedef {'production' | 'pinned' | 'fixture' | 'eval'} CardsCorpus
  * @typedef {{ schema: string, corpus: string, dataVersion: string, count: number, columns: string[], rows: string[] }} CardsFile
  */
 

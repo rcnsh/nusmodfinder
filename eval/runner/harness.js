@@ -25,21 +25,26 @@ export async function call(path, fakes, options = {}) {
 }
 
 /**
+ * @param {string} path
+ * @param {Fakes} fakes
+ * @param {unknown} body
+ */
+async function admin(path, fakes, body) {
+  const res = await call(path, fakes, {
+    extra: { INGEST_SECRET: SECRET },
+    init: { method: 'POST', headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  });
+  if (res.status !== 200) throw new Error(`seed: ${path} failed: HTTP ${res.status} ${await res.text()}`);
+}
+
+/**
  * @param {NormalisedModule[]} modules
  * @param {Fakes} fakes
+ * @param {{ recordVersion: boolean }} options
  */
-export async function seed(modules, fakes) {
+export async function seed(modules, fakes, { recordVersion }) {
   await reset();
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-  for (let i = 0; i < modules.length; i += 100) {
-    const res = await call('/admin/ingest', fakes, {
-      extra: { INGEST_SECRET: SECRET },
-      init: {
-        method: 'POST',
-        headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ modules: modules.slice(i, i + 100) }),
-      },
-    });
-    if (res.status !== 200) throw new Error(`seed: ingest batch ${i / 100} failed: HTTP ${res.status} ${await res.text()}`);
-  }
+  for (let i = 0; i < modules.length; i += 100) await admin('/admin/ingest', fakes, { modules: modules.slice(i, i + 100) });
+  if (recordVersion) await admin('/admin/facets', fakes, {});
 }

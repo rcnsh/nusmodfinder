@@ -200,7 +200,15 @@ export function porterStem(token) {
 }
 
 /** @param {string} token */
-export const foldDiacritics = (token) => token.normalize('NFD').replace(/\p{M}+/gu, '');
+function foldCharacter(token) {
+  if (token >= '\u0300' && token <= '\u0331') return '';
+  const [base, ...marks] = token.normalize('NFD');
+  if (marks.length === 1 && base >= 'a' && base <= 'z') return base;
+  return token;
+}
+
+/** @param {string} token */
+export const foldDiacritics = (token) => Array.from(token, foldCharacter).join('');
 
 /** @param {string} token */
 export const ftsTerm = (token) => porterStem(foldDiacritics(token));
