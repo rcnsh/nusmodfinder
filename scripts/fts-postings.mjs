@@ -1,8 +1,18 @@
 // @ts-check
-import { DatabaseSync } from 'node:sqlite';
+
+function sqliteWithoutExperimentalWarning() {
+  const { emitWarning } = process;
+  process.emitWarning = () => {};
+  try {
+    return process.getBuiltinModule('node:sqlite');
+  } finally {
+    process.emitWarning = emitWarning;
+  }
+}
 
 /** @param {{ title: string, description?: string | null }[]} modules */
 export function ftsPostings(modules) {
+  const { DatabaseSync } = sqliteWithoutExperimentalWarning();
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE VIRTUAL TABLE docs USING fts5(title, description, tokenize = 'porter unicode61');
            CREATE VIRTUAL TABLE instances USING fts5vocab(docs, 'instance');
