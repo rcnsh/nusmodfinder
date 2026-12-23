@@ -1,0 +1,40 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-23T08:57:35.004Z",
+  "finishedAt": "2026-12-23T08:57:50.290Z",
+  "script": "remote",
+  "args": [
+    "--help"
+  ],
+  "commit": {
+    "sha": "b89039fe79cd54ef703f608dc57ed1d436357843",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "wrangler dev --remote (production D1, Vectorize and Workers AI bindings)",
+  "read": [],
+  "written": [],
+  "requests": {
+    "wrangler dev --remote": 1
+  },
+  "versions": {},
+  "bookmark": null,
+  "details": {
+    "command": [
+      "--help"
+    ],
+    "signals": [],
+    "tries": [
+      {
+        "n": 1,
+        "port": 50860,
+        "result": "answered",
+        "startedAt": "2026-12-23T08:57:35.047Z"
+      }
+    ],
+    "port": 50860
+  },
+  "exitCode": 1,
+  "message": "spawn --help ENOENT",
+  "outcome": "failed"
+}
