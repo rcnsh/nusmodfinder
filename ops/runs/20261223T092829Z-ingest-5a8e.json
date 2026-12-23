@@ -1,0 +1,51 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-23T09:28:29.616Z",
+  "finishedAt": "2026-12-23T09:28:35.274Z",
+  "script": "ingest",
+  "args": [
+    "--d1-only"
+  ],
+  "commit": {
+    "sha": "63499a2956468e34553740725bec8803228046f5",
+    "dirty": true,
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "target": "http://127.0.0.1:59751 (wrangler dev --remote (production D1, Vectorize and Workers AI bindings) on 127.0.0.1:59751)",
+  "read": [
+    {
+      "what": "D1 rows (ingest and delete calls; /admin/hashes and facets not metered)",
+      "estimate": null,
+      "actual": 0
+    }
+  ],
+  "written": [
+    {
+      "what": "D1 rows (estimate: charged to the write budget, with FTS)",
+      "estimate": 0,
+      "actual": 0
+    }
+  ],
+  "requests": {
+    "/admin/hashes": 1,
+    "/admin/catalogue": 1,
+    "/admin/facets": 1
+  },
+  "versions": {
+    "dataVersion": "7eb77cf0828b"
+  },
+  "bookmark": "00000618-00000000-0000514a-c34eef305c4ee122e38f2550f180a113",
+  "details": {
+    "bookmarkRecord": "20261223T092811Z-d1-bookmark-a819.json",
+    "preflight": "20261223T092747Z-deploy-preflight-fae1.json",
+    "corpus": {
+      "release": "prod-2026-2027-20261112",
+      "sha256": "7dbf2238c7b82fc331f99a19f048e516866b97dd0d76ca3804ad5ff4cc50e40e"
+    },
+    "mode": "d1-only",
+    "status": "done"
+  },
+  "exitCode": 0,
+  "message": "done (D1 only)     0 rows written, 0 deleted, 0 rows read, 0 rows charged (0 reported by D1); data version 7eb77cf0828b = src/data-version.json; no Vectorize or Workers AI call",
+  "outcome": "ok"
+}

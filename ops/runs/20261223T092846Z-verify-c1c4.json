@@ -1,0 +1,34 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-23T09:28:46.864Z",
+  "finishedAt": "2026-12-23T09:28:48.308Z",
+  "script": "verify",
+  "args": [
+    "--pre-deploy"
+  ],
+  "commit": {
+    "sha": "63499a2956468e34553740725bec8803228046f5",
+    "dirty": true,
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "target": "http://127.0.0.1:60299 (wrangler dev --remote (production D1, Vectorize and Workers AI bindings) on 127.0.0.1:60299)",
+  "read": [
+    {
+      "what": "D1 rows (/admin/hashes and fields)",
+      "estimate": 6818,
+      "actual": 21223
+    }
+  ],
+  "written": [],
+  "requests": {
+    "/admin/verify": 1
+  },
+  "versions": {},
+  "bookmark": null,
+  "details": {
+    "mode": "pre-deploy"
+  },
+  "exitCode": 0,
+  "message": "D1 agrees with the manifest and the bundle",
+  "outcome": "ok"
+}
