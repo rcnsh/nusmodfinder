@@ -245,8 +245,10 @@ for (const [label, width, height, opener] of /** @type {const} */ ([['1280', 128
       'button "Move up, CS2113"', 'button "Move down, CS2113"', 'button "Make backup, CS2113"', 'button "Move to Sem 2, CS2113"', 'button "Remove, CS2113"',
       'button "Forget this list on this device"',
     ]);
-    expect(await k.press('Escape')).toBe(opener);
+    await page.keyboard.press('Escape');
     await expect(page.locator('#slView')).toBeHidden();
+    await expect.poll(() => here(page)).toBe(opener);
+    await expect.poll(() => ring(page)).toBe('ok');
   });
 }
 
