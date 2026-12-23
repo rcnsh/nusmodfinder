@@ -127,19 +127,16 @@ describe('the collapse', () => {
     expect(codes(body).filter((c) => c.startsWith('TR3202'))).toHaveLength(1);
   });
 
-  it('costs one variants read with only the columns a variant needs; hydration reads the page and the duplicates it skipped', async () => {
+  it('costs one D1 read, holding the page, its variants and only their groups', async () => {
     /** @type {import('./regressions/support.js').DbCall[]} */
     const log = [];
     const { body } = await callJson('/search?q=programming%20methodology%20cost&topK=20', { fakes, env: { DB: recordingDb(log) } });
-    const variants = log.filter((c) => c.sql.includes('WHERE code IN') && !c.sql.includes('title'));
-    const hydrate = log.filter((c) => c.sql.includes('WHERE code IN') && c.sql.includes('title'));
-    expect(variants).toHaveLength(1);
-    expect(variants[0].sql).toContain('SELECT code, credits, level, faculty, semesters, ng, ng_semesters, '
-      + 'exam_semesters, su, grading_basis, workload_hours, prereq_none, prereq_cohort_only, ng_allow, ng_rules FROM');
+    const reads = log.filter((c) => c.sql.includes('WHERE code IN'));
+    expect(reads).toHaveLength(1);
+    const read = /** @type {string[]} */ (reads[0].binds);
     const listed = body.results.flatMap((/** @type {any} */ r) => (r.variants ?? []).map((/** @type {any} */ v) => v.code));
-    for (const c of listed) expect(/** @type {string[]} */ (variants[0].binds), c).toContain(c);
-    const hydrated = hydrate.flatMap((c) => /** @type {string[]} */ (c.binds));
-    for (const c of codes(body)) expect(hydrated, c).toContain(c);
-    for (const c of hydrated.filter((x) => !codes(body).includes(x))) expect(codes(body).map(key), c).toContain(key(c));
+    expect(listed.length).toBeGreaterThan(0);
+    for (const c of [...codes(body), ...listed]) expect(read, c).toContain(c);
+    for (const c of read.filter((x) => !codes(body).includes(x))) expect(codes(body).map(key), c).toContain(key(c));
   });
 });

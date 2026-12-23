@@ -118,16 +118,15 @@ describe('the fixture: NGN2001F (Sem 2 only) ranks above NGN2001G (Sem 1) in exc
     for (const r of body.results) expect(r.variants).toBeUndefined();
   });
 
-  it('still one variants read, with the columns a card needs when a semester can swap', async () => {
+  it('the hydrate query reads both members, with the columns a card needs, so a swap costs no other read', async () => {
     /** @type {import('./regressions/support.js').DbCall[]} */
     const log = [];
     const { body } = await callJson('/search?q=nus%20college&ng=1&study=ug2&sem=1&topK=20', { fakes, env: { DB: recordingDb(log) } });
     expect(codes(body)).toContain('NGN2001G');
     const reads = log.filter((c) => c.sql.includes('WHERE code IN'));
-    const variants = reads.filter((c) => { const b = /** @type {string[]} */ (c.binds); return b.includes('NGN2001G') && !b.includes('NGN2001F'); });
-    expect(variants).toHaveLength(1);
-    expect(variants[0].sql).toContain('SELECT code, title,');
-    expect(reads.at(-1)).toBe(variants[0]);
+    expect(reads).toHaveLength(1);
+    expect(reads[0].binds).toEqual(expect.arrayContaining(['NGN2001F', 'NGN2001G']));
+    expect(reads[0].sql).toContain('SELECT code, title,');
   });
 });
 

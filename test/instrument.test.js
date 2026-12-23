@@ -44,8 +44,7 @@ describe('Server-Timing on /search', () => {
     const res = await call('/search?q=machine%20learning%20timing', { fakes });
     expect(res.status).toBe(200);
     const spans = parseTiming(res.headers.get('server-timing'));
-    const variants = (await res.clone().json()).results.some((/** @type {any} */ r) => r.variants) ? ['variants'] : [];
-    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'embed', 'vector', 'fts', 'hydrate', ...variants, 'total']);
+    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'embed', 'vector', 'fts', 'hydrate', 'total']);
     expect(spans.cache.desc).toBe('miss');
     expect(allHaveDurations(spans)).toBe(true);
   });
@@ -53,8 +52,7 @@ describe('Server-Timing on /search', () => {
   it('an exact module code adds the pin span; lexical mode has no embed or vector', async () => {
     const res = await call('/search?q=cs1010s&mode=lexical', { fakes });
     const spans = parseTiming(res.headers.get('server-timing'));
-    const variants = (await res.clone().json()).results.some((/** @type {any} */ r) => r.variants) ? ['variants'] : [];
-    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'pin', 'fts', 'hydrate', ...variants, 'total']);
+    expect(Object.keys(spans)).toEqual(['cache', 'limit', 'pin', 'fts', 'hydrate', 'total']);
   });
 
   it('a cache hit gets fresh cache;desc=hit and total spans, and the stored copy has none', async () => {

@@ -97,9 +97,8 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   - **Why:** members of one group share their text, so which ranks first is close to arbitrary;
     a Sem 1 page could show ACC1701XB, which is off NUSMods' Sem 1 timetable, while ACC1701XC,
     taught in Sem 1, sat in its variants.
-  - **Where:** `attachVariants` in `src/search.js` already reads every member of each shown group
-    from D1; with a semester named that read takes a whole card's columns, so a swap costs no
-    extra read. Every path goes through it.
+  - **Where:** `attachVariants` in `src/search.js` has every member of each shown group, with a
+    whole card's columns, from the hydrate query, so a swap costs no extra read. Every path goes through it.
   - Gated by the representative-only route (ADR 0003).
 
 ## In the code
@@ -229,6 +228,13 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   departments' "Graduate Seminars" (BN5999 … MT5999) would collapse into one group; a variant
   family also needs the same normalised title, so MA2101 and MA2101S stay apart. Change the rule
   only with a new `GROUPS_VERSION` and the eval's groups (ADR 0003).
+- After the pin lookup, a search reads module rows through one `rowReader`, which never repeats a
+  code it has read and sends batches past D1's 100 parameters together. Hydrate asks for each candidate with its group's
+  members (`withGroupMembers`) because a second query for the variants costs a round trip, about
+  55 ms live. `pageEnd` reads far enough down the fused list to fill the page with distinct groups,
+  so a collapsed duplicate doesn't cost another query; only a stale or filtered-out row does.
+  `attachVariants` queries D1 itself (the `variants` span) only when nothing was
+  hydrated: the pins fill the page, or no candidate is left after them.
 - `attachVariants` filters variants by the request's filters, the constraint intents and the
   level window, not by the query's code ranges, so a GES result still lists its GESS
   cross-listing.

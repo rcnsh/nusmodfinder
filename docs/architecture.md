@@ -51,7 +51,8 @@ NUSMods, exchange availability from the NUS Registrar; both are loaded by a loca
 6. **No signal** ([`src/no-signal.js`](../src/no-signal.js)): a query with no route and no
    catalogue word whose best cosine is below τ answers `noMatch: { reason: "no-signal" }`.
 7. **Fuse and hydrate.** After the pins, the lists are combined by reciprocal-rank fusion,
-   `1/(60 + rank)`, and only as many candidates as the page shows are read from D1. A dense-only
+   `1/(60 + rank)`, and only enough candidates to fill the page are read from D1, in one query
+   with the other members of their duplicate groups. A dense-only
    candidate whose fresh D1 row fails the filters is dropped, so a bundle older than D1 (between
    a re-ingest and its deploy) never shows a row that no longer passes.
 8. **Collapse duplicates** ([`src/groups.js`](../src/groups.js)): one result per duplicate group,

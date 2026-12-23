@@ -103,6 +103,20 @@ describe('no-signal queries and duplicates', () => {
     expect(tr[0].variants.every((/** @type {any} */ v) => v.code.startsWith('TR3202'))).toBe(true);
     expect(tr[0].variants.length).toBeGreaterThanOrEqual(3);
   });
+
+  it.each([
+    ['a search', 'q=start-up%20internship&mode=lexical&topK=10', 'TR3202'],
+    ['a pinned code', 'q=cs1010s&mode=lexical&topK=10', 'CS1010'],
+    ['a prefix mask', 'q=tr32&topK=10', 'TR3202'],
+  ])('%s reads its results and their variants in one D1 query', async (_, query, family) => {
+    /** @type {import('./support.js').DbCall[]} */
+    const log = [];
+    const { status, body } = await callJson(`/search?${query}`, { fakes, env: { DB: recordingDb(log) } });
+    expect(status).toBe(200);
+    const shown = body.results.find((/** @type {any} */ r) => r.code.startsWith(family));
+    expect(shown.variants.length).toBeGreaterThan(0);
+    expect(log.filter((c) => c.sql.includes('IN ('))).toHaveLength(1);
+  });
 });
 
 describe('exchange mode by semester', () => {

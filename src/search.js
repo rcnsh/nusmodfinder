@@ -428,29 +428,63 @@ const denseRun = (env, texts, trace, then) => embedAll(env, texts, trace).then(t
 const D1_PARAMS = 100;
 const STANDBY_NG_DEPTH = 100;
 
+/** @typedef {{ rows: Map<string, ResultRow>, load: (codes: string[], span?: 'hydrate' | 'variants') => Promise<void> }} RowReader */
+
 /**
  * @param {D1DatabaseSession} db
- * @param {string[]} codes
  * @param {Trace} trace
- * @returns {Promise<Map<string, ResultRow>>}
+ * @returns {RowReader}
  */
-async function fetchRows(db, codes, trace) {
+function rowReader(db, trace) {
   /** @type {Map<string, ResultRow>} */
   const rows = new Map();
-  for (let i = 0; i < codes.length; i += D1_PARAMS) {
-    const chunk = codes.slice(i, i + D1_PARAMS);
-    const res = /** @type {D1Result<ResultRow>} */ (await d1Timed(trace, 'hydrate', () => db.prepare(
-      `SELECT ${RESULT_COLUMNS} FROM modules WHERE code IN (${chunk.map(() => '?').join(',')})`,
-    ).bind(...chunk).all()));
-    trace.d1Result(res);
-    for (const r of res.results) rows.set(r.code, r);
-  }
-  return rows;
+  /** @type {Set<string>} */
+  const asked = new Set();
+  return {
+    rows,
+    async load(codes, span = 'hydrate') {
+      const missing = [...new Set(codes)].filter((c) => !asked.has(c));
+      if (missing.length === 0) return;
+      /** @type {string[][]} */
+      const batches = [];
+      for (let i = 0; i < missing.length; i += D1_PARAMS) batches.push(missing.slice(i, i + D1_PARAMS));
+      const answers = await d1Timed(trace, span, () => Promise.all(batches.map((batch) => /** @type {Promise<D1Result<ResultRow>>} */ (db.prepare(
+        `SELECT ${RESULT_COLUMNS} FROM modules WHERE code IN (${batch.map(() => '?').join(',')})`,
+      ).bind(...batch).all()))));
+      for (const c of missing) asked.add(c);
+      for (const res of answers) {
+        trace.d1Result(res);
+        for (const r of res.results) rows.set(r.code, r);
+      }
+    },
+  };
 }
 
+/**
+ * @param {{ code: string }[]} fused
+ * @param {number} from
+ * @param {number} need
+ * @param {Set<string> | null} groupsShown
+ */
+function pageEnd(fused, from, need, groupsShown) {
+  if (groupsShown === null) return Math.min(from + need, fused.length);
+  const { groupOf } = groups();
+  /** @type {Set<string>} */
+  const fresh = new Set();
+  let end = from;
+  while (end < fused.length && fresh.size < need) {
+    const key = groupKeyOf(groupOf, fused[end].code);
+    if (!groupsShown.has(key)) fresh.add(key);
+    end++;
+  }
+  return end;
+}
 
-const VARIANT_COLUMNS = 'code, credits, level, faculty, semesters, ng, ng_semesters, '
-  + 'exam_semesters, su, grading_basis, workload_hours, prereq_none, prereq_cohort_only, ng_allow, ng_rules';
+/** @param {string[]} codes */
+function withGroupMembers(codes) {
+  const { groupOf, members } = groups();
+  return codes.flatMap((code) => [code, ...(members.get(groupKeyOf(groupOf, code)) ?? [])]);
+}
 
 /**
  * @param {Env} env
@@ -491,13 +525,12 @@ const TRACE_FULL_DEPTH = 100_000;
 const offeredIn = (row, sem) => JSON.parse(row.semesters ?? '[]').includes(sem);
 
 /**
- * @param {D1DatabaseSession} db
+ * @param {RowReader} reader
  * @param {ReturnType<typeof rowToModule>[]} results
  * @param {Constraints} echo
- * @param {Trace} trace
  * @param {SemesterSwap | null} [swap]
  */
-async function attachVariants(db, results, echo, trace, swap = null) {
+async function attachVariants(reader, results, echo, swap = null) {
   const { groupOf, members } = groups();
   const shown = new Set(results.map((r) => r.code));
   /** @type {Map<string, string[]>} */
@@ -509,17 +542,8 @@ async function attachVariants(db, results, echo, trace, swap = null) {
     if (others.length) want.set(r.code, others);
   }
   if (want.size === 0) return results;
-  const codes = [...new Set([...want.values()].flat())];
-  /** @type {Map<string, ResultRow>} */
-  const rows = new Map();
-  for (let i = 0; i < codes.length; i += D1_PARAMS) {
-    const chunk = codes.slice(i, i + D1_PARAMS);
-    const res = /** @type {D1Result<ResultRow>} */ (await d1Timed(trace, 'variants', () => db.prepare(
-      `SELECT ${swap ? RESULT_COLUMNS : VARIANT_COLUMNS} FROM modules WHERE code IN (${chunk.map(() => '?').join(',')})`,
-    ).bind(...chunk).all()));
-    trace.d1Result(res);
-    for (const row of res.results) rows.set(row.code, row);
-  }
+  await reader.load([...want.values()].flat(), 'variants');
+  const { rows } = reader;
   return results.map((result) => {
     let r = result;
     let others = want.get(r.code) ?? [];
@@ -597,6 +621,7 @@ const catalogueText = (row) => [row.title, row.description]
  */
 async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, env, trace, log) {
   const db = readSession(env);
+  const reader = rowReader(db, trace);
   const traceMode = oracleTraceMode(env);
   const ignoreAllow = traceMode === 'ignore' && requestEcho.ng === true;
   /** @type {FilterEcho & { ngIgnoreAllow?: true }} */
@@ -724,12 +749,12 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
       if (hits.ok) related = hits.value.map((h) => h.code);
       else degrade(/** @type {DenseFailure} */ (hits.error));
       if (related.length && recheck) {
-        const rows = await settle(fetchRows(db, related, trace));
-        related = rows.ok ? related.filter((c) => {
-          const r = rows.value.get(c);
+        const read = await settle(reader.load(related));
+        related = read.ok ? related.filter((c) => {
+          const r = reader.rows.get(c);
           return r !== undefined && localMatchesFilters(r, intentFilter);
         }) : [];
-        if (!rows.ok) console.warn(`related hydrate failed: ${/** @type {any} */ (rows.error)?.message ?? rows.error}`);
+        if (!read.ok) console.warn(`related hydrate failed: ${/** @type {any} */ (read.error)?.message ?? read.error}`);
       }
       related = related.slice(0, RELATED_K);
     }
@@ -764,10 +789,8 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     } catch (err) {
       return { response: upstream('d1-fts', err), degraded: null };
     }
-    /** @type {Map<string, ResultRow>} */
-    let rows;
     try {
-      rows = await fetchRows(db, order, trace);
+      await reader.load(collapsing ? withGroupMembers(order) : order);
     } catch (err) {
       return { response: upstream('d1', err), degraded: null };
     }
@@ -775,7 +798,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     oracleLists.maskOrder = hits ? 'dense' : 'code';
     const score = new Map((hits ?? []).map((h) => [h.code, h.score]));
     let results = order.flatMap((code) => {
-      const row = rows.get(code);
+      const row = reader.rows.get(code);
       if (!row || (hits && !localMatchesFilters(row, maskConstraints))) return [];
       return [toModule(row, score.get(code))];
     });
@@ -784,7 +807,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
       const seen = new Set();
       results = results.filter((r) => { const k = groupKeyOf(groupOf, r.code); return seen.has(k) ? false : (seen.add(k), true); }).slice(0, topK);
       try {
-        results = await attachVariants(db, results, variantFilter, trace, semesterSwap(maskConstraints, order));
+        results = await attachVariants(reader, results, variantFilter, semesterSwap(maskConstraints, order));
       } catch (err) {
         return { response: upstream('d1', err), degraded: null };
       }
@@ -907,17 +930,17 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
   const filteredOut = [];
   let next = 0;
   while (results.length < topK && next < fused.length) {
-    const chunk = fused.slice(next, next + topK - results.length);
-    next += chunk.length;
-    /** @type {Map<string, ResultRow>} */
-    let rows;
+    const end = pageEnd(fused, next, topK - results.length, collapsing ? groupsShown : null);
+    const chunk = fused.slice(next, end);
+    next = end;
+    const codes = chunk.map((f) => f.code);
     try {
-      rows = await fetchRows(db, chunk.map((f) => f.code), trace);
+      await reader.load(collapsing ? withGroupMembers([...codes, ...pinnedCodes]) : codes);
     } catch (err) {
       return { response: upstream('d1', err), degraded: null };
     }
     for (const { code, score } of chunk) {
-      const row = rows.get(code);
+      const row = reader.rows.get(code);
       if (!row) { stale.push(code); continue; }
       if (denseOnly.has(code) && !localMatchesFilters(row, constraints)) { filteredOut.push(code); continue; }
       if (collapsing) {
@@ -932,7 +955,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
   if (filteredOut.length) console.warn(`dense rows whose D1 row fails the filters: ${filteredOut.join(', ')}`);
   if (collapsing) {
     try {
-      results = await attachVariants(db, results, variantFilter, trace, semesterSwap(constraints, fused.map((f) => f.code)));
+      results = await attachVariants(reader, results, variantFilter, semesterSwap(constraints, fused.map((f) => f.code)));
     } catch (err) {
       return { response: upstream('d1', err), degraded: null };
     }
