@@ -238,7 +238,7 @@ async function run(opts) {
     try {
       now = 'first screen';
       await page.goto(`${opts.url}/`);
-      await page.locator('#setupSources td').nth(1).filter({ hasNotText: '…' }).waitFor();
+      await page.locator('#setupSources td').nth(1).filter({ hasNotText: '…' }).waitFor({ state: 'attached' });
       await axeHere('the first screen', [[1280, 800], [390, 664]]);
 
       for (const { stratum, m } of details) {
