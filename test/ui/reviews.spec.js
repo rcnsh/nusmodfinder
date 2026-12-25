@@ -1,11 +1,9 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { axeViolations } from './support.mjs';
+import { axeViolations, card } from './support.mjs';
 
 const reviews = JSON.parse(readFileSync(new URL('../../data/reviews.json', import.meta.url), 'utf8')).courses;
-/** @param {import('@playwright/test').Page} page @param {string} code */
-const card = (page, code) => page.locator('#results > li.card').filter({ has: page.locator(`button.card-toggle[data-code="${code}"]`) });
 
 test('a course with reviews shows its scores, count, latest year and a link', async ({ page }) => {
   const r = reviews.CS1101S;

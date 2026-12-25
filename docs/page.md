@@ -238,8 +238,8 @@ on the fixture.
 | `detail.spec.js` | the card's disclosure, the exchange status per semester, every note in full, the detail from `/module/:code` |
 | `hidden.spec.js` | typed codes not shown: each with its own reasons and sources, codes not offered this year, a partial code exchange mode empties |
 | `history.spec.js` | the transition table (`public/nav.js`) in the browser, with focus back on the card's button |
-| `failures.spec.js` | a hung search, 429, an HTML error page, the network gone, `/facets` down or slow, a keyword-only answer: a plain sentence, never a raw code |
-| `routes.spec.js` | `/` is the page from `public/`, and every API path still reaches the Worker |
+| `failures.spec.js` | a hung search, an HTML error page, the network gone, `/facets` down or slow, a keyword-only answer: a plain sentence, never a raw code |
+| `routes.spec.js` | `/`, its files and the favicon come from `public/`, and every API path still reaches the Worker |
 | `visitor.spec.js` | the no-JavaScript sentence, the year line at every width, the 404 page |
 | `setup.spec.js` | the first screen: who is searching, the exchange set-up, what each search sends |
 | `mobile.spec.js` | the phone layout, the filters dialog and the chips |
@@ -248,7 +248,7 @@ on the fixture.
 | `intents.spec.js` | the phrase chips, on intercepted answers |
 | `a11y.spec.js` | axe with every rule on every state, both themes, 1280 and 390×664, no violation allowed; the experimental and off-by-default rules are on too, all but AAA's 7:1 contrast, since the bar is AA; states the fixture lacks are intercepted |
 | `keyboard.spec.js` | the whole task keyboard-only at both widths, each stop's order and computed focus ring; in WebKit on a Mac it presses Option+Tab, as Safari needs unless "Press Tab to highlight each item" is on |
-| `live.spec.js` | the live region's sentences, `aria-busy`, the never-disabled button, every control's accessible name |
+| `live.spec.js` | the live region's sentences (a 429's among them), `aria-busy`, the never-disabled button, every control's accessible name |
 | `aria.spec.js` | accessibility snapshots, committed in `test/ui/aria.spec.js-snapshots/` and compared exactly; after a deliberate change, `VNM_ARIA_UPDATE=1 npx playwright test aria --project chromium` rewrites them |
 | `detail-fields.spec.js` | every fixture code through `?q=CODE&open=CODE`, each field with the fixture's value or its "not listed" text, read by `test/ui/detail-fields.mjs`, which the live checks share (about 25 s in both browsers) |
 | `code-links.spec.js` | the hidden-code stamps and "Switch to Sem 2", "Also as" links and "Opened from", the detail's head, the code-only count line |

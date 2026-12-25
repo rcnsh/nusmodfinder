@@ -5,7 +5,6 @@ import { moduleWorkload } from '../../src/workload.js';
 import { oracleShown } from '../oracle/oracle.mjs';
 
 export const YEARS = Object.freeze(['1st year', '2nd year', '3rd year', '4th year or later', 'Graduate']);
-const STATUSES = Object.freeze(['open', 'note', 'closed']);
 
 /** @param {unknown} s */
 const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -86,7 +85,7 @@ export async function readDetail(page, code, timeout = 15_000) {
  * @returns {string[]}
  */
 export function detailProblems(got, want) {
-  const out = [];
+  const out = /** @type {string[]} */ ([]);
   /** @param {string} field @param {unknown} a @param {unknown} b */
   const same = (field, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${field}: ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
   same('head', got.head, want.head);
@@ -98,10 +97,7 @@ export function detailProblems(got, want) {
   same('exams', got.exams, want.exams);
   same('workload', got.workload, want.workload);
   same('exchange years', got.exchange.map((r) => r.year), YEARS);
-  for (const [i, r] of got.exchange.entries()) {
-    if (r.statuses.length !== 2 || r.statuses.some((s) => !STATUSES.includes(String(s)))) out.push(`exchange, ${r.year}: ${JSON.stringify(r.statuses)}, expected a status for Sem 1 and Sem 2`);
-    else same(`exchange, ${r.year}`, r.statuses, want.exchange[i]?.statuses);
-  }
+  for (const [i, r] of got.exchange.entries()) same(`exchange, ${r.year}`, r.statuses, want.exchange[i]?.statuses);
   same('NUSMods link', got.nusmods, want.nusmods);
   return out;
 }

@@ -1,6 +1,6 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { axeViolations, body, browse, settled } from './support.mjs';
+import { SL_FULL_YEAR, SL_VIEW, axeViolations, body, browse, rowsIn, settled } from './support.mjs';
 
 /**
  * @typedef {{
@@ -14,14 +14,6 @@ import { axeViolations, body, browse, settled } from './support.mjs';
 
 /** @param {import('@playwright/test').Page} page @param {(route: import('@playwright/test').Route) => unknown} answer */
 const onSearch = (page, answer) => page.route('**/search?**', answer);
-
-const SL_VIEW = 'sem=1&ng=1&study=ug2&pick=CS2113.1&pick=GE2101.1&pick=PC3270.1&pick=ACC1701XA.1&alt=CS3244.1&alt=EE4407.1&view=shortlist';
-const SL_FULL_YEAR = 'sem=2&ng=1&study=ug2&pick=CS2030.1&pick=CS3244.2&pick=GE2101.1&pick=HY1101E&pick=ACC1701XA.1&pick=EN3264.1&pick=PS3251.2&pick=MA3220.1&pick=ST2137.2&pick=GES1034.1&pick=LSM2212.1&alt=CS2113.1&alt=CM3267.1&alt=PC3232.1&alt=GESS1007.1&alt=PC4262.1&alt=TS2239.2&view=shortlist';
-/** @param {import('@playwright/test').Page} page */
-async function slRows(page) {
-  await expect(page.locator('#slView')).toBeVisible();
-  await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
-}
 
 /** @type {State[]} */
 const STATES = [
@@ -74,11 +66,6 @@ const STATES = [
     ready: (page) => expect(page.locator('#status.error')).toHaveCount(1),
   },
   {
-    name: '429', open: '/?q=networks',
-    route: (page) => onSearch(page, (route) => route.fulfill({ status: 429, headers: { 'retry-after': '30' }, json: { error: 'rate_limited' } })),
-    ready: (page) => expect(page.locator('#status')).toHaveText('Too many searches from your connection. Try again in 30 seconds.'),
-  },
-  {
     name: 'keyword-only', open: '/?q=networks',
     route: (page) => onSearch(page, (route) => route.fulfill({ json: body({ degraded: { source: 'workers-ai', reason: 'timeout' } }) })),
     ready: (page) => expect(page.locator('#status .degraded')).toBeVisible(),
@@ -104,11 +91,11 @@ const STATES = [
       await expect(page.locator('#slRestoreSetup')).toBeVisible();
     },
   },
-  { name: 'shortlist view, picks and backups', open: `/?q=networks&${SL_VIEW}`, ready: slRows },
-  { name: 'shortlist view, a full year', open: `/?${SL_FULL_YEAR}`, ready: slRows },
+  { name: 'shortlist view, picks and backups', open: `/?q=networks&${SL_VIEW}`, ready: rowsIn },
+  { name: 'shortlist view, a full year', open: `/?${SL_FULL_YEAR}`, ready: rowsIn },
   { name: 'shortlist view, empty', open: '/?ng=1&study=ug2&sem=1&view=shortlist', ready: (page) => expect(page.locator('#slView')).toBeVisible() },
-  { name: 'shortlist view, the export question', open: '/?pick=CS5562&pick=CS9999&view=shortlist', ready: async (page) => { await slRows(page); await expect(page.locator('#slAsk')).toBeVisible(); } },
-  { name: 'shortlist view, Business counted (invited)', open: '/?ng=1&study=ug2&sem=1&pick=ACC1701XA.1&pick=CS2113.1&inv=biz&view=shortlist', ready: slRows },
+  { name: 'shortlist view, the export question', open: '/?pick=CS5562&pick=CS9999&view=shortlist', ready: async (page) => { await rowsIn(page); await expect(page.locator('#slAsk')).toBeVisible(); } },
+  { name: 'shortlist view, Business counted (invited)', open: '/?ng=1&study=ug2&sem=1&pick=ACC1701XA.1&pick=CS2113.1&inv=biz&view=shortlist', ready: rowsIn },
   {
     name: 'shortlist view, rows loading', open: '/?ng=1&study=ug2&sem=1&pick=CS2113.1&pick=GE2101.1&view=shortlist',
     route: (page) => page.route('**/module/**', () => { }),
@@ -117,7 +104,7 @@ const STATES = [
   {
     name: 'shortlist view, a row that failed to load', open: '/?ng=1&study=ug2&sem=1&pick=CS2113.1&pick=GE2101.1&view=shortlist',
     route: (page) => page.route('**/module/GE2101', (route) => route.fulfill({ status: 500, json: { error: 'internal' } })),
-    ready: async (page) => { await slRows(page); await expect(page.getByRole('button', { name: 'Try again, GE2101' })).toBeVisible(); },
+    ready: async (page) => { await rowsIn(page); await expect(page.getByRole('button', { name: 'Try again, GE2101' })).toBeVisible(); },
   },
   {
     name: 'shortlist view, the link field after Copy link fails, and an Undo line',
@@ -126,7 +113,7 @@ const STATES = [
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('no')) } });
       });
       await page.goto('/?ng=1&study=ug2&sem=1&pick=CS2113.1&pick=GE2101.1&view=shortlist');
-      await slRows(page);
+      await rowsIn(page);
       await page.getByRole('button', { name: 'Remove, GE2101', exact: true }).click();
       await page.getByRole('button', { name: 'Copy link', exact: true }).click();
       await expect(page.getByLabel('Shortlist link')).toBeVisible();

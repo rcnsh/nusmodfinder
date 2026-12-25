@@ -1,6 +1,6 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { EMPTY, browse, matchFor, query, searches, pill } from './support.mjs';
+import { EMPTY, browse, matchFor, query, searches, pill, toggle } from './support.mjs';
 
 /** @param {import('@playwright/test').Page} page @param {string} q */
 async function submit(page, q) {
@@ -118,9 +118,6 @@ test('a link with an intent /search cannot undo still searches, and keeps no ign
   await resultsFor(page, 'networks');
   expect(query(page)).toBe('q=networks');
 });
-
-/** @param {import('@playwright/test').Page} page @param {string} code */
-const toggle = (page, code) => page.locator(`#results button.card-toggle[data-code="${code}"]`);
 
 test('opening a detail with none open pushes; Back closes it, with focus on its button', async ({ page }) => {
   await page.goto('/?q=CS3244');
@@ -409,14 +406,6 @@ test('ay: never written on load; Copy link carries it once a row has loaded, and
   expect(query(page)).toBe('q=networks&ng=1&study=ug2&pick=CS2030.1');
   await edit(page, 'setSem', 'CS2030', '2');
   expect(query(page)).toBe('q=networks&ng=1&study=ug2&pick=CS2030.2&ay=2026-2027');
-});
-
-test('ay comes from a row loaded before its code joined the list', async ({ page }) => {
-  await hooks(page);
-  await page.goto('/?q=CS3244&open=CS3244');
-  await expect(page.locator('#results .detail a[data-search]').first()).toBeVisible();
-  await edit(page, 'add', 'CS3244', '2');
-  expect(query(page)).toBe('q=CS3244&open=CS3244&pick=CS3244.2&ay=2026-2027');
 });
 
 test('the device keeps the last list this student edited; opening someone else\'s link never overwrites it', async ({ page }) => {

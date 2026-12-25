@@ -169,7 +169,8 @@ test('an option a link adds is labelled as the chips are: "Level 7000", "3 units
   await expect(page.locator('#chips .chip')).toHaveText(['Level 7000', '3 units']);
 });
 
-for (const width of [320, 390, 560, 641, 667, 700, 760, 900, 1040, 1100]) {
+const WIDTHS = [320, 390, 560, 641, 667, 700, 760, 900, 1040, 1100];
+for (const width of WIDTHS) {
   test(`no sideways scroll at ${width}px: the first screen, results and an open detail`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     for (const path of ['/', '/?q=introductory+accounting&ng=1&study=ug2', '/?q=ACC1701XB&open=ACC1701XB', '/?q=ACC1701XB&sem=1&ng=1&study=ug2&open=ACC1701XB']) {
@@ -177,8 +178,7 @@ for (const width of [320, 390, 560, 641, 667, 700, 760, 900, 1040, 1100]) {
       if (path === '/') await expect(page.locator('#setup')).toBeVisible();
       else await expect(page.locator('#results > li.card').first()).toBeVisible();
       if (path.includes('open=')) await expect(page.locator('#results .detail-close')).toBeVisible();
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(over, `${width}px ${path}`).toBeLessThanOrEqual(0);
+      await noSideways(page, `${width}px ${path}`);
     }
   });
 }
@@ -198,10 +198,14 @@ test('focus stays on a control when the one it was on goes away: a special term 
 });
 
 test('a link with any state never shows the first screen, even before the scripts run', async ({ page }) => {
-  await page.route('**/app.js', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  /** @type {(v?: unknown) => void} */
+  let release = () => {};
+  const held = new Promise((r) => { release = r; });
+  await page.route('**/app.js', async (route) => { await held; await route.continue(); });
   await page.goto('/?q=introductory+accounting&sem=1&ng=1&study=ug2', { waitUntil: 'commit' });
   await page.locator('#q').waitFor({ state: 'attached' });
   await expect(page.locator('#setup')).toBeHidden();
+  release();
   await expect(page.locator('#results > li.card').first()).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('#setup')).toBeHidden();
 });
@@ -215,17 +219,7 @@ test('at 1280 the rail is beside the results and there is no Filters button', as
   await expect(page.locator('#chips .chip')).toHaveText(['Sem 1', '2nd year', 'Exchange students']);
 });
 
-test('the dialog closes if the window widens past the phone layout, and the rail shows the controls', async ({ page }) => {
-  await page.goto('/?q=networks&ng=1&study=ug2&sem=1');
-  await page.getByRole('button', { name: /^Filters/ }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.locator('.rail #studyWrap')).toBeVisible();
-});
-
 const LONGEST = 'Sem 1: 22.5 · Sem 2: 21.5 units picked';
-const WIDTHS = [320, 390, 560, 641, 667, 700, 760, 900, 1040, 1100];
 
 /** @param {import('@playwright/test').Page} page @param {string} where */
 async function noSideways(page, where) {

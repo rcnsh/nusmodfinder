@@ -7,7 +7,7 @@ test('/ and the page files are static assets, with no x-app-version (GET /health
   expect(root.headers()['content-type']).toContain('text/html');
   expect(await root.text()).toContain('<script type="module" src="/app.js"></script>');
   expect(root.headers()['x-app-version']).toBeUndefined();
-  for (const [path, type] of [['/app.js', 'javascript'], ['/state.js', 'javascript'], ['/styles.css', 'text/css']]) {
+  for (const [path, type] of [['/app.js', 'javascript'], ['/state.js', 'javascript'], ['/styles.css', 'text/css'], ['/favicon.ico', 'image/']]) {
     const res = await request.get(path);
     expect(res.status(), path).toBe(200);
     expect(res.headers()['content-type'], path).toContain(type);
