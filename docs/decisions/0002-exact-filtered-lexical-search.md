@@ -42,8 +42,9 @@ disappear under a filter, which is a recall bug.
   shows the full corpus's plan on the fixture.
 - Stale facet counts only cost a worse plan; neither a failed counts read nor a row without
   counts is cached. Only counts that arrived are: a read in flight when its request times out never
-  settles in workerd, so a cached promise would fail every later search in the isolate. The no-counts order is exact but measured, not gated: no fixed order knows
-  that level=5 (2,713 rows) drives worse than credits=5 (407) and better than credits=4 (5,081).
+  settles in workerd, so a cached promise would fail every later search in the isolate. The
+  no-counts order is exact but measured, not gated: no fixed order knows that level=5 (2,713 rows)
+  drives worse than credits=5 (407) and better than credits=4 (5,081).
 - The FTS triggers (`migrations/0006_fts_external.sql`) stay `AFTER UPDATE`: a `BEFORE UPDATE`
   trigger makes SQLite re-read each row, doubling rows read per update.
 
