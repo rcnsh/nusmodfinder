@@ -25,6 +25,7 @@ describe('decide: which heavy jobs a diff needs', () => {
     ['a helper the lexical grid imports', ['test/helpers.js'], { code: true, ui: false, grid: true, rollover: true }],
     ['an eval/ diff', ['eval/lib/sets.mjs'], { code: true, ui: false, grid: false, rollover: true }],
     ['a change to the workflow itself', ['.github/workflows/ci.yml'], ALL],
+    ['a change to the workflow\'s pinned-corpus action', ['.github/actions/pinned-corpus/action.yml'], ALL],
     ['a change to this rule', ['scripts/ci-changes.mjs'], ALL],
     ['no change at all', [], NONE],
   ])('%s', (_name, files, want) => {

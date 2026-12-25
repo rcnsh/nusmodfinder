@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const SELF = ['.github/workflows/ci.yml', 'scripts/ci-changes.mjs'];
+const SELF = ['.github/workflows/ci.yml', '.github/actions/pinned-corpus/action.yml', 'scripts/ci-changes.mjs'];
 const UI = [
-  'public', 'src', 'test/ui', 'test/web', 'test/oracle', 'test/fakes.js', 'scripts/ui-server.mjs', 'scripts/lib.mjs', 'wrangler.jsonc',
+  'public', 'src', 'test/ui', 'test/web', 'test/oracle', 'test/fakes.js', 'scripts/ui-server.mjs', 'scripts/remote-session.mjs', 'scripts/lib.mjs', 'wrangler.jsonc',
   'test/wrangler.ui.jsonc', 'playwright.config.mjs', 'migrations', 'test/fixtures', 'data', 'package.json',
   'package-lock.json', '.nvmrc',
 ];
@@ -80,9 +80,9 @@ export function changes(i) {
   return { full: false, base, reason: `${files.length} file(s) changed since ${base.slice(0, 7)}`, ...decide(files) };
 }
 
-/** @param {string} cmd @param {string[]} args */
-function run(cmd, args) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+/** @param {string} cmd @param {string[]} args @param {string} [cwd] */
+function run(cmd, args, cwd) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0) throw new Error(`${cmd} ${args[0]} exited ${r.status ?? r.signal}: ${(r.stderr || '').trim().split('\n').pop()}`);
   return r.stdout;
 }
@@ -92,9 +92,7 @@ function run(cmd, args) {
  * @param {string} [cwd]
  */
 export function changedFiles(base, cwd) {
-  const r = spawnSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (r.status !== 0) throw new Error(`git diff exited ${r.status ?? r.signal}: ${(r.stderr || '').trim().split('\n').pop()}`);
-  return r.stdout.split('\n').filter(Boolean);
+  return run('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], cwd).split('\n').filter(Boolean);
 }
 
 /** @returns {Inputs} */
