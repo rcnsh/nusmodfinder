@@ -110,7 +110,7 @@ async function pinnedBuild() {
     shared: {
       gePillars: json({
         schema: 'vnm-3b-ge-pillars/1', from: 'eval/query-rules/ge-pillars.json (copied unchanged)',
-        source: { url: ge.source.url, check: 'one fetch returned an empty body, so the URL and pillar names are unconfirmed; each prefix matches the pinned corpus' },
+        source: { url: ge.source.url },
         prefixes: ge.prefixes, genericPhrases: ge.genericPhrases, pillars: ge.pillars,
       }),
       collisionList: json({

@@ -154,12 +154,13 @@ export async function runPreDeployVerify({ api, bundle, manifest, committedDataV
   return report;
 }
 
+/** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
+const line = (label, list, show = String) =>
+  `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
+
 /** @param {PreDeployReport} r */
 export function formatPreDeployReport(r) {
   const agree = (/** @type {Record<string, unknown>} */ o) => (new Set(Object.values(o)).size === 1 ? 'agree' : 'DIFFER');
-  /** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
-  const line = (label, list, show = String) =>
-    `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
   return [
     `D1 rows            ${r.d1Rows}`,
     `bundle rows        ${r.bundleRows}`,
@@ -176,16 +177,13 @@ export function formatPreDeployReport(r) {
     line('NG, no row, no file', r.unscheduled.missing),
     line('file code with row', r.unscheduled.withRow),
     line('file code not NG', r.unscheduled.notNg),
-    `D1 rows read       ${r.rowsRead} (log it in remote-ops.md)`,
+    `D1 rows read       ${r.rowsRead}`,
     r.ok ? 'OK: D1, the manifest and the bundle agree; the deploy may proceed' : 'DRIFT: do not deploy (runbook step 5)',
   ];
 }
 
 /** @param {VerifyReport} r */
 export function formatReport(r) {
-  /** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
-  const line = (label, list, show = String) =>
-    `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
   return [
     `D1 rows            ${r.d1Rows}`,
     `vectors            ${r.vectors}`,

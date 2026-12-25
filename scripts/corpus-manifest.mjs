@@ -108,9 +108,8 @@ export async function corpusDataVersion(records, year, ngCourses) {
   return dataVersion(await Promise.all(modules.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) }))));
 }
 
-/** @param {{ manifestPath?: string, dir?: string }} [o] */
-export async function productionCorpus(o = {}) {
-  const { entry, records, path } = await loadCurrentCorpus(o);
+export async function productionCorpus() {
+  const { entry, records, path } = await loadCurrentCorpus();
   const ngCourses = await loadNgCourses(entry.year);
   const { modules, skipped } = offeredModules(records, entry.year, ngCourses);
   return { entry, path, acadYear: entry.year, records, modules, skipped, ngCourses };

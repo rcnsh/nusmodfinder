@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { previousMonth } from '../scripts/months.mjs';
 import {
-  ALLOWANCES, ANALYTICS_RETENTION_DAYS, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport, previousMonth,
+  ALLOWANCES, ANALYTICS_RETENTION_DAYS, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport,
 } from '../scripts/ops-report.mjs';
 
 const TOKEN = 'cf-test-token-0123456789abcdefSECRET';

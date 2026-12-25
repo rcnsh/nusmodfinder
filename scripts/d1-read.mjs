@@ -68,10 +68,10 @@ export async function resolveAccountId({ env = process.env, cacheFile = WRANGLER
 }
 
 /**
- * @param {{ env?: Record<string, string | undefined>, exec: Exec, fetchImpl?: typeof fetch, cacheFile?: string }} o
+ * @param {{ env?: Record<string, string | undefined>, exec: Exec, fetchImpl?: typeof fetch }} o
  * @returns {Promise<import('./d1-rest.mjs').D1Client>}
  */
-export async function productionD1({ env = process.env, exec, fetchImpl = fetch, cacheFile }) {
-  const [{ databaseId }, accountId] = await Promise.all([d1Config(), resolveAccountId({ env, exec, ...(cacheFile ? { cacheFile } : {}) })]);
+export async function productionD1({ env = process.env, exec, fetchImpl = fetch }) {
+  const [{ databaseId }, accountId] = await Promise.all([d1Config(), resolveAccountId({ env, exec })]);
   return d1RestClient({ accountId, databaseId, token: () => resolveToken({ env, exec }), fetchImpl });
 }

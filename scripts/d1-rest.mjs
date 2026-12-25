@@ -65,7 +65,7 @@ export function assertReadOnly(sql) {
 
 /**
  * @typedef {{ results: any[], meta: { rows_read?: number, rows_written?: number } & Record<string, unknown> }} D1Answer
- * @typedef {{ query: (sql: string, params?: unknown[]) => Promise<D1Answer>, readonly rowsRead: number, readonly queries: number }} D1Client
+ * @typedef {{ query: (sql: string, params?: unknown[]) => Promise<D1Answer>, readonly rowsRead: number }} D1Client
  */
 
 /**
@@ -77,7 +77,6 @@ export function d1RestClient({ accountId, databaseId, token, fetchImpl = fetch }
   /** @type {Promise<string> | null} */
   let bearer = null;
   let rowsRead = 0;
-  let queries = 0;
   /** @param {string} sql @param {unknown[]} [params] @returns {Promise<D1Answer>} */
   const query = async (sql, params = []) => {
     assertReadOnly(sql);
@@ -87,7 +86,6 @@ export function d1RestClient({ accountId, databaseId, token, fetchImpl = fetch }
       headers: { authorization: `Bearer ${await bearer}`, 'content-type': 'application/json' },
       body: JSON.stringify({ sql, params }),
     });
-    queries++;
     /** @type {any} */
     let body = null;
     try { body = await res.json(); } catch {}
@@ -103,6 +101,5 @@ export function d1RestClient({ accountId, databaseId, token, fetchImpl = fetch }
   return {
     query,
     get rowsRead() { return rowsRead; },
-    get queries() { return queries; },
   };
 }

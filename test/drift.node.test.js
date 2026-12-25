@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextAcadYear, nextYearIssue,
+  LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextYearIssue,
   main, parseState, pendingIssue, quietIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
 } from '../scripts/drift.mjs';
+import { nextYear } from '../scripts/ng-sources.mjs';
 
 const YEAR = '2026-2027';
 const NO_NG = { available: false, bySem: new Map(), updatedAsAt: null, source: null, total: 0, rules: null };
@@ -56,8 +57,8 @@ describe('the comparison over a fixture pair', () => {
   });
 
   it('the next year follows the current one', () => {
-    expect(nextAcadYear('2026-2027')).toBe('2027-2028');
-    expect(() => nextAcadYear('2026')).toThrow();
+    expect(nextYear('2026-2027')).toBe('2027-2028');
+    expect(() => nextYear('2026')).toThrow();
   });
 });
 

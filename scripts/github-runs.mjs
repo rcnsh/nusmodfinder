@@ -1,6 +1,6 @@
 // @ts-check
 
-export const REQUIRED_WORKFLOWS = /** @type {const} */ (['CI']);
+const REQUIRED_WORKFLOWS = /** @type {const} */ (['CI']);
 
 /**
  * @typedef {{ id: number, name: string, status: string, conclusion: string | null, head_sha: string, event?: string,
@@ -10,7 +10,7 @@ export const REQUIRED_WORKFLOWS = /** @type {const} */ (['CI']);
  */
 
 /** @param {string} sha */
-export const runsApiPath = (sha) => `repos/{owner}/{repo}/actions/runs?head_sha=${sha}&event=push&per_page=100`;
+const runsApiPath = (sha) => `repos/{owner}/{repo}/actions/runs?head_sha=${sha}&event=push&per_page=100`;
 
 /**
  * @param {{ sha: string, exec: Exec }} o

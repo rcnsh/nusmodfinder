@@ -58,7 +58,7 @@ const records = () => readdirSync(runsDir).sort().map((f) => JSON.parse(readFile
 
 /**
  * @param {import('../scripts/deploy.mjs').Exec} exec
- * @param {{ argv?: string[], d1?: ReturnType<typeof fakeD1>, checks?: import('../scripts/guard.mjs').GuardCheck[] }} [o]
+ * @param {{ argv?: string[], d1?: ReturnType<typeof fakeD1> }} [o]
  */
 async function run(exec, o = {}) {
   /** @type {string[]} */
@@ -67,7 +67,7 @@ async function run(exec, o = {}) {
   let sessions = 0;
   const code = await rollback({
     argv: ['--yes', ...(o.argv ?? [])], exec, log: (m) => out.push(m), error: (m) => out.push(m), runsDir, now: () => NOW,
-    d1: async () => { sessions++; return d1.client; }, ...(o.checks ? { checks: o.checks } : {}),
+    d1: async () => { sessions++; return d1.client; },
   });
   return { code, out: out.join('\n'), d1, sessions };
 }

@@ -1,5 +1,4 @@
 // @ts-check
-import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +11,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const ALLOWED_VARS = ['DENSE_BACKEND'];
 export const STARTUP_PROFILE = join(tmpdir(), 'nusmodfinder-startup.cpuprofile');
 
-export const OPTIONAL_CHECKS = /** @type {const} */ ([
+export const MODULE_CHECKS = /** @type {const} */ ([
   { name: 'corpus manifest', module: 'scripts/corpus.mjs' },
   { name: 'year check', module: 'scripts/year.mjs' },
 ]);
@@ -29,21 +28,18 @@ export const FULL_RECORD = { script: 'year check', mode: 'full' };
  * @typedef {import('./vectors-manifest.mjs').ManifestEntry} ManifestEntry
  * @typedef {{ entry: ManifestEntry, header: import('../src/vector-bundle.js').BundleHeader, sha256: string, shim: string,
  *   others: string[] }} DeployBundle
- * @typedef {{ name: string, status: 'ok' | 'failed' | 'skipped' | 'not run', message: string }} CheckOutcome
+ * @typedef {{ name: string, status: 'ok' | 'failed' | 'not run', message: string }} CheckOutcome
  * @typedef {{ head: string, tip: string, short: string, subject: string, bundle: DeployBundle | null, committed: string | null, behind: boolean }} PreflightState
  * @typedef {{
  *   exec: Exec, log: (m: string) => void, behindOk: boolean,
  *   bundle: () => Promise<DeployBundle>, committedDataVersion: () => Promise<string>, vars: () => Promise<Record<string, unknown>>,
- *   moduleExists?: (rel: string) => boolean, loadModule?: (rel: string) => Promise<any>,
+ *   loadModule?: (rel: string) => Promise<any>,
  * }} PreflightDeps
  */
 
-/**
- * @param {Exec} exec
- * @param {string} [rev]
- */
-export async function sourceInputsHash(exec, rev = 'HEAD') {
-  const r = await exec('git', ['ls-tree', '-r', rev]);
+/** @param {Exec} exec */
+export async function sourceInputsHash(exec) {
+  const r = await exec('git', ['ls-tree', '-r', 'HEAD']);
   if (r.code !== 0) throw new Error(`git ls-tree failed (exit ${r.code})`);
   const lines = r.stdout.split('\n').filter((l) => l && isSourceInput(l.slice(l.indexOf('\t') + 1))).sort();
   return createHash('sha256').update(lines.join('\n')).digest('hex');
@@ -92,14 +88,13 @@ export async function sourceInputsCheck(exec) {
  */
 export async function runPreflight(deps) {
   const { exec, log } = deps;
-  const moduleExists = deps.moduleExists ?? ((rel) => existsSync(join(ROOT, rel)));
   const loadModule = deps.loadModule ?? ((rel) => import(pathToFileURL(join(ROOT, rel)).href));
   /** @type {PreflightState} */
   const state = { head: '', tip: '', short: '', subject: '', bundle: null, committed: null, behind: false };
   /** @param {string[]} args */
   const git = async (args) => { const r = await exec('git', args); return { ...r, out: r.stdout.trim() }; };
 
-  /** @type {{ name: string, run: () => Promise<{ ok: boolean, message: string, skipped?: boolean }> }[]} */
+  /** @type {{ name: string, run: () => Promise<{ ok: boolean, message: string }> }[]} */
   const checks = [
     { name: 'git', run: async () => {
       const status = await git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none']);
@@ -164,8 +159,7 @@ export async function runPreflight(deps) {
       state.committed = committed;
       return answer(true, `production, ${b.entry.count} rows, data version ${committed}, sha256 ${b.sha256.slice(0, 12)}`);
     } },
-    ...OPTIONAL_CHECKS.map((c) => ({ name: c.name, run: async () => {
-      if (!moduleExists(c.module)) return { ok: true, skipped: true, message: `${c.module} is absent` };
+    ...MODULE_CHECKS.map((c) => ({ name: c.name, run: async () => {
       try {
         const mod = await loadModule(c.module);
         if (typeof mod?.preflight !== 'function') return answer(false, `${c.module} exports no preflight() check.`);
@@ -189,10 +183,9 @@ export async function runPreflight(deps) {
   for (const c of checks) {
     if (!ok) { results.push({ name: c.name, status: 'not run', message: '' }); continue; }
     const r = await c.run();
-    const status = r.skipped ? 'skipped' : r.ok ? 'ok' : 'failed';
-    results.push({ name: c.name, status, message: r.message });
-    if (status === 'failed') ok = false;
-    else log(`deploy: preflight: ${c.name}: ${status === 'skipped' ? `skipped (${r.message})` : `ok (${r.message})`}`);
+    results.push({ name: c.name, status: r.ok ? 'ok' : 'failed', message: r.message });
+    if (r.ok) log(`deploy: preflight: ${c.name}: ok (${r.message})`);
+    else ok = false;
   }
   return { ok, results, state };
 }

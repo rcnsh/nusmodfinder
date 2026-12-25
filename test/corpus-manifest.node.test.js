@@ -210,7 +210,7 @@ describe('CI: npm run corpus -- check', () => {
   });
 });
 
-describe('the deploy preflight\'s "corpus manifest" check (an optional check, scripts/corpus.mjs preflight)', () => {
+describe('the deploy preflight\'s "corpus manifest" check (scripts/corpus.mjs preflight)', () => {
   async function setup(/** @type {{ version?: string, codes?: string[], stale?: string[] }} */ o = {}) {
     const manifestPath = await manifest();
     const prod = join(dir, 'prod');
@@ -257,8 +257,8 @@ describe('the deploy preflight\'s "corpus manifest" check (an optional check, sc
   });
 
   it('is what scripts/preflight.mjs loads for its "corpus manifest" check', async () => {
-    const { OPTIONAL_CHECKS } = await import('../scripts/preflight.mjs');
-    expect(OPTIONAL_CHECKS.find((c) => c.name === 'corpus manifest')?.module).toBe('scripts/corpus.mjs');
+    const { MODULE_CHECKS } = await import('../scripts/preflight.mjs');
+    expect(MODULE_CHECKS.find((c) => c.name === 'corpus manifest')?.module).toBe('scripts/corpus.mjs');
     expect(typeof (await import('../scripts/corpus.mjs')).preflight).toBe('function');
   });
 });
