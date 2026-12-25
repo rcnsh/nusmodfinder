@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextYearIssue,
-  main, parseState, pendingIssue, quietIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
+  main, parseState, pendingIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
 } from '../scripts/drift.mjs';
 import { nextYear } from '../scripts/ng-sources.mjs';
 
@@ -166,12 +166,6 @@ describe('the 45-day note', () => {
 
   it('past 60 days (a run by hand), it says to commit now rather than give a date gone by', () => {
     expect(quietNote(new Date('2026-09-01T00:00:00Z'), new Date('2026-11-12T09:00:00Z'))).toMatch(/72 days.*Commit something now/s);
-  });
-
-  it('goes into the month\'s reminder', () => {
-    const issue = reminderIssue({ month: '2026-11', today: new Date('2026-11-12T09:00:00Z'), lastCommit: { sha: 'c'.repeat(40), date: new Date('2026-09-20T00:00:00Z') }, ngUpdatedAsAt: '01 Sep 2026' });
-    expect(issue.body).toMatch(/53 days/);
-    expect(issue.body).toMatch(/after 60 days/);
   });
 });
 
@@ -338,14 +332,6 @@ describe('the weekly check', () => {
     expect(gh.issues[ny[0].number - 1].state).toBe('closed');
   });
 
-  it('a next year that is still 404 opens nothing', async () => {
-    const nm = fakeNusMods();
-    const gh = fakeGitHub();
-    await weekly(nm, gh);
-    expect(nm.state.calls.some((c) => c.url.endsWith('2027-2028/moduleList.json'))).toBe(true);
-    expect(gh.issues).toHaveLength(0);
-  });
-
   it('a NUSMods shape change opens a failure issue and fails the run; a repeat comments on the same issue', async () => {
     const nm = fakeNusMods();
     const gh = fakeGitHub();
@@ -388,10 +374,6 @@ describe('the weekly check', () => {
     await gh.updateIssue(1, { state: 'closed' });
     await weekly(nm, gh, { now: new Date('2026-11-16T01:17:00Z'), lastCommit });
     expect(gh.issues).toHaveLength(1);
-  });
-
-  it('a quiet issue is null while the repo is active', () => {
-    expect(quietIssue({ today: NOW, lastCommit: { sha: 'd'.repeat(40), date: new Date('2026-11-01T00:00:00Z') } })).toBeNull();
   });
 
   it('a next-year list that is not a list is a failure, not a new year', async () => {

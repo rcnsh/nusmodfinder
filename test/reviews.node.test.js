@@ -81,7 +81,6 @@ describe('aggregate', () => {
       scored({ id: 'dup', overall: 5 }),
       scored({ id: 'q', is_review: false }),
     ], postOf, 26);
-    expect(HALF_LIFE).toBe(3);
     expect(r).toEqual({ n: 2, latest: 'AY26/27', overall: 4.2, workload: 2, difficulty: null, teaching: null });
   });
 

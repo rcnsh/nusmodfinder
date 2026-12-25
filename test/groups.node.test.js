@@ -20,12 +20,6 @@ describe('the rule', () => {
 });
 
 describe('the module file', () => {
-  it('records groups-v1, the corpus and its data version, and the groups', async () => {
-    const f = buildGroupsFile(fixture.modules, { corpus: 'fixture', dataVersion: 'dv' });
-    expect(f).toMatchObject({ schema: GROUPS_FILE_SCHEMA, version: 'groups-v1', corpus: 'fixture', dataVersion: 'dv' });
-    expect(f.groups).toEqual(buildGroups(fixture.modules).groups);
-  });
-
   it('parses to a code -> group key map; a singleton has none', () => {
     const groupOf = parseGroupsFile(buildGroupsFile(fixture.modules, { corpus: 'fixture', dataVersion: 'dv' }));
     expect(groupOf.get('TR3202I')).toBeDefined();

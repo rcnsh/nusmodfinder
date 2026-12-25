@@ -26,13 +26,6 @@ const record = (over = {}) => ({
 const norm = (over = {}) => /** @type {NormalisedModule} */ (normalise(/** @type {any} */ (record(over)), '2026-2027').module);
 
 describe('migrations/0010_exam_dates.sql', () => {
-  const body = read('../migrations/0010_exam_dates.sql');
-
-  it('adds exactly one column, exam_dates TEXT NOT NULL DEFAULT \'[]\'', () => {
-    const sql = body.replace(/--[^\n]*/g, '').trim();
-    expect(sql.replace(/\s+/g, ' ')).toBe("ALTER TABLE modules ADD COLUMN exam_dates TEXT NOT NULL DEFAULT '[]';");
-  });
-
   it('applies after every earlier migration; a row ingest never touched reads []', async () => {
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(':memory:');

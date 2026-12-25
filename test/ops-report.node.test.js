@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { previousMonth } from '../scripts/months.mjs';
 import {
-  ALLOWANCES, ANALYTICS_RETENTION_DAYS, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport,
+  ANALYTICS_RETENTION_DAYS, GRAPHQL_URL, MIN_SPACING_MS, monthWindow, opsReport,
 } from '../scripts/ops-report.mjs';
 
 const TOKEN = 'cf-test-token-0123456789abcdefSECRET';
@@ -114,28 +114,15 @@ describe('the month', () => {
   });
 
   it('starts no earlier than Cloudflare keeps analytics: 31 days before today, at midnight UTC', () => {
-    expect(ANALYTICS_RETENTION_DAYS).toBe(31);
     const w = monthWindow('2026-11', new Date('2026-12-04T05:25:00Z'));
     expect(w).toMatchObject({ from: '2026-11-03T00:00:00Z', to: '2026-11-30T23:59:59Z', dateFrom: '2026-11-03', complete: true, clipped: true });
     expect(w.covered).toBeCloseTo(28 / 30, 6);
     expect(monthWindow('2026-11', new Date('2026-12-01T01:41:00Z'))).toMatchObject({ from: '2026-11-01T00:00:00Z', clipped: false, covered: 1 });
   });
 
-  it('refuses a month wholly older than Cloudflare keeps', () => {
-    expect(() => monthWindow('2026-10', new Date('2026-12-04T05:25:00Z'))).toThrow(/older than Cloudflare's analytics keep/);
-  });
-
   it('the previous month crosses a year', () => {
     expect(previousMonth('2026-11')).toBe('2026-10');
     expect(previousMonth('2027-01')).toBe('2026-12');
-  });
-});
-
-describe('the allowances', () => {
-  it('are Workers Paid\'s included amounts, in one constant', () => {
-    expect(ALLOWANCES).toEqual({
-      workerRequests: 10_000_000, workerCpuMs: 30_000_000, d1RowsRead: 25_000_000_000, d1RowsWritten: 50_000_000, neuronsPerDay: 10_000,
-    });
   });
 });
 

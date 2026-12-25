@@ -299,12 +299,7 @@ describe('ingest after a bookmark and a preflight', () => {
   }));
   /** @param {ReturnType<typeof stubWorker>} worker */
   const ingest = async (worker) => {
-    /** @type {string[]} */
-    const lines = [];
-    const code = await main(['--url', 'http://worker.test'], {
-      fetchImpl: worker.fetchImpl, log: (l) => lines.push(l), dataVersionPath: join(dir, 'data-version.json'), ...corpus, envVars: { INGEST_SECRET: 's' },
-      statePath: join(dir, 'ingest-state.json'), runsDir,
-    });
+    const { code, lines } = await run([], worker, { runsDir });
     const files = (await readdir(runsDir)).filter((f) => f.includes('-ingest-'));
     return { code, lines: lines.join('\n'), record: JSON.parse(await readFile(join(runsDir, files[0]), 'utf8')) };
   };

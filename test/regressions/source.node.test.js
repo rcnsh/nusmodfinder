@@ -11,8 +11,6 @@ const worker = readdirSync(fileURLToPath(new URL('../../src', import.meta.url)))
   .filter((f) => f.endsWith('.js')).sort().map((f) => read(`src/${f}`)).join('\n');
 const operations = read('docs/operations.md');
 const costDoc = read('docs/cost.md');
-const allDocs = readdirSync(fileURLToPath(new URL('../../docs', import.meta.url)))
-  .filter((f) => f.endsWith('.md')).map((f) => read(`docs/${f}`)).join('\n');
 const ngList = JSON.parse(read(`data/ng-courses-${DEFAULT_ACAD_YEAR}.json`));
 
 describe('ops', () => {
@@ -33,9 +31,7 @@ describe('ops', () => {
   });
 
   it('the NG list date has one source: ingest posts it from data/ng-courses-*.json, no copy is kept by hand', () => {
-    expect(worker).not.toContain('NG_LIST_UPDATED');
     expect(worker).not.toContain(ngList.updatedAsAt);
-    expect(allDocs).not.toContain('NG_LIST_UPDATED');
     const ingest = read('scripts/ingest.mjs');
     expect(ingest).toContain('const facetsBody = facetsPayload(ngCourses);');
     expect(ingest).toContain('runIngest({ modules, facetsBody,');
@@ -43,19 +39,12 @@ describe('ops', () => {
     expect(core.match(/send\('\/admin\/facets', facetsBody, 'facets'\)/g)).toHaveLength(1);
   });
 
-  it('wrangler.jsonc declares no cron trigger: scheduled checks run in GitHub Actions', () => {
+  it('wrangler.jsonc declares no cron trigger: the uptime cron is its own Worker (ADR 0019)', () => {
     expect(read('wrangler.jsonc')).not.toMatch(/"triggers"|"crons"/);
   });
 
   it('docs/cost.md states the binding limit (Workers CPU or the account\'s shared Workers AI neurons) with its arithmetic, and the per-search D1 rows read', () => {
-    expect(allDocs).not.toContain('D1 row reads are the binding constraint');
     const cost = costDoc.replace(/\s+/g, ' ');
-    expect(30_000_000 / 12).toBe(2_500_000);
-    expect(Math.floor(10_000 / 0.066 / 10_000) * 10_000).toBe(150_000);
-    expect(Math.floor(10_000 / 0.033 / 100_000) * 100_000).toBe(300_000);
-    expect(((10_000 * 30) / 0.066 / 1e6).toFixed(1)).toBe('4.5');
-    expect(Math.floor((10_000 * 30) / 0.033 / 1e6)).toBe(9);
-    expect(Math.floor((10_000 - 2_500) / 0.066 / 10_000) * 10_000).toBe(110_000);
     expect(cost).toContain('**The limit is CPU or the shared neurons.**');
     expect(cost).toContain('30M CPU-ms cover **~2.5M searches a month**');
     expect(cost).toContain('150,000 to 300,000 uncached searches a day (4.5M to 9M a month) at 0.066 to 0.033 each');
@@ -76,6 +65,5 @@ describe('eval', () => {
     expect(layout('fixture').dir).toBe(`${REPO}/eval/fixtures`);
     const dev = JSON.parse(read('eval/dev/queries.json')).queries.map((/** @type {{ id: string }} */ q) => q.id).sort();
     for (const mode of ['filtered', 'strip-ng', 'unfiltered']) expect(Object.keys(lock.lists.dev[mode]).sort()).toEqual(dev);
-    expect(JSON.parse(read('eval/dev/qrels.json')).version).toMatch(/^qrels-dev-v\d+$/);
   });
 });

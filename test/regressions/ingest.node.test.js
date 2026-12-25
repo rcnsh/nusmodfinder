@@ -175,8 +175,6 @@ describe('row and text hashes', () => {
       expect(await sidecar()).toMatchObject({ etag: '"v3"' });
     });
   });
-
-  afterEach(() => { vi.unstubAllGlobals(); });
 });
 
 /** @param {NormalisedModule} m */

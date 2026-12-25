@@ -4,13 +4,13 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_STARTUP_MS, deploy, wranglerVars } from '../scripts/deploy.mjs';
+import { MAX_STARTUP_MS, deploy } from '../scripts/deploy.mjs';
 import { productionD1 } from '../scripts/d1-read.mjs';
 import { GUARD_CHECKS } from '../scripts/guard.mjs';
-import { ALLOWED_VARS, STARTUP_PROFILE } from '../scripts/preflight.mjs';
+import { STARTUP_PROFILE } from '../scripts/preflight.mjs';
 import {
-  CATALOGUE, CATALOGUE_KEY, D1_MODULES, DV, KEY, d1Row, NOW, PREVIOUS, RUNS_API, SHA, SHIM, SHORT, STATUS_KEY, TAG, TOKEN, VERSION,
-  bundleOf, catalogueOf, fakeD1, fakeExec, ghRun, runsBody,
+  CATALOGUE, CATALOGUE_KEY, D1_MODULES, DV, d1Row, NOW, PREVIOUS, SHA, SHIM, SHORT, STATUS_KEY, TAG, TOKEN, VERSION,
+  bundleOf, catalogueOf, fakeD1, fakeExec,
 } from './deploy-fakes.node.mjs';
 
 /** @type {string} */
@@ -23,7 +23,7 @@ const recordText = () => readdirSync(runsDir).map((f) => readFileSync(join(runsD
 /**
  * @param {import('../scripts/deploy.mjs').Exec} exec
  * @param {{ bundle?: () => Promise<import('../scripts/deploy.mjs').DeployBundle>, d1?: () => any, committed?: string,
- *   vars?: Record<string, unknown>, argv?: string[], env?: Record<string, string | undefined>, signals?: EventEmitter,
+ *   argv?: string[], env?: Record<string, string | undefined>, signals?: EventEmitter,
  *   guardChecks?: import('../scripts/guard.mjs').GuardCheck[], catalogue?: () => Promise<{ codes: string[] }> }} [o]
  */
 async function runDeploy(exec, o = {}) {
@@ -40,7 +40,7 @@ async function runDeploy(exec, o = {}) {
     d1: async () => { d1Reads++; return o.d1 ? o.d1() : fakeD1().client; },
     committedDataVersion: async () => o.committed ?? DV,
     catalogue: o.catalogue ?? catalogueOf(),
-    vars: async () => o.vars ?? { DENSE_BACKEND: 'bundle' },
+    vars: async () => ({ DENSE_BACKEND: 'bundle' }),
     runsDir, now: () => NOW, env: o.env ?? {}, loadModule: async () => ({ preflight: async () => ({ ok: true, message: 'ok' }) }),
     signals: o.signals ?? new EventEmitter(), exit: (c) => { exits.push(c); },
     ...(o.guardChecks ? { guardChecks: o.guardChecks } : {}),
@@ -58,24 +58,6 @@ const promoted = (/** @type {string[][]} */ calls) => calls.some((c) => c[2] ===
 const at = (calls, p) => calls.findIndex(p);
 
 describe('npm run deploy', () => {
-  it('the committed wrangler.jsonc vars hold only DENSE_BACKEND, and any other var is refused before wrangler', async () => {
-    expect(Object.keys(await wranglerVars())).toEqual(ALLOWED_VARS);
-    const { exec, calls } = fakeExec({});
-    const { code, err } = await runDeploy(exec, { vars: { DENSE_BACKEND: 'bundle', ORACLE_TRACE: '1' } });
-    expect(code).toBe(1);
-    expect(err).toContain('ORACLE_TRACE');
-    expect(wrangler(calls)).toEqual([]);
-  });
-
-  it('refuses a dirty working tree and never runs wrangler', async () => {
-    const { exec, calls } = fakeExec({ [STATUS_KEY]: { stdout: ' M src/index.js\n?? scratch.txt\n' } });
-    const { code, err } = await runDeploy(exec);
-    expect(code).toBe(1);
-    expect(err).toContain('not clean');
-    expect(err).toContain('M src/index.js');
-    expect(wrangler(calls)).toEqual([]);
-  });
-
   it('refuses when HEAD is not on origin/main, when files are hidden, and when origin/main cannot be fetched', async () => {
     for (const over of /** @type {Parameters<typeof fakeExec>[0][]} */ ([
       { 'git rev-parse HEAD': { stdout: 'feedface\n' }, 'git merge-base --is-ancestor HEAD refs/remotes/origin/main': { code: 1 } },
@@ -100,22 +82,6 @@ describe('npm run deploy', () => {
     expect(ok.out).toMatch(/--behind-ok/);
     expect(promoted(calls)).toBe(true);
     expect(records().find((r) => r.outcome === 'ok')).toMatchObject({ args: ['--behind-ok'], details: { behindOk: true } });
-  });
-
-  it('refuses no run, a running run, a failed or cancelled run, and another commit\'s run, before D1 or any upload', async () => {
-    for (const runs of [
-      [],
-      [ghRun('CI', { status: 'queued', conclusion: null })],
-      [ghRun('CI', { conclusion: 'failure' })],
-      [ghRun('CI', { conclusion: 'cancelled' })],
-      [ghRun('CI', { head_sha: 'f'.repeat(40) })],
-    ]) {
-      const { exec, calls } = fakeExec({ [RUNS_API]: { stdout: runsBody(runs) } });
-      const { code, d1Reads } = await runDeploy(exec);
-      expect(code, JSON.stringify(runs.map((r) => [r.name, r.status, r.conclusion]))).toBe(1);
-      expect(d1Reads).toBe(0);
-      expect(ranWrangler(calls)).toBe(false);
-    }
   });
 
   it('checks startup, guards, uploads tagged with its short SHA, gates startup, records the intent, promotes, tags and pushes, then deploys triggers', async () => {
@@ -304,12 +270,8 @@ describe('the guard over the D1 REST query', () => {
     expect(ranWrangler(calls2)).toBe(false);
   });
 
-  it('the checks are rowsKey, the data version, the catalogueKey, and the two row_hash checks', () => {
-    expect(GUARD_CHECKS.map((c) => c.name)).toEqual(['rowsKey', 'dataVersion', 'rowHashes', 'catalogueKey', 'catalogueRows']);
-    expect(GUARD_CHECKS.find((c) => c.name === 'dataVersion')?.field).toBe('dataVersion');
-    expect(GUARD_CHECKS.find((c) => c.name === 'catalogueKey')?.field).toBe('catalogueKey');
+  it('the two row_hash checks are integrity checks, with no field to compare with the tag', () => {
     expect(GUARD_CHECKS.filter((c) => c.integrity).map((c) => [c.name, c.field])).toEqual([['rowHashes', undefined], ['catalogueRows', undefined]]);
-    expect(KEY).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

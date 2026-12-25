@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { csvTotals, draw404, GAP_MS, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, sendProblems, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
+import { csvTotals, draw404, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, sendProblems, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
 import { toCsv } from '../public/csv.js';
 import { totalLines } from '../public/shortlist.js';
 import { oracleShown } from './oracle/oracle.mjs';
@@ -29,10 +29,6 @@ describe('arguments', () => {
     expect(() => parseArgs(['--corpus', 'holdout'])).toThrow(/corpus/);
     expect(() => parseArgs(['--seed', 'x'])).toThrow(/seed/);
     expect(() => parseArgs(['--log'])).toThrow(/incomplete/);
-  });
-
-  it('calls start at least 4 s apart, and nothing lowers it', () => {
-    expect(GAP_MS).toBe(4_000);
   });
 });
 

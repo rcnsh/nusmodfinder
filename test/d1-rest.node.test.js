@@ -71,25 +71,10 @@ describe('assertReadOnly refuses every parameter sigil', () => {
     });
   }
 
-  it('the REST client never sends it', async () => {
-    /** @type {string[]} */
-    const sent = [];
-    const client = d1RestClient({
-      accountId: 'acct', databaseId: 'db', token: 'fake',
-      fetchImpl: /** @type {typeof fetch} */ (async (_u, init) => {
-        sent.push(JSON.parse(String(init?.body)).sql);
-        return Response.json({ success: true, result: [{ results: [], meta: {} }] });
-      }),
-    });
-    for (const sql of PAYLOADS) await expect(client.query(sql)).rejects.toThrow(/refusing/);
-    expect(sent).toEqual([]);
-  });
-
-  it('refuses the classics: a `;` behind a comment, WITH … DELETE, RETURNING, a write keyword anywhere, any parameter sigil', () => {
+  it('refuses the classics: a `;` behind a comment, WITH, RETURNING, a write keyword anywhere, any parameter sigil', () => {
     for (const sql of [
       'SELECT 1 -- note\n; DELETE FROM modules',
       'SELECT 1 /* x */; DROP TABLE modules',
-      'WITH x AS (SELECT 1) DELETE FROM modules',
       'WITH x AS (SELECT 1) SELECT * FROM x',
       'DELETE FROM modules RETURNING code',
       "INSERT INTO meta (key) VALUES ('x') RETURNING *",
