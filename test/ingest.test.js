@@ -6,7 +6,7 @@ import { DEFAULTS, REQUIRED_SCHEMA, runIngest } from '../scripts/ingest-core.mjs
 import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 import { dataVersion, ftsHash, rowHash, sha256Hex } from '../src/rowhash.js';
 import { createFakes, hashEmbed } from './fakes.js';
-import { adminCall, fixture, seed } from './helpers.js';
+import { TEST_INGEST_SECRET, adminCall, call, fixture, seed } from './helpers.js';
 import { adminApi } from './ingest-support.js';
 
 
@@ -167,6 +167,17 @@ describe('guards: refuse before any write', () => {
     expect((await ingest([...fixture.modules, { ...b, code: 'ZZ1000', acadYear: '2019-2020' }])).message).toMatch(/mixes acad years/);
     expect((await ingest([...fixture.modules, a])).message).toMatch(/Duplicate module codes.*/);
     expect(mutatingCalls()).toEqual([]);
+  });
+});
+
+describe('a body that is not JSON', () => {
+  it('is a 400 from /admin/ingest, not a 500 the client would retry', async () => {
+    const res = await call('/admin/ingest?d1Only=1', {
+      fakes, env: { INGEST_SECRET: TEST_INGEST_SECRET },
+      init: { method: 'POST', headers: { authorization: `Bearer ${TEST_INGEST_SECRET}` }, body: '{' },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'bad_request', message: 'Body must be JSON.' });
   });
 });
 

@@ -94,7 +94,9 @@ export async function handleIngest(request, env) {
   const denied = ingestGuard(request, env);
   if (denied) return denied;
 
-  const body = /** @type {{ modules?: (IngestModule & { reembed?: boolean })[] } | null} */ (await request.json());
+  /** @type {{ modules?: (IngestModule & { reembed?: boolean })[] } | null} */
+  let body;
+  try { body = await request.json(); } catch { return bad('Body must be JSON.'); }
   const batch = body?.modules;
   if (!Array.isArray(batch) || batch.length === 0) return bad('Body must be { modules: [...] } with at least one module.');
   if (batch.length > 100) return bad(`Batch of ${batch.length} exceeds the 100-module limit.`);
@@ -253,6 +255,7 @@ export async function handleVerify(request, env) {
   let body;
   try { body = await request.json(); } catch { return bad('Body must be JSON.'); }
   const sampleSize = Math.min(Number.isInteger(body?.sampleSize) ? body.sampleSize : VERIFY_SAMPLE_LIMIT, VERIFY_SAMPLE_LIMIT);
+  if (sampleSize < 0) return bad('sampleSize must not be negative.');
   if (body?.sample !== undefined && (!Array.isArray(body.sample) || body.sample.length > VERIFY_SAMPLE_LIMIT)) {
     return bad(`sample must be an array of at most ${VERIFY_SAMPLE_LIMIT} codes.`);
   }
@@ -265,12 +268,23 @@ export async function handleVerify(request, env) {
     return upstream('d1', err);
   }
   const byCode = new Map(rows.results.map((r) => [r.code, r]));
+  /** @type {Map<string, import('./rowhash.js').RowFields>} */
+  const fields = new Map();
   const rowHashDrift = [];
   const missingRowHash = [];
   for (const r of rows.results) {
-    if (r.row_hash == null) { missingRowHash.push(r.code); continue; }
-    const recomputed = await rowHash(fieldsFromRow(r));
-    if (recomputed !== r.row_hash) rowHashDrift.push({ code: r.code, stored: r.row_hash, recomputed });
+    /** @type {string | null} */
+    let recomputed = null;
+    try {
+      const f = fieldsFromRow(r);
+      recomputed = await rowHash(f);
+      fields.set(r.code, f);
+    } catch {
+      rowHashDrift.push({ code: r.code, stored: r.row_hash ?? null, recomputed });
+      continue;
+    }
+    if (r.row_hash == null) missingRowHash.push(r.code);
+    else if (recomputed !== r.row_hash) rowHashDrift.push({ code: r.code, stored: r.row_hash, recomputed });
   }
   if (body?.preDeploy === true) {
     /** @type {Awaited<ReturnType<typeof storedCatalogueKey>>} */
@@ -284,16 +298,16 @@ export async function handleVerify(request, env) {
       codes: [...byCode.keys()],
       catalogueKey: catalogue.key,
       rowHash: { checked: rows.results.length, drift: rowHashDrift, missing: missingRowHash },
-      rows: rows.results.map((r) => {
-        const f = fieldsFromRow(r);
-        return {
+      rows: rows.results.flatMap((r) => {
+        const f = fields.get(r.code);
+        return f ? [{
           code: r.code, textHash: r.text_hash, rowHash: r.row_hash ?? null, semesters: f.semesters, level: f.level,
           credits: f.credits, faculty: f.faculty, ng: f.ng, ngSemesters: f.ngSemesters ?? [],
           examSemesters: f.examSemesters ?? [], su: f.su === true, suGrading: suGrading(f.gradingBasis),
           workloadHours: f.workloadHours ?? null, prereqNone: f.prereqNone === true, prereqCohortOnly: f.prereqCohortOnly === true,
           ngAllow: f.ngAllow ?? 0, ngRules: f.ngRules ?? null, examDates: f.examDates ?? [],
           acadYear: r.acad_year,
-        };
+        }] : [];
       }),
       meta: metaOf(catalogue.result ? [rows, /** @type {D1Result} */ (catalogue.result)] : [rows]),
     });
@@ -321,12 +335,12 @@ export async function handleVerify(request, env) {
   /** @type {Record<string, string>} */
   const values = {};
   for (const code of sample) {
-    const row = byCode.get(code);
     const v = vectors.get(code);
-    if (!v) { if (row) missingVectors.push(code); continue; }
+    if (!v) { if (byCode.has(code)) missingVectors.push(code); continue; }
     if (body?.returnValues === true && v.values) values[code] = float32ToBase64(/** @type {ArrayLike<number>} */ (v.values));
-    if (!row) continue;
-    const expected = storedVectorMetadata(fieldsFromRow(row));
+    const f = fields.get(code);
+    if (!f) continue;
+    const expected = storedVectorMetadata(f);
     if (canonicalMetadata(v.metadata) !== canonicalMetadata(expected)) {
       metadataDrift.push({ code, expected, actual: v.metadata ?? null });
     }
