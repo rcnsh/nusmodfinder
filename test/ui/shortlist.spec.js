@@ -1,25 +1,13 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { live, query, searches, settled } from './support.mjs';
+import { activate, at, live, query, rowsIn, searches, settled } from './support.mjs';
 
-/** @param {string} qs */
-const at = (qs) => `/?${qs}`;
 /** @param {import('@playwright/test').Page} page */
 const view = (page) => page.locator('#slView');
 /** @param {import('@playwright/test').Page} page @param {string} code */
 const row = (page, code) => page.locator(`#slView li.sl-entry[data-code="${code}"]`);
 /** @param {import('@playwright/test').Page} page @param {string} name */
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-/**
- * @param {import('@playwright/test').Page} page
- * @param {string | import('@playwright/test').Locator} target
- */
-async function activate(page, target) {
-  const el = typeof target === 'string' ? button(page, target) : target;
-  await el.focus();
-  const role = await el.evaluate((x) => (x instanceof HTMLInputElement ? x.type : 'button'));
-  await page.keyboard.press(role === 'checkbox' || role === 'radio' ? 'Space' : 'Enter');
-}
 /** @param {import('@playwright/test').Page} page */
 const openButton = (page) => page.locator('.sl-open:visible');
 /** @param {import('@playwright/test').Page} page */
@@ -54,11 +42,6 @@ async function focusOn(page, name) {
  * @param {'slPickList' | 'slAltList'} id
  */
 const codes = (page, id) => page.locator(`#${id} > li`).evaluateAll((lis) => lis.map((li) => li.getAttribute('data-code')));
-/** @param {import('@playwright/test').Page} page */
-async function rowsIn(page) {
-  await expect(view(page)).toBeVisible();
-  await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
-}
 
 test.describe('the toggle and the list', () => {
   test('three added from results: toggles pressed; reload, Back, Forward and a fresh context show the same lists', async ({ page, browser }) => {

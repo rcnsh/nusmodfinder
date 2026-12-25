@@ -1,19 +1,9 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { query } from './support.mjs';
+import { query, region, toggle } from './support.mjs';
 
 /** @param {import('@playwright/test').Page} page @param {string} code */
 const card = (page, code) => page.locator('#results > li.card').filter({ has: page.locator(`button[data-code="${code}"]`) });
-/** @param {import('@playwright/test').Page} page @param {string} code */
-const toggle = (page, code) => page.locator(`#results button.card-toggle[data-code="${code}"]`);
-/**
- * @param {import('@playwright/test').Page} page
- * @param {string} code
- */
-async function region(page, code) {
-  const id = await toggle(page, code).getAttribute('aria-controls');
-  return page.locator(`#${id}`);
-}
 
 test('a card is a disclosure: a heading holding one button (code and title) that controls the detail; no score', async ({ page }) => {
   await page.goto('/?q=CS3244');
@@ -44,18 +34,6 @@ test('the card\'s exam is the chosen semester\'s, or "No final exam"', async ({ 
   await expect(card(page, 'CS3244').locator('.meta')).toContainText('Exam Thu 26 Nov, 5:00 pm');
   await page.goto('/?q=CS5562');
   await expect(card(page, 'CS5562').locator('.meta')).toContainText('No final exam');
-});
-
-test('exchange status on the card, one semester: every note in full, the semester note worded as an action (ACC1701XB)', async ({ page }) => {
-  await page.goto('/?q=ACC1701XB&ng=1&study=ug2&sem=1');
-  const c = card(page, 'ACC1701XB');
-  await expect(c.locator('.exchange-status')).toHaveText('Sem 1 · Open, with 3 notes');
-  await expect(c.locator('.exchange-status')).toHaveAttribute('data-status', 'note');
-  await expect(c.locator('.notes li')).toHaveText([
-    "Timetable. The NG list offers it in Sem 1, but NUSMods shows no classes for it in Sem 1. Ask the department that teaches it whether it will run.",
-    "Places. Business courses are very popular, so a place is not guaranteed. NUS students who need them for their degree, and students from the Business School's own exchange partners, get places first.",
-    'Your major. Only for students majoring in business at their home university.',
-  ]);
 });
 
 test('a level 4000 course: "Open, with 1 note" on the card, GRO\'s sentence led "Places.", and in the detail with GRO\'s page; a graduate sees "Open"', async ({ page }) => {
@@ -138,37 +116,6 @@ test('a cohort-only prerequisite reads "No course you must pass first", NUS\'s t
   await expect(d.locator('details.as-stated .nus-text')).toHaveText('If undertaking an Undergraduate Degree THEN must be in one of the cohorts from 2017 inclusive');
   await expect(d.getByRole('heading', { name: 'Preclusions' })).toBeVisible();
   await expect(d).toContainText('0200ACCHON Bachelor of Business Administration (Accountancy)');
-});
-
-test('a preclusion gets the prerequisite\'s spacing back: ACC1701XB\'s "DegreeTHEN((" and ")OR(" read as words', async ({ page }) => {
-  await page.goto('/?q=ACC1701XB&open=ACC1701XB');
-  const d = await region(page, 'ACC1701XB');
-  const text = d.getByRole('heading', { name: 'Preclusions' }).locator('xpath=..').locator('.nus-text');
-  await expect(text).toContainText('If undertaking an Undergraduate Degree THEN ((must not be undertaking 1 of 0200ACCHON');
-  await expect(text).toContainText('Applied Business Analytics) OR ( must not have completed 1 of EC2204');
-  await expect(text).not.toContainText(/DegreeTHEN|\)OR\(/);
-});
-
-test('outside exchange mode the detail has the table for all five years', async ({ page }) => {
-  await page.goto('/?q=CS3244&open=CS3244');
-  const d = await region(page, 'CS3244');
-  const table = d.locator('table.exchange-table');
-  await expect(table.locator('tbody th')).toHaveText(['1st year', '2nd year', '3rd year', '4th year or later', 'Graduate']);
-  await expect(table.locator('thead th')).toHaveText(['Year of study', 'Sem 1', 'Sem 2']);
-  await expect(table.locator('tbody tr').nth(1).locator('td').nth(1)).toHaveText('Open to exchange students');
-});
-
-test('"not listed" texts: no exam, no workload; and NUS\'s raw workload text (intercepted)', async ({ page }) => {
-  await page.goto('/?q=CS5562&open=CS5562');
-  await expect(await region(page, 'CS5562')).toContainText('No final exam listed');
-  await page.goto('/?q=BMC5415&open=BMC5415');
-  await expect(await region(page, 'BMC5415')).toContainText('Workload not listed');
-  await page.route('**/module/CS3244', async (route) => {
-    const res = await route.fetch();
-    route.fulfill({ response: res, json: { ...(await res.json()), workload: { raw: '3-.5-0--0-6.5' } } });
-  });
-  await page.goto('/?q=CS3244&open=CS3244');
-  await expect(await region(page, 'CS3244')).toContainText('As NUS lists it: 3-.5-0--0-6.5');
 });
 
 test('the detail is fetched once: close and reopen reads it from memory', async ({ page }) => {

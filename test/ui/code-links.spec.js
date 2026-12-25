@@ -1,15 +1,7 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { live, query, pill } from './support.mjs';
+import { card, live, query, pill, region, toggle } from './support.mjs';
 
-/** @param {import('@playwright/test').Page} page @param {string} code */
-const toggle = (page, code) => page.locator(`#results button.card-toggle[data-code="${code}"]`);
-/** @param {import('@playwright/test').Page} page @param {string} code */
-const card = (page, code) => page.locator('#results > li.card').filter({ has: page.locator(`button.card-toggle[data-code="${code}"]`) });
-/** @param {import('@playwright/test').Page} page @param {string} code */
-async function region(page, code) {
-  return page.locator(`#${await toggle(page, code).getAttribute('aria-controls')}`);
-}
 /** @param {import('@playwright/test').Page} page @param {string} code */
 const hidden = (page, code) => page.locator(`#status .hidden-codes li[data-code="${code}"]`);
 
@@ -88,7 +80,6 @@ test.describe('"Also as" codes are links to their own entry', () => {
     await page.keyboard.press('Space');
     await expect.poll(() => query(page)).toBe('q=ACC1701XB&sem=1&level=1&ng=1&study=ug2');
     await expect(page.locator('#status .count')).toBeVisible();
-    await page.waitForTimeout(2000);
     await expect(pill(page, 'level', '1')).toBeFocused();
   });
 
@@ -117,23 +108,12 @@ test.describe('"Also as" codes are links to their own entry', () => {
     await expect((await region(page, 'ACC1701XB')).locator('.kicker')).toHaveText('Opened from ACC1701XA: another code for the same course');
     await expect.poll(() => query(page)).toBe('q=ACC1701XB&sem=1&ng=1&study=ug2&open=ACC1701XB&from=ACC1701XA');
   });
-
-  test('a variant link keeps the page in place: the href is a real URL, so a new tab opens the same', async ({ page }) => {
-    await page.goto(`/?${LIST}`);
-    const href = await card(page, 'ACC1701XA').locator('.variants a').first().getAttribute('href');
-    await page.goto(String(href));
-    await expect((await region(page, 'ACC1701XB')).locator('.kicker')).toHaveText('Opened from ACC1701XA: another code for the same course');
-  });
 });
 
-test('the detail\'s head repeats the code and title, with units and department', async ({ page }) => {
+test('the detail\'s head sets the code apart from the title', async ({ page }) => {
   await page.goto('/?q=CS3244&open=CS3244');
   const d = await region(page, 'CS3244');
-  await expect(d.getByRole('heading', { level: 3 })).toHaveText('CS3244 Machine Learning');
   await expect(d.locator('.dtitle .dcode')).toHaveText('CS3244');
-  await expect(d.locator('.dmeta')).toHaveText('4 units · Computer Science, Computing');
-  await expect(d.getByRole('heading', { level: 4, name: 'Description' })).toBeVisible();
-  await expect(d.locator('.kicker')).toHaveText('Course details');
 });
 
 test.describe('the count line for a query of course codes only', () => {

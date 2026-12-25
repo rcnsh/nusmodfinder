@@ -35,25 +35,6 @@ const STATES = [
   }],
 ];
 
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-  for (const [size, width, height] of SIZES) {
-    for (const [state, path, prepare] of STATES) {
-      test(`shot: ${state}, ${size}, ${scheme}`, async ({ page, browserName }) => {
-        test.skip(browserName !== 'chromium', 'Chromium only');
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.setViewportSize({ width, height });
-        await page.goto(path);
-        await page.evaluate(() => document.fonts.ready);
-        if (path.includes('q=')) await expect(page.locator('#status')).not.toHaveText('Searching…');
-        await prepare(page);
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: `${OUT}/${state}-${size}-${scheme}.png` });
-      });
-    }
-  }
-}
-
-const OUT6 = 'test-results/shots/shortlist';
 const Q6 = 'ACC1701XB+CS2113+CS2030';
 /** @type {[string, string, (page: import('@playwright/test').Page) => Promise<void>][]} */
 const STATES6 = [
@@ -81,16 +62,18 @@ const STATES6 = [
 
 for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   for (const [size, width, height] of SIZES) {
-    for (const [state, path, prepare] of STATES6) {
-      test(`shot, shortlist: ${state}, ${size}, ${scheme}`, async ({ page, browserName }) => {
+    for (const [state, path, prepare] of [...STATES, ...STATES6]) {
+      const shortlist = STATES6.some(([name]) => name === state);
+      test(`shot${shortlist ? ', shortlist' : ''}: ${state}, ${size}, ${scheme}`, async ({ page, browserName }) => {
         test.skip(browserName !== 'chromium', 'Chromium only');
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height });
         await page.goto(path);
         await page.evaluate(() => document.fonts.ready);
+        if (path.includes('q=')) await expect(page.locator('#status')).not.toHaveText('Searching…');
         await prepare(page);
         await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: `${OUT6}/${state}-${size}-${scheme}.png`, fullPage: state !== 'results' });
+        await page.screenshot({ path: `${OUT}/${shortlist ? 'shortlist/' : ''}${state}-${size}-${scheme}.png`, fullPage: shortlist && state !== 'results' });
       });
     }
   }
