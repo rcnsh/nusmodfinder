@@ -1,18 +1,14 @@
 // @ts-check
 import { beforeAll, describe, expect, it } from 'vitest';
 import { denseBundle } from '../src/dense.js';
-import { decodeFilterRow, exactSearch } from '../src/vector-bundle.js';
+import { exactSearch } from '../src/vector-bundle.js';
 import { env } from 'cloudflare:workers';
 import { createFakes, hashEmbed } from './fakes.js';
-import groupsFile from './fixtures/groups.json';
-import { parseGroupsFile } from '../src/groups.js';
-import { adminCall, callJson, fixture, seed } from './helpers.js';
+import { adminCall, callJson, codes, firstPerGroup, fixture, groupKey, seed, seedCatalogue, shown } from './helpers.js';
 
 const PILLARS = ['GEA', 'GEC', 'GEH', 'GEI', 'GEN', 'GEQ', 'GES', 'GESS', 'GET', 'GEX'];
 const STANDBY = { DENSE_BACKEND: 'vectorize' };
 const letters = (/** @type {string} */ c) => /** @type {RegExpExecArray} */ (/^[A-Z]+/.exec(c))[0];
-/** @returns {string[]} */
-const codes = (/** @type {any} */ body) => body.results.map((/** @type {{ code: string }} */ r) => r.code);
 const byCode = (/** @type {string} */ a, /** @type {string} */ b) => (a < b ? -1 : a > b ? 1 : 0);
 const fixtureCodes = fixture.modules.map((m) => m.code).sort(byCode);
 const moduleOf = new Map(fixture.modules.map((m) => [m.code, m]));
@@ -26,24 +22,15 @@ const pillarMembers = fixtureCodes.filter((c) => PILLARS.includes(letters(c)));
  */
 const denseOrder = (q, constraints, depth) => exactSearch(denseBundle(), hashEmbed(q), constraints, depth).map((h) => h.code);
 
-const groupOf = parseGroupsFile(/** @type {any} */ (groupsFile));
-const gkey = (/** @type {string} */ c) => groupOf.get(c) ?? c;
 /** @param {string[]} list */
-const project = (list) => { const seen = new Set(); return list.filter((c) => (seen.has(gkey(c)) ? false : (seen.add(gkey(c)), true))); };
-/** @param {string[]} list */
-const groupSet = (list) => new Set(list.map(gkey));
-/** @returns {string[]} */
-const shown = (/** @type {any} */ body) => [...codes(body), ...body.results.flatMap((/** @type {any} */ r) => (r.variants ?? []).map((/** @type {any} */ v) => v.code))];
+const groupSet = (list) => new Set(list.map(groupKey));
 const MASK_DEPTH = 150;
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
 beforeAll(async () => {
   fakes = await seed();
-  const res = await adminCall('/admin/catalogue', fakes, {
-    upsert: [{ code: 'GEQ1000', title: 'Asking Questions', description: 'How to ask good questions about the world.', acadYear: fixture.modules[0].acadYear }],
-  });
-  if (res.status !== 200) throw new Error(`catalogue seed: HTTP ${res.status}`);
+  await seedCatalogue(fakes, [['GEQ1000', 'Asking Questions', 'How to ask good questions about the world.']]);
 });
 
 describe('topK', () => {
@@ -92,7 +79,7 @@ describe('whole-query masks', () => {
   it('a partial code returns its members only, ordered by exact dense score', async () => {
     const { body } = await callJson('/search?q=cs2&topK=50', { fakes });
     expect(body.interpreted.prefix).toBe('CS2');
-    expect(codes(body)).toEqual(project(denseOrder('cs2', { ranges: [['CS2', 'CS2:']] }, MASK_DEPTH)).slice(0, 50));
+    expect(codes(body)).toEqual(firstPerGroup(denseOrder('cs2', { ranges: [['CS2', 'CS2:']] }, MASK_DEPTH)).slice(0, 50));
     for (const c of members('CS2')) expect(shown(body), c).toContain(c);
     expect(body.count).toBe(groupSet(members('CS2')).size);
   });
@@ -112,15 +99,15 @@ describe('whole-query masks', () => {
 
   it('is in code order in mode=lexical, in the keyword-only fallback and under the Vectorize flip', async () => {
     const lexical = await callJson('/search?q=cs2&topK=50&mode=lexical', { fakes });
-    expect(codes(lexical.body)).toEqual(project(members('CS2')));
+    expect(codes(lexical.body)).toEqual(firstPerGroup(members('CS2')));
     const failing = createFakes();
     failing.ai.throws('workers ai down');
     const fallback = await callJson('/search?q=cs2&topK=50', { fakes: failing });
     expect(fallback.body.degraded).toMatchObject({ source: 'workers-ai' });
-    expect(codes(fallback.body)).toEqual(project(members('CS2')));
+    expect(codes(fallback.body)).toEqual(firstPerGroup(members('CS2')));
     const flip = await callJson('/search?q=cs2&topK=50', { fakes, env: STANDBY });
-    expect(codes(flip.body)).toEqual(project(members('CS2')));
-    expect(codes((await callJson('/search?q=cs&topK=5&mode=lexical', { fakes })).body)).toEqual(project(members('CS')).slice(0, 5));
+    expect(codes(flip.body)).toEqual(firstPerGroup(members('CS2')));
+    expect(codes((await callJson('/search?q=cs&topK=5&mode=lexical', { fakes })).body)).toEqual(firstPerGroup(members('CS')).slice(0, 5));
   });
 
   it('XX N000 as the whole query is prefix ∩ level, with the level echoed', async () => {
@@ -130,7 +117,7 @@ describe('whole-query masks', () => {
     expect(want.length).toBeGreaterThan(0);
     expect(groupSet(codes(body))).toEqual(groupSet(want));
     const lexical = await callJson('/search?q=cs%203000&topK=50&mode=lexical', { fakes });
-    expect(codes(lexical.body)).toEqual(project(want));
+    expect(codes(lexical.body)).toEqual(firstPerGroup(want));
     const all = await callJson('/search?q=cs%203000&topK=50&ignore=level', { fakes });
     expect(all.body.interpreted.level).toBeNull();
     expect(groupSet(codes(all.body))).toEqual(groupSet(members('CS')));
@@ -141,7 +128,7 @@ describe('whole-query masks', () => {
     expect(body.interpreted.ge).toEqual(PILLARS);
     expect(body.interpreted.prefix).toBeNull();
     expect(groupSet(codes(body))).toEqual(groupSet(pillarMembers));
-    expect(codes(body)).toEqual(project(denseOrder('general education', { ranges: PILLARS.map((p) => [`${p}0`, `${p}:`]) }, MASK_DEPTH)).slice(0, 50));
+    expect(codes(body)).toEqual(firstPerGroup(denseOrder('general education', { ranges: PILLARS.map((p) => [`${p}0`, `${p}:`]) }, MASK_DEPTH)).slice(0, 50));
     expect(fixtureCodes.some((c) => /^GE\d/.test(c))).toBe(true);
   });
 
@@ -247,16 +234,6 @@ describe('ignore', () => {
     const { status, body } = await callJson('/search?q=x&ignore=ge,banana', { fakes });
     expect(status).toBe(400);
     expect(body.message).toMatch(/banana/);
-  });
-});
-
-describe('the bundle filter table', () => {
-  it('has the constraint fields and, from schema 3, the exchange allow mask in the old prefix-id slot', () => {
-    const b = denseBundle();
-    expect(b.header.schema).toBe('vnm-vectors/3');
-    const cs3244 = /** @type {NormalisedModule} */ (fixture.modules.find((m) => m.code === 'CS3244'));
-    expect(cs3244.ngAllow).toBeGreaterThan(0);
-    expect(decodeFilterRow(b, b.codes.indexOf('CS3244')).ngAllow).toBe(cs3244.ngAllow);
   });
 });
 

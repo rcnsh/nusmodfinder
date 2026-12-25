@@ -1,23 +1,12 @@
 // @ts-check
 import { beforeAll, describe, expect, it } from 'vitest';
-import groupsFile from './fixtures/groups.json';
-import { parseGroupsFile } from '../src/groups.js';
 import { createFakes } from './fakes.js';
-import { callJson, fixture, seed } from './helpers.js';
+import { callJson, codes, firstPerGroup, fixture, groupKey, groupOf, seed, shown } from './helpers.js';
 import { recordingDb } from './regressions/support.js';
 
 const OFF = { COLLAPSE_GROUPS: 'off' };
 const STANDBY = { DENSE_BACKEND: 'vectorize' };
-const groupOf = parseGroupsFile(/** @type {any} */ (groupsFile));
-const key = (/** @type {string} */ c) => groupOf.get(c) ?? c;
-/** @returns {string[]} */
-const codes = (/** @type {any} */ body) => body.results.map((/** @type {{ code: string }} */ r) => r.code);
 const moduleOf = new Map(fixture.modules.map((m) => [m.code, m]));
-/** @param {string[]} list */
-const project = (list) => {
-  const seen = new Set();
-  return list.filter((c) => (seen.has(key(c)) ? false : (seen.add(key(c)), true)));
-};
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
@@ -28,7 +17,7 @@ describe('the collapse', () => {
     const { body } = await callJson('/search?q=start-up%20internship&mode=lexical&topK=10', { fakes });
     const tr = body.results.filter((/** @type {any} */ r) => r.code.startsWith('TR3202'));
     expect(tr).toHaveLength(1);
-    const members = fixture.modules.filter((m) => key(m.code) === key(tr[0].code) && m.code !== tr[0].code);
+    const members = fixture.modules.filter((m) => groupKey(m.code) === groupKey(tr[0].code) && m.code !== tr[0].code);
     expect(members.length).toBeGreaterThan(0);
     expect(tr[0].variants).toEqual(members.map((m) => ({ code: m.code, credits: m.credits })).sort((a, b) => (a.code < b.code ? -1 : 1)));
   });
@@ -42,7 +31,7 @@ describe('the collapse', () => {
         const on = await callJson(`${path}&topK=20`, { fakes, env: extra });
         const off = await callJson(`${path}&topK=50`, { fakes, env: { ...extra, ...OFF } });
         expect(on.status, path).toBe(200);
-        const want = project(codes(off.body));
+        const want = firstPerGroup(codes(off.body));
         if (want.length < 20 && off.body.count === 50) continue;
         expect(codes(on.body), `${path} ${JSON.stringify(extra)}`).toEqual(want.slice(0, 20));
         if (codes(off.body).slice(0, 20).join() !== codes(on.body).join()) collapsedSomething++;
@@ -53,7 +42,7 @@ describe('the collapse', () => {
 
   it('never shows two members of one group, and a page still fills to topK', async () => {
     const { body } = await callJson('/search?q=programming&topK=20', { fakes });
-    expect(new Set(codes(body).map(key)).size).toBe(codes(body).length);
+    expect(new Set(codes(body).map(groupKey)).size).toBe(codes(body).length);
     expect(body.count).toBe(20);
   });
 
@@ -67,7 +56,7 @@ describe('the collapse', () => {
   it('a pinned code keeps its group mates as variants, never as later results', async () => {
     const { body } = await callJson('/search?q=cs%201010s', { fakes });
     expect(codes(body)[0]).toBe('CS1010S');
-    expect(codes(body).filter((c) => key(c) === key('CS1010S'))).toEqual(['CS1010S']);
+    expect(codes(body).filter((c) => groupKey(c) === groupKey('CS1010S'))).toEqual(['CS1010S']);
     expect(body.results[0].variants.map((/** @type {any} */ v) => v.code)).toEqual(expect.arrayContaining(['CS1010', 'CS1010E']));
   });
 
@@ -75,7 +64,7 @@ describe('the collapse', () => {
     for (const q of ['cs2030 or cs2030s', 'cs1010 cs1010s']) {
       const on = await callJson(`/search?q=${encodeURIComponent(q)}&topK=20`, { fakes });
       const off = await callJson(`/search?q=${encodeURIComponent(q)}&topK=50`, { fakes, env: OFF });
-      expect(codes(on.body), q).toEqual(project(codes(off.body)).slice(0, 20));
+      expect(codes(on.body), q).toEqual(firstPerGroup(codes(off.body)).slice(0, 20));
       const listed = on.body.results.flatMap((/** @type {any} */ r) => (r.variants ?? []).map((/** @type {any} */ v) => v.code));
       expect(new Set(listed).size, q).toBe(listed.length);
       for (const c of listed) expect(codes(on.body), c).not.toContain(c);
@@ -90,7 +79,7 @@ describe('the collapse', () => {
       const on = await callJson(`${path}&topK=50`, { fakes });
       const off = await callJson(`${path}&topK=50`, { fakes, env: OFF });
       expect(on.body.count, mode).toBe(50);
-      const want = project(codes(off.body));
+      const want = firstPerGroup(codes(off.body));
       expect(codes(on.body).slice(0, want.length), mode).toEqual(want);
     }
   });
@@ -106,9 +95,9 @@ describe('the collapse', () => {
   it('a whole-query mask collapses too: every member is a result or a variant, one result per group', async () => {
     const { body } = await callJson('/search?q=cs1&topK=50', { fakes });
     const members = fixture.modules.map((m) => m.code).filter((c) => c >= 'CS1' && c < 'CS1:');
-    const shown = new Set([...codes(body), ...body.results.flatMap((/** @type {any} */ r) => (r.variants ?? []).map((/** @type {any} */ v) => v.code))]);
-    for (const c of members) expect(shown.has(c), c).toBe(true);
-    expect(body.count).toBe(new Set(members.map(key)).size);
+    const listed = new Set(shown(body));
+    for (const c of members) expect(listed.has(c), c).toBe(true);
+    expect(body.count).toBe(new Set(members.map(groupKey)).size);
   });
 
   it('a singleton has no variants field; COLLAPSE_GROUPS=off returns the uncollapsed list with none', async () => {
@@ -137,6 +126,6 @@ describe('the collapse', () => {
     const listed = body.results.flatMap((/** @type {any} */ r) => (r.variants ?? []).map((/** @type {any} */ v) => v.code));
     expect(listed.length).toBeGreaterThan(0);
     for (const c of [...codes(body), ...listed]) expect(read, c).toContain(c);
-    for (const c of read.filter((x) => !codes(body).includes(x))) expect(codes(body).map(key), c).toContain(key(c));
+    for (const c of read.filter((x) => !codes(body).includes(x))) expect(codes(body).map(groupKey), c).toContain(groupKey(c));
   });
 });

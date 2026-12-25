@@ -1,8 +1,8 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { callJson, fixture, seed } from '../helpers.js';
-import { codes, ftsCalls, recordingDb, shownCodes } from './support.js';
+import { callJson, codes, fixture, seed, shown } from '../helpers.js';
+import { ftsCalls, recordingDb } from './support.js';
 
 /** @type {import('../fakes.js').Fakes} */
 let fakes;
@@ -33,7 +33,7 @@ describe('partial codes and keywords', () => {
     const members = fixture.modules.map((m) => m.code).filter((c) => c >= (/\d$/.test(q) ? q : `${q}0`) && c < `${q}:`).sort();
     expect(members.length).toBeGreaterThan(0);
     expect(body.interpreted.prefix).toBe(q);
-    expect(shownCodes(body.results).sort()).toEqual(members);
+    expect(shown(body).sort()).toEqual(members);
   });
 
   it('"modules", "intro", "teach" and "something" are not stopwords', async () => {
@@ -58,14 +58,6 @@ describe('codes', () => {
       expect(body.interpreted.pin, mode).toEqual(['CS1010S']);
       expect(body.results[0], mode).toMatchObject({ code: 'CS1010S', score: 1 });
     }
-  });
-
-  it('the partial code "CS101" routes to its members, and only them', async () => {
-    const { body } = await callJson('/search?q=CS101&mode=lexical', { fakes });
-    const members = fixture.modules.map((m) => m.code).filter((c) => c.startsWith('CS101')).sort();
-    expect(members.length).toBeGreaterThan(1);
-    expect(body.interpreted.prefix).toBe('CS101');
-    expect(shownCodes(body.results).sort()).toEqual(members);
   });
 });
 
@@ -96,14 +88,6 @@ describe('no-signal queries and duplicates', () => {
     expect(body).toMatchObject({ count: 0, results: [], noMatch: { reason: 'no-signal' } });
   });
 
-  it('near-duplicate variants (TR3202*) collapse to one result, the others listed as its variants', async () => {
-    const { body } = await callJson('/search?q=start-up%20internship&mode=lexical&topK=10', { fakes });
-    const tr = body.results.filter((/** @type {any} */ r) => r.code.startsWith('TR3202'));
-    expect(tr).toHaveLength(1);
-    expect(tr[0].variants.every((/** @type {any} */ v) => v.code.startsWith('TR3202'))).toBe(true);
-    expect(tr[0].variants.length).toBeGreaterThanOrEqual(3);
-  });
-
   it.each([
     ['a search', 'q=start-up%20internship&mode=lexical&topK=10', 'TR3202'],
     ['a pinned code', 'q=cs1010s&mode=lexical&topK=10', 'CS1010'],
@@ -113,8 +97,8 @@ describe('no-signal queries and duplicates', () => {
     const log = [];
     const { status, body } = await callJson(`/search?${query}`, { fakes, env: { DB: recordingDb(log) } });
     expect(status).toBe(200);
-    const shown = body.results.find((/** @type {any} */ r) => r.code.startsWith(family));
-    expect(shown.variants.length).toBeGreaterThan(0);
+    const card = body.results.find((/** @type {any} */ r) => r.code.startsWith(family));
+    expect(card.variants.length).toBeGreaterThan(0);
     expect(log.filter((c) => c.sql.includes('IN ('))).toHaveLength(1);
   });
 });
@@ -124,9 +108,9 @@ describe('exchange mode by semester', () => {
     const sem1 = await callJson('/search?q=machine%20learning&ng=1&sem=1&study=ug3&mode=lexical', { fakes });
     expect(sem1.body.results.length).toBeGreaterThan(0);
     expect(sem1.body.results.filter((/** @type {any} */ r) => !r.ngSemesters.includes(1))).toEqual([]);
-    expect(codes(sem1.body.results)).not.toContain('CS3244');
+    expect(codes(sem1.body)).not.toContain('CS3244');
     const sem2 = await callJson('/search?q=machine%20learning&ng=1&sem=2&study=ug3&mode=lexical', { fakes });
-    expect(codes(sem2.body.results)).toContain('CS3244');
+    expect(codes(sem2.body)).toContain('CS3244');
   });
 
   it('the Vectorize standby filters on the yearly ng flag only, reads 100 deep and rechecks the semester in D1', async () => {
@@ -134,22 +118,5 @@ describe('exchange mode by semester', () => {
     const { body } = await callJson('/search?q=machine%20learning%20vecfilter&ng=1&sem=1&study=ug3', { fakes, env: { DENSE_BACKEND: 'vectorize' } });
     expect(fakes.vectorize.calls[before].args[1]).toEqual({ topK: 100, filter: { ng: true } });
     expect(body.results.filter((/** @type {any} */ r) => !r.ngSemesters.includes(1))).toEqual([]);
-  });
-
-  it('the bundle\'s filter mask tests the allow-mask bit for (sem, study)', async () => {
-    const { body } = await callJson('/search?q=machine%20learning&ng=1&sem=1&study=ug3&mode=vector&topK=50', { fakes });
-    expect(body.results.length).toBeGreaterThan(0);
-    expect(body.results.filter((/** @type {any} */ r) => !r.ngSemesters.includes(1))).toEqual([]);
-  });
-});
-
-describe('exchange mode by study level', () => {
-  it('ng=1 shows no level-5 module to an undergraduate exchange student; LI5202 is closed to graduates too', async () => {
-    for (const study of ['ug2', 'ug4']) {
-      const { body } = await callJson(`/search?q=supply%20chain%20management&ng=1&study=${study}&mode=lexical`, { fakes });
-      expect(body.results.filter((/** @type {any} */ r) => r.level >= 5), study).toEqual([]);
-    }
-    const grad = await callJson('/search?q=supply%20chain%20management&ng=1&study=grad&mode=lexical', { fakes });
-    expect(codes(grad.body.results)).not.toContain('LI5202');
   });
 });

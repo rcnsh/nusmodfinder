@@ -6,15 +6,6 @@ describe('raw test env', () => {
   /** @type {Record<string, unknown>} */
   const raw = /** @type {any} */ (env);
 
-  it('has no AI, Vectorize, rate limiter or ingest secret', () => {
-    expect(raw.AI).toBeUndefined();
-    expect(raw.VECTORIZE).toBeUndefined();
-    expect(raw.SEARCH_LIMIT).toBeUndefined();
-    expect(raw.SEARCH_LIMIT_MINUTE).toBeUndefined();
-    expect(raw.INGEST_SECRET).toBeUndefined();
-    expect(raw.EMBEDDING_MODEL).toBeUndefined();
-  });
-
   it('binds only the local D1 database and the migrations list', () => {
     const ours = Object.keys(raw).filter((k) => !k.startsWith('__VITEST_POOL_WORKERS_')).sort();
     expect(ours).toEqual(['DB', 'TEST_MIGRATIONS']);

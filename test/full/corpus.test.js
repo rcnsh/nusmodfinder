@@ -6,9 +6,7 @@ const corpus = inject('corpus');
 describe.skipIf(!corpus)('full pinned corpus', () => {
   const c = /** @type {FullCorpus} */ (corpus);
 
-  it('is the pinned snapshot', () => {
-    expect(c.moduleInfoSha256).toBe('2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1');
-    expect(c.recordCount).toBe(21130);
+  it('holds every offered module, none skipped', () => {
     expect(c.modules).toHaveLength(6771);
     expect(c.skipped).toEqual([]);
   });

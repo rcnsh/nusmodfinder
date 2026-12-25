@@ -134,7 +134,6 @@ describe('structured /search log', () => {
     expect(line.d1.servedByPrimary).toBe(true);
     expect(line.d1.rowsRead).toBeGreaterThan(0);
     expect(line.d1).toHaveProperty('servedByRegion');
-    expect(line.d1).toHaveProperty('servedByPrimary');
     const raw = JSON.stringify(line);
     expect(raw).not.toContain('203.0.113.7');
     expect(raw).not.toContain('secret-agent');
@@ -197,11 +196,9 @@ describe('log hygiene', () => {
   it('never logs free-text faculty values or unvalidated modes', async () => {
     /** @type {string[]} */
     const lines = [];
-    const spy = vi.spyOn(console, 'log').mockImplementation((l) => { lines.push(String(l)); });
-    try {
-      await call('/search?q=logs%20faculty&faculty=alice%40example.com%20%2B65%209123', { fakes: createFakes() });
-      await call(`/search?q=logs%20mode&mode=${'x'.repeat(500)}`, { fakes: createFakes() });
-    } finally { spy.mockRestore(); }
+    vi.spyOn(console, 'log').mockImplementation((l) => { lines.push(String(l)); });
+    await call('/search?q=logs%20faculty&faculty=alice%40example.com%20%2B65%209123', { fakes: createFakes() });
+    await call(`/search?q=logs%20mode&mode=${'x'.repeat(500)}`, { fakes: createFakes() });
     const joined = lines.join('\n');
     expect(joined).not.toContain('alice@example.com');
     expect(joined).not.toContain('x'.repeat(50));

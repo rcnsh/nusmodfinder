@@ -1,5 +1,5 @@
 {
- "note": "Hand-kept source of test/fixtures/ng-unscheduled.json (scripts/build-ng-unscheduled.mjs --corpus fixture): moduleInfo records of NG-listed codes with no classes in 2026/27, copied from the production cache (.data/cache/2026-2027-moduleInfo.json, fetched 2026-11-04) with only the fields scripts/lib.mjs normalise reads. None is an offered row in the fixture corpus. EE4438 is one of the 9 that data/catalogue-codes.json lacks.",
+ "note": "Hand-kept source of test/fixtures/ng-unscheduled.json (scripts/build-ng-unscheduled.mjs --corpus fixture): moduleInfo records of NG-listed codes with no classes in 2026/27, copied from the production cache (.data/cache/2026-2027-moduleInfo.json, fetched 2026-11-04) with only the fields scripts/lib.mjs normalise reads. None is an offered row in the fixture corpus. EE4438 is not in data/pinned/catalogue-codes.json, the catalogue the Worker tests read.",
  "records": [
   {
    "moduleCode": "EE4407",

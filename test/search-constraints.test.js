@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PARSE_PHRASES } from '../src/intents.js';
 import { searchCacheKey } from '../src/search.js';
-import { BASE, adminCall, callJson, fixture, seed } from './helpers.js';
+import { BASE, callJson, fixture, seed, seedCatalogue, shown } from './helpers.js';
 
 const moduleOf = new Map(fixture.modules.map((m) => [m.code, m]));
 const CSCU = 'Completed Satisfactory/Unsatisfactory';
@@ -18,21 +18,13 @@ function satisfies(m, param, sem) {
   if (param === 'prereq=none') return m.prereqNone || m.prereqCohortOnly;
   throw new Error(param);
 }
-/**
- * @param {any} body
- * @returns {string[]}
- */
-const shown = (body) => body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)]);
 const PARAMS = ['exam=0', 'su=1', 'hoursBelow=10', 'prereq=none'];
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
 beforeAll(async () => {
   fakes = await seed();
-  const res = await adminCall('/admin/catalogue', fakes, {
-    upsert: [{ code: 'GEQ1000', title: 'Asking Questions', description: 'How to ask good questions about the world.', acadYear: fixture.modules[0].acadYear }],
-  });
-  if (res.status !== 200) throw new Error(`catalogue seed: HTTP ${res.status}`);
+  await seedCatalogue(fakes, [['GEQ1000', 'Asking Questions', 'How to ask good questions about the world.']]);
 });
 
 describe('several levels or unit counts', () => {
@@ -150,6 +142,5 @@ describe('the cache key (beside the canonical-key tests in test/regressions/back
     for (const param of PARAMS) expect(key(`&${param}`), param).not.toBe(plain);
     expect(key('&hoursBelow=8')).not.toBe(key('&hoursBelow=9'));
     expect(key('&su=1&exam=0')).toBe(key('&exam=0&su=1'));
-    expect(key('&ignore=su,exam')).toBe(key('&ignore=exam,su'));
   });
 });

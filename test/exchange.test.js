@@ -1,15 +1,13 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bitOf } from '../src/ng-bit.js';
+import { bitOf, STUDIES } from '../src/ng-bit.js';
 import { reasonsFor } from '../src/ng-reasons.js';
 import { searchCacheKey } from '../src/search.js';
 import { levelNoteOf, oracle, oracleShown, yearNoteOf } from './oracle/oracle.mjs';
-import { BASE, adminCall, callJson, fixture, seed } from './helpers.js';
+import { BASE, callJson, fixture, seed, seedCatalogue, shown } from './helpers.js';
 
 const moduleOf = new Map(fixture.modules.map((m) => [m.code, m]));
-/** @type {import('../src/ng-bit.js').Study[]} */
-const STUDIES = ['ug1', 'ug2', 'ug3', 'ug4', 'grad'];
 /** @type {[string, 1 | 2 | 'any'][]} */
 const SEMS = [['&sem=1', 1], ['&sem=2', 2], ['', 'any']];
 
@@ -19,21 +17,13 @@ const SEMS = [['&sem=1', 1], ['&sem=2', 2], ['', 'any']];
  * @param {import('../src/ng-bit.js').Study} study
  */
 const shownByOracle = (code, sem, study) => oracle(/** @type {NormalisedModule} */ (moduleOf.get(code)), { sem, study }) !== 'closed';
-/**
- * @param {any} body
- * @returns {string[]}
- */
-const shown = (body) => body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)]);
 const ROUTES = /** @type {const} */ ([['', {}], ['&mode=lexical', {}], ['&mode=vector', {}], ['', { DENSE_BACKEND: 'vectorize' }]]);
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
 beforeAll(async () => {
   fakes = await seed();
-  const res = await adminCall('/admin/catalogue', fakes, {
-    upsert: [{ code: 'GEQ1000', title: 'Asking Questions', description: 'How to ask good questions about programming and machine learning.', acadYear: fixture.modules[0].acadYear }],
-  });
-  if (res.status !== 200) throw new Error(`catalogue seed: HTTP ${res.status}`);
+  await seedCatalogue(fakes, [['GEQ1000', 'Asking Questions', 'How to ask good questions about programming and machine learning.']]);
 });
 
 describe('the study parameter', () => {
@@ -255,14 +245,6 @@ describe('the year-of-study note (ADR 0007), read from the prerequisite on every
       expect(ids(e).includes(YEAR), where).toBe(e.status !== 'closed' && e.study === 'ug1');
     }
   });
-
-  it('never hides or shows a course: the set shown for each study level is the stored one', async () => {
-    for (const study of STUDIES) {
-      const { body } = await callJson(`/search?q=resource%20management&ng=1&study=${study}&sem=2&topK=50`, { fakes });
-      for (const code of shown(body)) expect(shownByOracle(code, 2, study), `${study} ${code}`).toBe(true);
-      expect(shown(body), study).toContain('ESE3101');
-    }
-  });
 });
 
 describe('GRO\'s level 4000 note (ADR 0007), a condition on every path', () => {
@@ -327,14 +309,6 @@ describe('GRO\'s level 4000 note (ADR 0007), a condition on every path', () => {
         expect(e.status, where).toBe(oracleShown(m, { sem: e.sem, study: e.study }));
         expect(ids(e).filter((/** @type {string} */ id) => id === GRO), where).toEqual(e.status !== 'closed' && e.study !== 'grad' && code !== 'LL4295' ? [GRO] : []);
       }
-    }
-  });
-
-  it('never hides or shows a course: the set shown for each study level is the stored one', async () => {
-    for (const study of STUDIES) {
-      const { body } = await callJson(`/search?q=PC4&ng=1&study=${study}&sem=1&topK=50`, { fakes });
-      for (const code of shown(body)) expect(shownByOracle(code, 1, study), `${study} ${code}`).toBe(true);
-      expect(shown(body), study).toContain('PC4262');
     }
   });
 });

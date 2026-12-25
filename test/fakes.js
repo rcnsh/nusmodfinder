@@ -81,7 +81,7 @@ export class FakeAI extends Switchable {
   }
 }
 
-export const INDEXED_PROPERTIES = ['sem1', 'sem2', 'sem3', 'sem4', 'level', 'credits', 'faculty', 'ng'];
+const INDEXED_PROPERTIES = ['sem1', 'sem2', 'sem3', 'sem4', 'level', 'credits', 'faculty', 'ng'];
 
 /**
  * @typedef {{ id: string, values: number[], metadata?: Record<string, unknown> }} StoredVector
@@ -150,12 +150,6 @@ export class FakeVectorize extends Switchable {
   /** @type {Map<string, StoredVector>} */
   vectors = new Map();
 
-  /** @param {string[]} [indexedProperties] */
-  constructor(indexedProperties = INDEXED_PROPERTIES) {
-    super();
-    this.indexedProperties = indexedProperties;
-  }
-
   /**
    * @param {number[]} vector
    * @param {{ topK?: number, returnValues?: boolean, returnMetadata?: boolean | 'none' | 'indexed' | 'all', filter?: Record<string, unknown> }} [options]
@@ -184,7 +178,7 @@ export class FakeVectorize extends Switchable {
         ...(options.returnValues ? { values: v.values } : {}),
         ...(returnMetadata === 'all' ? { metadata: v.metadata } : {}),
         ...(returnMetadata === 'indexed'
-          ? { metadata: Object.fromEntries(Object.entries(v.metadata ?? {}).filter(([k]) => this.indexedProperties.includes(k))) }
+          ? { metadata: Object.fromEntries(Object.entries(v.metadata ?? {}).filter(([k]) => INDEXED_PROPERTIES.includes(k))) }
           : {}),
       }));
     return { count: matches.length, matches };

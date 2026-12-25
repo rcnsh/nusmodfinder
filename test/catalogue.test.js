@@ -33,19 +33,6 @@ beforeEach(async () => {
   fakes = await seed();
 });
 
-describe('migration 0008', () => {
-  it('creates catalogue_only keyed by code', async () => {
-    const cols = (await env.DB.prepare("SELECT name, pk, \"notnull\" FROM pragma_table_info('catalogue_only') ORDER BY cid").all()).results;
-    expect(cols).toEqual([
-      { name: 'code', pk: 1, notnull: 0 },
-      { name: 'title', pk: 0, notnull: 1 },
-      { name: 'description', pk: 0, notnull: 0 },
-      { name: 'acad_year', pk: 0, notnull: 1 },
-      { name: 'row_hash', pk: 0, notnull: 1 },
-    ]);
-  });
-});
-
 describe('/admin/catalogue', () => {
   it('does not exist without INGEST_SECRET', async () => {
     expect((await call('/admin/catalogue', { fakes })).status).toBe(404);

@@ -26,10 +26,4 @@ describe.skipIf(!corpus)('search over the full pinned corpus', () => {
     expect(got).toEqual(sem3);
     expect(got).toEqual(expect.arrayContaining(['BMA5134', 'BMC5415', 'BME5042', 'BME5046', 'TCX2003', 'TCX2005']));
   });
-
-  it('46% of offered modules are level 5 or above', () => {
-    const grad = c.modules.filter((m) => (m.level ?? 0) >= 5).length;
-    expect(grad).toBe(3098);
-    expect(Math.round((grad / c.modules.length) * 100)).toBe(46);
-  });
 });

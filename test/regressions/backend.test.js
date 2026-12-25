@@ -7,9 +7,9 @@ import { RESULT_COLUMNS } from '../../src/modules.js';
 import { DATA_VERSION, NO_VERSION_ID, searchCacheKey } from '../../src/search.js';
 import { Trace } from '../../src/timing.js';
 import { denseCircuit } from '../../src/upstream.js';
-import { createFakes, hashEmbed } from '../fakes.js';
-import { BASE, NG_LIST, adminCall, call, callJson, fixture, seed } from '../helpers.js';
-import { codes, ftsCalls, recordingDb, settlesWithin, shownCodes } from './support.js';
+import { createFakes } from '../fakes.js';
+import { BASE, NG_LIST, adminCall, call, callJson, codes, fixture, seed, shown } from '../helpers.js';
+import { ftsCalls, recordingDb, settlesWithin } from './support.js';
 
 const STANDBY = { DENSE_BACKEND: 'vectorize' };
 
@@ -51,23 +51,6 @@ describe('FTS triggers', () => {
 });
 
 describe('search pipeline', () => {
-  it('with Workers AI hanging, the pin and lexical queries still start before the embedding resolves', async () => {
-    const hanging = createFakes();
-    hanging.vectorize.vectors = fakes.vectorize.vectors;
-    hanging.ai.hangs();
-    /** @type {import('./support.js').DbCall[]} */
-    const log = [];
-    const pending = callJson('/search?q=cs1010s', { fakes: hanging, env: { DB: recordingDb(log) } });
-    expect(await settlesWithin(pending, 100)).toBe('pending');
-    expect(hanging.ai.calls).toHaveLength(1);
-    expect(ftsCalls(log)).toHaveLength(1);
-    expect(log.filter((c) => c.sql.includes('WHERE code = ?'))).toHaveLength(1);
-    const { status, body } = await pending;
-    expect(status).toBe(200);
-    expect(body.degraded).toEqual({ source: 'workers-ai', reason: 'timeout' });
-    expect(body.results[0]).toMatchObject({ code: 'CS1010S', score: 1 });
-  });
-
   it('pin, lexical and embed -> Vectorize run concurrently, then one hydrate query, all on a read session', async () => {
     /** @type {string[]} */
     const order = [];
@@ -101,7 +84,9 @@ describe('search pipeline', () => {
     const pinned = callJson('/search?q=cs1010s', { fakes: held, env: { DB: db, COLLAPSE_GROUPS: 'off' } });
     expect(await settlesWithin(pinned, 50)).toBe('pending');
     expect(kinds().sort()).toEqual(['fts', 'pin', 'version']);
-    expect((await pinned).body.results[0]).toMatchObject({ code: 'CS1010S', score: 1 });
+    const { body } = await pinned;
+    expect(body.degraded).toEqual({ source: 'workers-ai', reason: 'timeout' });
+    expect(body.results[0]).toMatchObject({ code: 'CS1010S', score: 1 });
     expect(kinds().filter((k) => k === 'hydrate').length).toBeLessThanOrEqual(1);
   });
 
@@ -133,7 +118,7 @@ describe('timeouts and errors', () => {
     const { status, body } = await pending;
     expect(status).toBe(200);
     expect(body.degraded).toEqual({ source, reason: 'timeout' });
-    expect(shownCodes(body.results)).toContain('CS1010S');
+    expect(shown(body)).toContain('CS1010S');
   });
 
   it('a hanging D1 query times out at 3 s with a 502 naming D1', async () => {
@@ -200,8 +185,8 @@ describe('degraded fallback', () => {
       expect(line).toMatchObject({ status: 200, degraded: { source, reason: 'error' }, degradedMessage: 'down' });
 
       const lexical = await callJson('/search?q=programming%20methodology&mode=lexical', { fakes: f });
-      expect(codes(body.results)).toEqual(codes(lexical.body.results));
-      expect(shownCodes(body.results)).toContain('CS1010S');
+      expect(codes(body)).toEqual(codes(lexical.body));
+      expect(shown(body)).toContain('CS1010S');
     } finally { logs.mockRestore(); warn.mockRestore(); }
   });
 
@@ -327,8 +312,7 @@ describe('search cache key', () => {
     expect(next.headers.get('server-timing')).toContain('cache;desc=miss');
   });
 
-  it('every stage is case- and whitespace-insensitive, so the key may lower-case q', async () => {
-    expect(hashEmbed('Machine  LEARNING')).toEqual(hashEmbed('machine learning'));
+  it('the keyword half is case- and whitespace-insensitive, so the key may lower-case q', async () => {
     for (const [a, b] of [['Machine  LEARNING', 'machine learning'], ['Intro To DATA', 'intro to data'], ['CS1010S', 'cs1010s']]) {
       const trace = new Trace();
       expect(await lexicalSearch(env.DB, a, {}, 50, trace)).toEqual(await lexicalSearch(env.DB, b, {}, 50, trace));
@@ -351,7 +335,7 @@ describe('hydration and parameters', () => {
     expect(hydrate).toHaveLength(1);
     expect(body.results).toHaveLength(20);
     expect(body.retrieval.fused).toBeGreaterThan(20);
-    expect(hydrate[0].binds).toEqual(codes(body.results));
+    expect(hydrate[0].binds).toEqual(codes(body));
     expect(hydrate[0].sql).toContain(`SELECT ${RESULT_COLUMNS} FROM`);
     const cols = /** @type {RegExpMatchArray} */ (hydrate[0].sql.match(/^SELECT (.*) FROM/))[1].split(', ');
     for (const col of ['description', 'workload', 'prerequisite', 'preclusion', 'acad_year', 'text_hash']) {
@@ -363,15 +347,15 @@ describe('hydration and parameters', () => {
   it('a candidate missing from D1 (stale vector) is skipped and the next one hydrated', async () => {
     const f = createFakes();
     f.vectorize.vectors = new Map(fakes.vectorize.vectors);
-    const top = (await callJson('/search?q=machine%20learning%20stale&mode=vector&topK=5', { fakes: f, env: STANDBY })).body.results;
-    const ghost = /** @type {import('../fakes.js').StoredVector} */ (f.vectorize.vectors.get(top[0].code));
+    const { body: before } = await callJson('/search?q=machine%20learning%20stale&mode=vector&topK=5', { fakes: f, env: STANDBY });
+    const ghost = /** @type {import('../fakes.js').StoredVector} */ (f.vectorize.vectors.get(before.results[0].code));
     f.vectorize.vectors.set('ZZ9999', { ...ghost, id: 'ZZ9999' });
     /** @type {import('./support.js').DbCall[]} */
     const log = [];
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { body } = await callJson('/search?q=machine%20learning%20stale&mode=vector&topK=5', { fakes: f, env: { DB: recordingDb(log), ...STANDBY } });
-      expect(codes(body.results)).toEqual(codes(top));
+      expect(codes(body)).toEqual(codes(before));
       expect(log.filter((c) => c.sql.includes('WHERE code IN')).map((c) => c.binds.length)).toEqual([5, 1]);
     } finally { warn.mockRestore(); }
   });

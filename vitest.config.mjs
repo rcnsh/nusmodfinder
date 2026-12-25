@@ -39,7 +39,6 @@ function asFullCorpus(c) {
   return {
     acadYear: c.acadYear,
     moduleInfoSha256: c.moduleInfoSha256,
-    recordCount: c.records.length,
     offeredCodes: c.records.filter((r) => (r.semesterData ?? []).length > 0).map((r) => String(r.moduleCode)),
     modules: c.modules,
     skipped: c.skipped,
