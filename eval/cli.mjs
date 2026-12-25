@@ -15,7 +15,7 @@ import { assertTruncation, CHANGE_KINDS, DEV_ONLY_KINDS, gateFor, ruleOf } from 
 import { loadGroups, withCorpusGroups } from './lib/groups.mjs';
 import { poolCandidate } from './lib/judging.mjs';
 import { appendLook, assertLookAllowed, finaliseLook, reserveLook, withLedgerLock } from './lib/ledger.mjs';
-import { assertSameCorpus, byShape, compare, K, scoreRun, summarise, unscoredIds } from './lib/metrics.mjs';
+import { assertComparable, assertSameCorpus, byShape, compare, K, scoreRun, summarise, unscoredIds } from './lib/metrics.mjs';
 import { comparisonTable, complianceVerdictOnly, fmt, shapeTable, summaryTable, UNSCORED_NOTE, verdictBlock, verdictOnly } from './lib/report.mjs';
 import { MODES, REPO, assertPlainManifest, layout, loadQrels, loadQueries, readSetJson, runFile, setFile, setKey } from './lib/sets.mjs';
 import { rng } from './lib/stats.mjs';
@@ -47,6 +47,18 @@ const OPTIONS = /** @type {const} */ ({
   seed: { type: 'string', default: '20261104' },
   help: { type: 'boolean', default: false },
 });
+
+const USAGE = `usage: node eval/cli.mjs [run | report | pool | retire-run] [options]   (default: run)
+
+  npm run eval -- --variant <name> [--ref <git ref>] [--baseline <variant>] [--store-only]
+      [--unfiltered] [--strip <a,b>] [--mode hybrid|lexical|vector] [--embedding <version>] [--embed-missing] [--out <file>]
+  npm run eval:report -- --run <variant> [--baseline <variant>]
+  npm run eval:pool -- --runs <a,b,...> [--unjudged [--qrels <file>]] [--seed <n>] [--out <file>] [--custodian]
+  node eval/cli.mjs retire-run --holdout --variant <name> --reason "<why>"
+
+every command: [--set dev|holdout|test|fixture | --holdout] [--set-dir <dir>]
+run and report: [--change-kind ${CHANGE_KINDS.join('|')}] [--target-shapes <a,b>] [--exempt <file>] [--qrels <file>] [--json <file>]
+`;
 
 /** @param {string} msg @returns {never} */
 function fail(msg) {
@@ -136,17 +148,6 @@ async function assertRunSlotFree(set, variant) {
   if (!(name in ((await manifestFiles(set.dir)) ?? {}))) return;
   const dirArg = set.dir === layout(set.name).dir ? '' : ` --set-dir ${relative(process.cwd(), set.dir) || '.'}`;
   fail(`${name} is already in ${join(set.dir, MANIFEST)}; a stored run is never overwritten. To replace it, retire it first (logged in ${set.retiredLog}):\n  node eval/cli.mjs retire-run --set ${set.name}${dirArg} --variant ${variant} --reason "<why>"`);
-}
-
-/** @param {import('./lib/metrics.mjs').RunFile[]} runs */
-function assertComparable(runs) {
-  const key = (/** @type {import('./lib/metrics.mjs').RunFile} */ r) => JSON.stringify([r.set, /** @type {any} */ (r.queries)?.sha256, /** @type {any} */ (r.corpus)?.moduleInfoSha256]);
-  const first = key(runs[0]);
-  for (const r of runs.slice(1)) {
-    if (key(r) !== first) throw new RunFileError(`runs ${runs[0].variant} and ${r.variant} differ in set, query-set sha256 or corpus; they cannot be compared`);
-  }
-  const restrictions = new Set(runs.map((r) => /** @type {any} */ (r.corpus)?.ngRestrictionsSha256).filter((v) => v !== undefined));
-  if (restrictions.size > 1) throw new RunFileError(`the runs were normalised with different NG restrictions (${[...restrictions].map((v) => String(v).slice(0, 12)).join(', ')}); they cannot be compared`);
 }
 
 /** @param {import('./lib/metrics.mjs').RunFile[]} runs */
@@ -336,7 +337,7 @@ async function cmdRun(a) {
   /** @type {import('./lib/ledger.mjs').LedgerRow | null} */
   let look = null;
   if (set.encrypted) {
-    if (a.out) fail('--out is not allowed for encrypted sets');
+    if (a.out || a.qrels || a.json) fail('--out, --qrels and --json are not allowed for encrypted sets');
     if (!a['store-only'] && !a.baseline) fail(`the ${set.name} set needs --baseline <variant> (or --store-only to store a run without a verdict)`);
     if (!a['store-only'] && change.kind === 'compliance') {
       fail(`a compliance verdict on the ${set.name} set is taken on stored runs, so a parse mismatch stops it before any look is counted: store the candidate with --store-only, then npm run eval:report -- --set ${set.name}${a['set-dir'] ? ` --set-dir ${a['set-dir']}` : ''} --run ${a.variant} --baseline ${a.baseline} --change-kind compliance`);
@@ -492,6 +493,8 @@ async function cmdRetireRun(a) {
 /** @param {Args} a */
 async function cmdPool(a) {
   if (!a.runs) fail('--runs <a,b,...> is required');
+  const seed = Number(a.seed);
+  if (!Number.isInteger(seed)) fail('--seed must be an integer');
   const set = setOf(a);
   if (set.encrypted && !a.custodian) fail(`refusing to pool the ${set.name} set without --custodian (only the custodian dispatches holdout judging)`);
   const querySet = await loadQueries(set);
@@ -505,7 +508,7 @@ async function cmdPool(a) {
   const corpus = existsSync(corpusFile) ? await loadCorpusFile(corpusFile) : await loadPinnedWith(REPO);
   const byCode = new Map(corpus.modules.map((m) => [m.code, m]));
 
-  const rand = rng(Number(a.seed));
+  const rand = rng(seed);
   /** @template T @param {T[]} xs */
   const shuffle = (xs) => {
     const out = [...xs];
@@ -536,7 +539,7 @@ async function cmdPool(a) {
   });
   const corpusIds = /** @type {any} */ (runs[0].corpus) ?? {};
   const pool = {
-    schema: 'vnm-eval-pool/1', set: set.name, queriesVersion: querySet.version, createdAt: new Date().toISOString(), seed: Number(a.seed),
+    schema: 'vnm-eval-pool/1', set: set.name, queriesVersion: querySet.version, createdAt: new Date().toISOString(), seed,
     sourceRuns: runs.length, depth: K,
     corpus: { moduleInfoSha256: corpusIds.moduleInfoSha256 ?? null, ngSha256: corpusIds.ngSha256 ?? null },
     embedding: /** @type {any} */ (runs[0].embedding)?.corpus ?? null,
@@ -556,7 +559,7 @@ async function cmdPool(a) {
 const { positionals, values } = parseArgs({ options: OPTIONS, allowPositionals: true });
 const command = positionals[0] ?? 'run';
 if (values.help) {
-  console.log(spawnSync('sed', ['-n', '3,12p', new URL(import.meta.url).pathname]).stdout.toString());
+  process.stdout.write(USAGE);
   process.exit(0);
 }
 const commands = { run: cmdRun, report: cmdReport, pool: cmdPool, 'retire-run': cmdRetireRun };

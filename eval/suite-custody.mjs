@@ -2,6 +2,7 @@
 // @ts-check
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { codeTokens } from './lib/code-rule.mjs';
 import { base64ToF32, embeddingKey, MODEL, queryTextForms, readCache } from './lib/embeddings.mjs';
 import { REPO, layout, loadQueries, setFile, setKey } from './lib/sets.mjs';
 import { readFileSync } from 'node:fs';
@@ -21,9 +22,6 @@ const suite = json('test/query-suite/queries.json').items;
 const gibberish = json('eval/dev/gibberish.json').strings;
 const suiteCache = json('test/query-suite/embeddings.json').entries;
 const devCache = json('eval/dev/embeddings.json').entries;
-
-/** @param {string} text */
-const codeTokens = (text) => [...text.matchAll(/\b([a-z]{2,4})\s?(\d{1,4}[a-z]{0,2})\b/gi)].map((m) => `${m[1]}${m[2]}`.toUpperCase());
 
 /** @param {any} item */
 function suiteCodes(item) {

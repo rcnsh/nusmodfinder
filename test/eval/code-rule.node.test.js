@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CODE_RULE, applyCodeRule, codeRuleGrades, withCodeRule } from '../../eval/lib/code-rule.mjs';
+import { CODE_RULE, applyCodeRule, codeRuleGrades, codeTokens, withCodeRule } from '../../eval/lib/code-rule.mjs';
 import { buildRound, mergeQrels, pairKey, poolCandidate } from '../../eval/lib/judging.mjs';
 import { qrelsFor } from '../../eval/lib/metrics.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
@@ -164,4 +164,8 @@ describe('the committed dev qrels (qrels-dev-v2 and later)', () => {
       expect(Object.values(j).some((x) => x.source === 'rule' && x.round === CODE_RULE), id).toBe(true);
     }
   });
+});
+
+it('codeTokens finds a code with any suffix the catalogue uses, spaced or not', () => {
+  expect(codeTokens('is BMA5139AEE like cs 1010S or CS32?')).toEqual(['BMA5139AEE', 'CS1010S', 'CS32']);
 });

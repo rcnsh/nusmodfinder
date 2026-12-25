@@ -955,7 +955,7 @@ export function gradeBy(j, source) {
   if (source === 'final') return gradeOf(j);
   if (typeof j !== 'object') return null;
   const judges = /** @type {Record<string, any>} */ (j.judges ?? {});
-  if (isRuleJudgment(j)) return 0;
+  if (isRuleJudgment(j)) return gradeOf(j);
   const hit = Object.values(judges).find((x) => x && x.slot === source);
   return hit ? gradeOf(hit) : null;
 }

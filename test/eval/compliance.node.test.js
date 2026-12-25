@@ -1,17 +1,17 @@
 // @ts-check
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyComplianceRule, assertReferenceTag, candidateParse, failedConstraint, queryConstraints, REFERENCE_PARSE, sameParse } from '../../eval/lib/compliance.mjs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { applyComplianceRule, assertReferenceTag, candidateParse, failedConstraint, loadRuleSources, queryConstraints, REFERENCE_PARSE, sameParse } from '../../eval/lib/compliance.mjs';
 import { generateKey, readKey, updateManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
 import { ParseMismatchError, ReferenceParseError } from '../../eval/lib/errors.mjs';
 import { GateRuleError } from '../../eval/lib/errors.mjs';
 import { CHANGE_KINDS, gateFor, ruleOf } from '../../eval/lib/gate.mjs';
 import { ledgerRows } from '../../eval/lib/ledger.mjs';
-import { loadStudyMap, REPO } from '../../eval/lib/sets.mjs';
+import { layout, loadStudyMap, REPO } from '../../eval/lib/sets.mjs';
 import { CSCU, codeOf, mod, PARSED, syntheticSet } from './compliance-set.node.mjs';
 import { archiveTree, labelRe, rankerAt, SHIPPED_PIN } from './pins.node.mjs';
 
@@ -81,6 +81,19 @@ const withheld = (cls) => `eval: selftest run failed (${cls}); details withheld\
  * @param {Synthetic} s
  */
 const assertNoLeak = (out, s) => { for (const x of s.secrets) expect(out.includes(x), `output names ${x}`).toBe(false); };
+
+it('a ranker commit this clone lacks is refused, leaving no temporary directory', async () => {
+  const scratch = join(tmp, 'scratch');
+  await mkdir(scratch);
+  vi.stubEnv('TMPDIR', scratch);
+  try {
+    const run = /** @type {any} */ ({ variant: 'x', ranker: { ref: 'gone', sha: 'd'.repeat(40) } });
+    await expect(loadRuleSources(layout('dev'), run)).rejects.toMatchObject({ name: 'RunFileError' });
+    expect(await readdir(scratch)).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 describe('the rule, pure', () => {
   it('applies each constraint as /search does', () => {

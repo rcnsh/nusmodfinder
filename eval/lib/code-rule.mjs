@@ -20,6 +20,9 @@ const FORMS = ['exact', 'space', 'partial'];
  * @typedef {import('./metrics.mjs').EvalQuery & { origin?: string, codeForm?: string, target?: string }} CodeQuery
  */
 
+/** @param {string} text */
+export const codeTokens = (text) => [...text.matchAll(/\b([a-z]{2,4})\s?(\d{1,4}[a-z]{0,5})\b/gi)].map((m) => `${m[1]}${m[2]}`.toUpperCase());
+
 /**
  * @param {CodeQuery[]} queries
  * @param {RuleModule[]} modules

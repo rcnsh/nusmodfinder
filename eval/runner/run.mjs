@@ -65,12 +65,12 @@ export async function runVariant(options) {
   const lookup = packLookup(parts, DIMS);
   const have = new Set(lookup.keys);
 
+  const setDirArg = set.dir === layout(set.name).dir ? '' : ` --set-dir ${relative(REPO, set.dir) || '.'}`;
   const missingCorpus = corpus.modules.filter((m) => !have.has(embeddingKey(MODEL, m.text)));
   if (missingCorpus.length) {
-    throw new Error(`${missingCorpus.length} of ${corpus.modules.length} corpus texts have no vector in ${embedding.corpus} `
-      + `(the ranker's embedding text differs from the one embedded). Embed a new corpus version: npm run eval:embed -- --corpus --ref <ref> --version <new>`);
+    throw new Error(`${missingCorpus.length} of ${corpus.modules.length} texts of the ${set.name} set's corpus.json have no vector in its embeddings.json; `
+      + `run \`npm run eval:embed -- --set ${set.name}${setDirArg}\` locally`);
   }
-  const setDirArg = set.dir === layout(set.name).dir ? '' : ` --set-dir ${relative(REPO, set.dir) || '.'}`;
   const missingQueries = querySet.queries.filter((q) => queryTextForms(q.text).some((t) => !have.has(embeddingKey(MODEL, t))));
   if (missingQueries.length) {
     throw new Error(`${missingQueries.length} query text(s) of the ${set.name} set have no embedding; run \`npm run eval:embed -- --set ${set.name}${setDirArg}\` locally`);

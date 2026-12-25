@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO } from './lib/sets.mjs';
 import { rng } from './lib/stats.mjs';
@@ -43,4 +43,4 @@ function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.filename === realpathSync(process.argv[1])) main();

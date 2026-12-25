@@ -81,10 +81,32 @@ async function makeSet(name, edit = {}) {
  * @param {string[]} args
  * @param {Record<string, string>} [env]
  */
-function cli(args, env = {}) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: REPO, encoding: 'utf8', env: { ...process.env, VNM_HOLDOUT_KEY_FILE: keyFile, ...env, FORCE_COLOR: '0' } });
+const cli = (args, env = {}) => node('cli.mjs', args, env);
+
+/**
+ * @param {string} script
+ * @param {string[]} args
+ * @param {Record<string, string>} [env]
+ */
+function node(script, args, env = {}) {
+  const r = spawnSync(process.execPath, [join(REPO, 'eval', script), ...args], { cwd: REPO, encoding: 'utf8', env: { ...process.env, VNM_HOLDOUT_KEY_FILE: keyFile, ...env, FORCE_COLOR: '0' } });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
+
+describe('usage', () => {
+  it.each([
+    ['cli.mjs', ['--variant', 'eval:report', 'eval:pool', 'retire-run']],
+    ['judge.mjs', ['prepare', 'drop-judge', 'collect', 'agree', 'adjudicate', 'merge', 'code-rule', 'calibrate', 'status', 'clean']],
+    ['phrases.mjs', ['list', 'screen', '--candidate']],
+  ])('%s --help prints its commands, not its source', (script, words) => {
+    const r = node(script, ['--help']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/^usage: /);
+    for (const w of words) expect(r.stdout).toContain(w);
+    expect(r.stdout).not.toMatch(/^import /m);
+    if (script !== 'cli.mjs') expect(node(script, [])).toEqual({ code: 1, stdout: '', stderr: r.stdout });
+  });
+});
 
 describe('holdout errors are withheld', () => {
   it('a bad grade prints only the generic line: no rationale, no query id', async () => {
@@ -126,6 +148,16 @@ describe('--embed-missing on an encrypted set', () => {
     expect(r.code).toBe(1);
     expect(`${r.stdout}${r.stderr}`).toBe(`eval: ${SET} run failed (EmbeddingError); details withheld\n`);
     expect((await readLedger(join(dir, 'ledger.md'))).map((x) => [x.variant, x.verdict])).toEqual([['em', 'aborted']]);
+  });
+});
+
+describe('options an encrypted set does not take', () => {
+  it.each([['--qrels'], ['--json']])('run refuses %s before reserving a look', async (option) => {
+    const { dir } = await makeSet(`run-option${option}`);
+    const r = cli(['run', '--set', SET, '--set-dir', dir, '--variant', 'never', '--baseline', 'base', option, join(dir, 'x.json')]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe('eval: --out, --qrels and --json are not allowed for encrypted sets\n');
+    expect(await readLedger(join(dir, 'ledger.md'))).toHaveLength(0);
   });
 });
 
@@ -212,6 +244,26 @@ describe('qrels and runs must share a corpus', () => {
     const r = report(await devSet('other-ng', (q) => { q.corpus.ngSha256 = 'f'.repeat(64); }));
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(/with ngSha256 ffffffffffff…/);
+  });
+
+  it('eval:judge calibrate import refuses runs that eval:report refuses to compare', async () => {
+    const dir = await devSet('calibrate-mismatch');
+    const cand = JSON.parse(await readFile(join(dir, 'cand.json'), 'utf8'));
+    await writeFile(join(dir, 'other.json'), JSON.stringify({ ...cand, corpus: { ...cand.corpus, moduleInfoSha256: '0'.repeat(64) } }));
+    await writeFile(join(dir, 'c.csv'), 'query_id,code,your_grade\n');
+    const calibrate = (/** @type {string} */ run) => node('judge.mjs', ['calibrate', 'import', '--set', 'fixture', '--set-dir', dir, '--csv', join(dir, 'c.csv'), '--baseline', join(dir, 'base.json'), '--run', join(dir, run)]);
+    expect(calibrate('cand.json')).toMatchObject({ code: 0, stderr: '' });
+    const r = calibrate('other.json');
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/differ in set, query-set sha256 or corpus; they cannot be compared/);
+    expect(r.stdout).not.toMatch(/Δ =/);
+  });
+
+  it('eval:pool refuses a seed that is not an integer', async () => {
+    const dir = await devSet('pool-seed');
+    const r = cli(['pool', '--set', 'fixture', '--set-dir', dir, '--runs', join(dir, 'cand.json'), '--seed', 'abc', '--out', join(dir, 'pool.json')]);
+    expect(r).toMatchObject({ code: 1, stderr: 'eval: --seed must be an integer\n' });
+    expect(existsSync(join(dir, 'pool.json'))).toBe(false);
   });
 
   it('dev: run refuses before any retrieval when the baseline used another corpus', async () => {

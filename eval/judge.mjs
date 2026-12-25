@@ -17,6 +17,7 @@ import {
   graderLabels, humanAgreement, isSingleJudge, judgeSlots, judgedPairKeys, mergeQrels, ndcgDelta, outputPath, poolCandidate, qrelsSlots, qrelsUnder,
   readCalibration, renderAdjudicationPacket, renderJudgePacket, sampleDrift, selfConsistency, sign,
 } from './lib/judging.mjs';
+import { assertComparable, assertSameCorpus } from './lib/metrics.mjs';
 import { fmt, table } from './lib/report.mjs';
 import { REPO, layout, loadQueries, readSetJson, runFile, setFile, setKey } from './lib/sets.mjs';
 import { SEED } from './lib/stats.mjs';
@@ -52,6 +53,24 @@ const OPTIONS = /** @type {const} */ ({
   state: { type: 'boolean', default: false },
   help: { type: 'boolean', default: false },
 });
+
+const USAGE = `usage: npm run eval:judge -- <command> [options]
+
+  prepare --round <r> --judges <idA>[,<idB>] [--pool <file>] [--batch-size <n>] [--repeat-rate <x>] [--drift-from <qrels>] [--drift-rate <x>] [--seed <n>]
+  drop-judge --round <r> --slot B --reason <text> [--force]
+  collect --round <r> [--slot A|B]
+  agree --round <r> [--json <file>]
+  adjudicate prepare --round <r> --adjudicator <id> [--batch-size <n>]
+  adjudicate collect --round <r> --pass 1|2
+  merge --round <r> [--base <qrels> | --no-base [--force]] [--out <file>] [--version <v>]
+  code-rule [--qrels <file>] [--out <file>] [--version <v>]
+  calibrate export [--qrels <file>] [--n <count>] [--seed <n>] [--out <csv>]
+  calibrate import --csv <file> [--qrels <file>] [--baseline <variant> --run <variant>]
+  status --round <r>
+  clean --round <r> [--state]
+
+every command: [--set dev|holdout|test|fixture | --holdout] [--set-dir <dir>]; commands with --round: [--work-dir <dir>]
+`;
 
 /** @typedef {ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>['values']} Args */
 /** @typedef {import('./lib/judging.mjs').Round} Round */
@@ -484,6 +503,8 @@ async function cmdCalibrate(a, sub) {
   }
   const readRun = async (/** @type {string} */ v) => JSON.parse(await readFile(v.includes('/') || v.endsWith('.json') ? resolve(v) : runFile(set, v), 'utf8'));
   const base = await readRun(a.baseline), cand = await readRun(a.run);
+  assertComparable([base, cand]);
+  assertSameCorpus(qrels, [base, cand]);
   const subset = new Map(graded.map((g) => [`${g.queryId}\t${g.code}`, g.grade]));
   const scored = withCorpusGroups(qrels, await loadGroups());
   const rows = [['grades', 'Δ nDCG@10 (all judged)', 'sign', 'n', 'Δ nDCG@10 (calibrated subset)', 'sign', 'n']];
@@ -526,8 +547,7 @@ async function cmdClean(a) {
 
 const { positionals, values } = parseArgs({ options: OPTIONS, allowPositionals: true });
 if (values.help || !positionals[0]) {
-  const src = await readFile(new URL(import.meta.url), 'utf8');
-  console.log(src.split('\n').slice(2, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  (values.help ? process.stdout : process.stderr).write(USAGE);
   process.exit(values.help ? 0 : 1);
 }
 /** @type {Record<string, (a: Args, sub: string | undefined) => Promise<void>>} */

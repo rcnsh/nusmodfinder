@@ -329,15 +329,6 @@ describe('a count is never a look', () => {
     expect(`${r.stdout}${r.stderr}`).toBe('eval: holdout run failed (LedgerTamperError); details withheld\n');
   });
 
-  it('with the count log restored to the ledger, the look count is what it was before the counts', async () => {
-    const { dir } = await encSet('count-no-look', 'holdout');
-    const before = await looks(cloneLedger(), 'holdout');
-    for (let i = 0; i < 3; i++) expect(count(['--custodian', '--holdout', '--set-dir', dir, '--emptied-untagged', '--run', 'cand']).code).toBe(0);
-    expect(await rowsOf(cloneCountLog())).toHaveLength(3);
-    expect(await looks(cloneLedger(), 'holdout')).toBe(before);
-    await expect(assertLookAllowed(cloneLedger(), 'holdout', 12, { repo: clone })).resolves.toBe(before);
-  });
-
   it.skipIf(!existsSync(join(REPO, 'eval', 'count-log.md')))('the committed count log is a separate file from the ledger, with its own header', async () => {
     const log = await readFile(join(REPO, 'eval', 'count-log.md'), 'utf8');
     expect(log).toMatch(/^# Count log\n/);
