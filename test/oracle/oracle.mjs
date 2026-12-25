@@ -35,7 +35,6 @@ function withUnpublished(o) {
     explainShown,
     oracle: (m, ctx) => explain(m, ctx).result,
     oracleShown: (m, ctx) => explainShown(m, ctx).result,
-    prereqYears: o.prereqYears,
     yearNoteOf: o.yearNoteOf,
     levelNoteOf: o.levelNoteOf,
   };
@@ -56,4 +55,4 @@ export async function oracleFor(year) {
 
 const live = await oracleFor(DEFAULT_ACAD_YEAR);
 export const oracleYear = DEFAULT_ACAD_YEAR;
-export const { oracle, explain, explainShown, oracleShown, prereqYears, yearNoteOf, levelNoteOf } = live;
+export const { oracle, explain, oracleShown, yearNoteOf, levelNoteOf } = live;

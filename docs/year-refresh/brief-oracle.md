@@ -41,7 +41,7 @@ The selector imports it as `./oracle-<year>.node.mjs` (never import it directly 
   `level`, `semesters`, `ng`, `ngSemesters`.
 - `explainShown` and `oracleShown`: `explain` plus the year-of-study note and GRO's level 4000
   note, from `test/oracle/oracle-shared.node.mjs` (those readings don't depend on a year's PDFs).
-- `prereqYears`, `yearNoteOf`, `levelNoteOf`: re-exported from the shared module.
+- `yearNoteOf`, `levelNoteOf`: re-exported from the shared module.
 
 ## The unpublished semester, for the next fresh author
 
