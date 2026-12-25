@@ -529,7 +529,10 @@ describe('totals over 500 random shortlists, against the reference', () => {
     const random = rng(20261111);
     const all = [...FIXTURE.keys()];
     const grouped = all.filter((c) => GROUP_OF.has(c));
-    const pickCode = () => (random() < 0.4 ? grouped : all)[Math.floor(random() * (random() < 0.4 ? grouped : all).length)];
+    const pickCode = () => {
+      const from = random() < 0.4 ? grouped : all;
+      return from[Math.floor(random() * from.length)];
+    };
     let compared = 0;
     /** @type {Record<string, number>} */
     const seen = {};
