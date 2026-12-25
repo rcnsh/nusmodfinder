@@ -47,6 +47,16 @@ describe('static assets', () => {
   });
 });
 
+describe('module preloads', () => {
+  it('index.html preloads every module app.js imports, directly or not', () => {
+    const graph = new Set(['/app.js']);
+    for (const f of graph) for (const m of read(`public${f}`).matchAll(/^(?:import|export)\b[^;]*?from '\.(\/[\w-]+\.js)';|^import '\.(\/[\w-]+\.js)';/gm)) graph.add(m[1] ?? m[2]);
+    graph.delete('/app.js');
+    const preloads = [...read('public/index.html').matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+    expect(preloads.sort()).toEqual([...graph].sort());
+  });
+});
+
 describe('rendering builds DOM nodes', () => {
   it('lint bans innerHTML, outerHTML and insertAdjacentHTML in public/', async () => {
     const eslint = new ESLint({ cwd: ROOT });
