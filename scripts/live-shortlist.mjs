@@ -1,162 +1,14 @@
 #!/usr/bin/env node
 // @ts-check
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from '@playwright/test';
 import { hasStructTree, pdfPages, squash } from '../test/ui/pdf-text.mjs';
 import { axeViolations } from '../test/ui/support.mjs';
 import { parseCsv } from '../test/web/rfc4180.node.mjs';
-import { GAP_MS, STUDY, csvTotals, isApi, loadData, makePlan, parseArgs, readTotals, sendProblems, totalsProblems } from './live-shortlist-plan.mjs';
+import { GAP_MS, STUDY, csvTotals, loadData, makePlan, parseArgs, readTotals, sendProblems, totalsProblems } from './live-shortlist-plan.mjs';
+import { PAGE_TIMEOUT_MS, UA, createRecorder, createSite, firstLine } from './live-site.mjs';
 import { recordedLiveRun } from './run-record.mjs';
-
-const UA = devices['Desktop Chrome'].userAgent;
-const PAGE_TIMEOUT_MS = 180_000;
-const WIRE = ['content-encoding', 'content-length', 'transfer-encoding'];
-
-/** @param {unknown} err */
-const firstLine = (err) => String(/** @type {Error} */ (err)?.message ?? err).split('\n')[0];
-
-/**
- * @typedef {{ status: number, headers: Record<string, string>, body: Buffer }} Answer
- */
-
-/** @param {{ url: string, log: string, onSend?: (path: string) => void }} opts */
-function createSite(opts) {
-  /** @type {Map<string, Answer>} */
-  const memory = new Map();
-  /** @type {Map<string, Promise<Answer>>} */
-  const pending = new Map();
-  /** @type {string[]} */
-  const unplanned = [];
-  /** @type {{ path: string, status: number | null }[]} */
-  const network = [];
-  let n = 0;
-  let last = 0;
-  /** @type {Promise<unknown>} */
-  let queue = Promise.resolve();
-  mkdirSync(dirname(opts.log), { recursive: true });
-  /** @param {Record<string, unknown>} row */
-  const log = (row) => appendFileSync(opts.log, `${JSON.stringify({ n: ++n, at: new Date().toISOString(), ...row })}\n`);
-
-  /**
-   * @template T
-   * @param {(started: number) => Promise<T>} send
-   * @returns {Promise<T>}
-   */
-  function paced(send) {
-    const run = queue.then(async () => {
-      while (Date.now() - last < GAP_MS) await new Promise((r) => setTimeout(r, last + GAP_MS - Date.now()));
-      last = Date.now();
-      return send(last);
-    });
-    queue = run.catch(() => {});
-    return run;
-  }
-
-  /**
-   * @param {string} pathAndQuery
-   * @param {{ check: string, engine: string, send: () => Promise<Answer> }} how
-   * @returns {Promise<Answer>}
-   */
-  async function get(pathAndQuery, { check, engine, send }) {
-    const remembered = memory.get(pathAndQuery);
-    if (remembered) {
-      log({ check, engine, path: pathAndQuery, source: 'memory', status: remembered.status });
-      return remembered;
-    }
-    const inFlight = pending.get(pathAndQuery);
-    if (inFlight) {
-      const res = await inFlight;
-      log({ check, engine, path: pathAndQuery, source: 'memory', status: res.status });
-      return res;
-    }
-    const fetching = (async () => {
-      for (let attempt = 1; ; attempt++) {
-        const res = await paced(async (started) => {
-          opts.onSend?.(new URL(pathAndQuery, opts.url).pathname);
-          try {
-            const r = await send();
-            log({ at: new Date(started).toISOString(), check, engine, path: pathAndQuery, source: 'network', status: r.status, ms: Date.now() - started, cache: r.headers['cf-cache-status'] ?? null, version: r.headers['x-app-version'] ?? null, attempt });
-            network.push({ path: pathAndQuery, status: r.status });
-            console.log(`  sent ${String(network.length).padStart(2)}  ${new Date(started).toISOString()}  GET ${pathAndQuery}  ${r.status}`);
-            return r;
-          } catch (err) {
-            log({ at: new Date(started).toISOString(), check, engine, path: pathAndQuery, source: 'network', status: null, ms: Date.now() - started, error: firstLine(err), attempt });
-            network.push({ path: pathAndQuery, status: null });
-            throw err;
-          }
-        });
-        if (res.status === 429 && attempt < 3) {
-          const after = Number(res.headers['retry-after']);
-          await new Promise((r) => setTimeout(r, Math.max(GAP_MS, Number.isFinite(after) ? after * 1000 : 0)));
-          continue;
-        }
-        if (res.status !== 429) memory.set(pathAndQuery, res);
-        return res;
-      }
-    })();
-    pending.set(pathAndQuery, fetching);
-    try {
-      return await fetching;
-    } finally {
-      pending.delete(pathAndQuery);
-    }
-  }
-
-  return {
-    get, log, memory, unplanned, network,
-    /**
-     * @param {string} path
-     * @param {string} check
-     */
-    fetch: (path, check) => get(path, {
-      check, engine: 'node',
-      send: async () => {
-        const x = await fetch(`${opts.url}${path}`, { headers: { 'user-agent': UA }, redirect: 'manual' });
-        return { status: x.status, headers: Object.fromEntries(x.headers), body: Buffer.from(await x.arrayBuffer()) };
-      },
-    }),
-    /**
-     * @param {import('@playwright/test').BrowserContext} context
-     * @param {string} engine
-     * @param {() => string} check
-     */
-    async route(context, engine, check) {
-      await context.route('**/*', async (route) => {
-        const req = route.request();
-        const u = new URL(req.url());
-        const path = u.pathname + u.search;
-        if (u.origin !== opts.url || req.method() !== 'GET') {
-          log({ check: check(), engine, path: req.url(), source: 'refused', method: req.method() });
-          await route.abort('blockedbyclient');
-          return;
-        }
-        if (isApi(u.pathname) && !memory.has(path)) {
-          unplanned.push(`${engine} ${path}`);
-          log({ check: check(), engine, path, source: 'refused', why: 'not fetched first' });
-          await route.abort('blockedbyclient');
-          return;
-        }
-        let res;
-        try {
-          res = await get(path, {
-            check: check(), engine,
-            send: async () => {
-              const r = await route.fetch({ maxRedirects: 0 });
-              return { status: r.status(), headers: r.headers(), body: await r.body() };
-            },
-          });
-        } catch {
-          await route.abort('failed').catch(() => {});
-          return;
-        }
-        const headers = Object.fromEntries(Object.entries(res.headers).filter(([k]) => !WIRE.includes(k.toLowerCase())));
-        await route.fulfill({ status: res.status, headers, body: res.body }).catch(() => {});
-      });
-    },
-  };
-}
 
 /** @param {import('@playwright/test').Page} page */
 async function rowsIn(page) {
@@ -225,11 +77,9 @@ const viewFoldProblems = (page) => page.evaluate(async () => {
   return out;
 });
 
-/** @typedef {{ check: string, pass: boolean, detail: string }} Outcome */
-
 /**
  * @param {ReturnType<typeof parseArgs> & { onSend?: (path: string) => void }} opts
- * @returns {Promise<Outcome[]>}
+ * @returns {Promise<import('./live-site.mjs').Outcome[]>}
  */
 async function run(opts) {
   const data = await loadData(opts.corpus);
@@ -245,15 +95,8 @@ async function run(opts) {
   console.log('then the page\'s files (HTML, JS, CSS, fonts), each fetched once; the total is the summary\'s `sent`');
   if (opts.plan) return [];
 
-  const site = createSite(opts);
-  /** @type {Outcome[]} */
-  const out = [];
-  /** @param {string} check @param {string[]} problems @param {string} [ok] */
-  const record = (check, problems, ok = 'ok') => {
-    const o = { check, pass: problems.length === 0, detail: problems.length ? problems.join('; ') : ok };
-    out.push(o);
-    console.log(`${o.pass ? 'PASS' : 'FAIL'}  ${check}: ${o.detail}`);
-  };
+  const site = createSite(opts, { fetchFirst: true });
+  const { out, record } = createRecorder();
   let now = 'start';
 
   try {

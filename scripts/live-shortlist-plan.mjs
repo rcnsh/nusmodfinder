@@ -5,7 +5,7 @@ import { oracleShown } from '../test/oracle/oracle.mjs';
 import { reference } from '../test/web/shortlist-reference.node.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
 import { catalogueOnlyRecords } from './lib.mjs';
-import { GAP_MS, PRODUCTION_URL, draw, loadModules, rng } from './live-check-plan.mjs';
+import { GAP_MS, PRODUCTION_URL, draw, isApi, loadModules, parseLiveArgs, rng } from './live-check-plan.mjs';
 
 export { GAP_MS, PRODUCTION_URL, rng };
 
@@ -13,9 +13,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const STUDY = 'ug2';
 const UNKNOWN = 'CS9999';
 const BIZ = 'NUS Business School';
-
-/** @param {string} path */
-export const isApi = (path) => path === '/search' || path === '/facets' || path === '/health' || path.startsWith('/module/') || path.startsWith('/admin');
 
 /**
  * @param {{ network: { path: string, status: number | null }[], unplanned: string[], planned: number }} o
@@ -43,23 +40,8 @@ export function sendProblems({ network, unplanned, planned }) {
  * @returns {{ url: string, log: string, corpus: 'production' | 'fixture', seed: number, plan: boolean }}
  */
 export function parseArgs(argv) {
-  /** @type {Record<string, string>} */
-  const opts = {};
-  let plan = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--plan') { plan = true; continue; }
-    if (!['--url', '--log', '--corpus', '--seed'].includes(a) || i + 1 >= argv.length) throw new Error(`unknown or incomplete argument: ${a}`);
-    opts[a.slice(2)] = argv[++i];
-  }
-  const url = new URL(opts.url ?? PRODUCTION_URL);
-  if (url.pathname !== '/' || url.search || url.hash) throw new Error('--url is the site\'s origin, with no path');
-  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  const corpus = opts.corpus ?? (local ? 'fixture' : 'production');
-  if (corpus !== 'production' && corpus !== 'fixture') throw new Error('--corpus is production or fixture');
-  const seed = Number(opts.seed ?? 6);
-  if (!Number.isInteger(seed)) throw new Error('--seed is an integer');
-  return { url: url.origin, log: opts.log ?? '.data/live-shortlist.jsonl', corpus, seed, plan };
+  const { url, corpus, seed, flag, given } = parseLiveArgs(argv, { flag: '--plan', seed: 6 });
+  return { url, log: given.log ?? '.data/live-shortlist.jsonl', corpus, seed, plan: flag };
 }
 
 /**

@@ -135,6 +135,6 @@ itself:
   stale file never makes the check request a code production doesn't hold. `drawShortlist()` lets
   the to-confirm slot draw a course untaught in its semester, since "to confirm" mostly comes from
   rule R2's "not timetabled in this semester" note.
-- `scripts/live-shortlist.mjs` strips `content-encoding`, `content-length` and
+- `scripts/live-site.mjs` strips `content-encoding`, `content-length` and
   `transfer-encoding` (`WIRE`) before serving a remembered answer: its body is decoded, and those
   headers describe the bytes on the wire, so leaving them makes the browser misread it.

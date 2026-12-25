@@ -319,7 +319,8 @@ describe('the writers that exist today', () => {
     for (const [f, flag] of [['live-check.mjs', 'dryRun'], ['live-shortlist.mjs', 'plan']]) {
       const s = src(f);
       expect(s).toContain(`opts.${flag} ? await run(opts) : await recordedLiveRun('${f.replace('.mjs', '')}', opts, run)`);
-      expect(s).toMatch(/opts\.onSend\?\.\(/);
+      expect(s).toMatch(/createSite\(opts[,)]/);
     }
+    expect(src('live-site.mjs')).toMatch(/opts\.onSend\?\.\(/);
   });
 });

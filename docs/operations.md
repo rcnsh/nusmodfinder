@@ -73,8 +73,8 @@ shows. Draft PRs run nothing.
 `main` commit whose CI run succeeded and which HEAD contains (`gh run list`, hence
 `actions: read`). `code` is any change outside `docs/` and the root `*.md` files; `ui` and `grid`
 are the paths those suites cover; `rollover` follows `code`. A manual run, an API error, no green
-run, an unreachable base, a failed diff, or a change to `ci.yml` or the script itself runs
-everything. A heavy job whose `changes` failed runs in full (a missing output is not `false`), and
+run, an unreachable base, a failed diff, or a change to `ci.yml`, its pinned-corpus action or the
+script itself runs everything. A heavy job whose `changes` failed runs in full (a missing output is not `false`), and
 every heavy job's check name always reports. Runs on `main` are grouped per sha, so none cancels
 another; a PR's new push cancels its superseded run. `test/ci-workflow.node.test.js` holds this
 shape.
