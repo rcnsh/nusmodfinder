@@ -148,7 +148,7 @@ keeps its own copies:
   origin framing another and would let the framing test pass for the wrong reason.
 
 **Tests and tooling**
-- `test/ui/aria.spec.js` compares each snapshot as exact text as well as with
+- `test/ui/aria.spec.js` compares each snapshot as exact text, not with
   `toMatchAriaSnapshot`, and rewrites them only under `VNM_ARIA_UPDATE=1`. Playwright's
   `--update-snapshots` writes a loosened template (numbers as patterns) that the exact comparison
   rejects, and that would let a changed count or name through.
