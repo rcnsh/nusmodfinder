@@ -138,7 +138,7 @@ export function parseFilterCounts(facets) {
   return { sem, level, credits, faculty, ng };
 }
 
-/** @type {Promise<FilterCounts | null> | null} */
+/** @type {FilterCounts | null} */
 let filterCounts = null;
 
 export function resetFilterCounts() { filterCounts = null; }
@@ -148,20 +148,18 @@ export function resetFilterCounts() { filterCounts = null; }
  * @param {Trace} trace
  * @returns {Promise<FilterCounts | null>}
  */
-export function loadFilterCounts(db, trace) {
-  filterCounts ??= trace.time('fts', () => db.prepare('SELECT value FROM meta WHERE key = ?').bind('facets').all())
-    .then((res) => {
-      trace.d1Result(res);
-      const value = /** @type {{ value?: string } | undefined} */ (res.results[0])?.value;
-      const counts = value ? parseFilterCounts(JSON.parse(value)) : null;
-      if (!counts) filterCounts = null;
-      return counts;
-    })
-    .catch(() => {
-      filterCounts = null;
-      return null;
-    });
-  return filterCounts;
+export async function loadFilterCounts(db, trace) {
+  if (filterCounts) return filterCounts;
+  try {
+    const res = await trace.time('fts', () => db.prepare('SELECT value FROM meta WHERE key = ?').bind('facets').all());
+    trace.d1Result(res);
+    const value = /** @type {{ value?: string } | undefined} */ (res.results[0])?.value;
+    const counts = value ? parseFilterCounts(JSON.parse(value)) : null;
+    if (counts) filterCounts = counts;
+    return counts;
+  } catch {
+    return null;
+  }
 }
 
 /**

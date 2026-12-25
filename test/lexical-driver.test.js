@@ -5,6 +5,7 @@ import {
   FIXED_DRIVER_ORDER, chooseDriver, exactStatement, filterSql, lexicalSearch, loadFilterCounts, parseFilterCounts, resetFilterCounts,
 } from '../src/lexical.js';
 import { Trace } from '../src/timing.js';
+import { withTimeout } from '../src/upstream.js';
 import { fixture, seed } from './helpers.js';
 
 /** @typedef {import('../src/search.js').FilterEcho} FilterEcho */
@@ -161,5 +162,21 @@ describe('counts are read only on the filter-driven path', () => {
       expect(codes).toHaveLength(5);
       expect(trace.d1.queries).toBe(1);
     }
+  });
+
+  it('a counts read that never settles is not kept: the next search reads them again, and the one after reuses them', async () => {
+    let metaReads = 0;
+    const never = new Promise(() => {});
+    const db = /** @type {D1Database} */ (/** @type {unknown} */ ({
+      prepare: (/** @type {string} */ sql) => {
+        if (!sql.includes('FROM meta')) return env.DB.prepare(sql);
+        return metaReads++ === 0 ? { bind: () => ({ all: () => never }) } : env.DB.prepare(sql);
+      },
+    }));
+    const search = () => withTimeout('D1', 200, () => lexicalSearch(db, 'programming', { faculty: 'Computing', level: 4 }, 50, new Trace()));
+    await expect(search()).rejects.toThrow(/did not answer/);
+    await search();
+    await search();
+    expect(metaReads).toBe(2);
   });
 });
