@@ -11,8 +11,8 @@ const UI = [
   'package-lock.json', '.nvmrc',
 ];
 const GRID = [
-  'src', 'migrations', 'scripts', 'test/full', 'test/fixtures/lexical-queries.json', 'test/helpers.js', 'test/fakes.js', 'vitest.config.mjs',
-  'test/wrangler.test.jsonc', 'package-lock.json',
+  'src', 'migrations', 'scripts', 'test/full', 'test/fixtures/lexical-queries.json', 'test/helpers.js', 'test/fakes.js',
+  'vitest.full.config.mjs', 'vitest.shared.mjs', 'test/wrangler.test.jsonc', 'package-lock.json',
 ];
 
 /** @param {string} file @param {string[]} paths */

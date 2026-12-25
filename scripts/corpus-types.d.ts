@@ -1,4 +1,4 @@
-// Shapes shared by the Node side (scripts/, vitest.config.mjs) and the
+// Shapes shared by the Node side (scripts/, vitest.full.config.mjs) and the
 // Worker-side tests. No imports, so both tsconfig projects can include it.
 
 /** One module as normalised by scripts/lib.mjs `normalise()`. */
@@ -36,7 +36,7 @@ interface NormalisedModule {
   examDates: { sem: number; date: string; durationMins: number | null }[];
 }
 
-/** What vitest.config.mjs `provide`s as `corpus` (null when unavailable). */
+/** What vitest.full.config.mjs `provide`s as `corpus` (null when unavailable). */
 interface FullCorpus {
   acadYear: string;
   moduleInfoSha256: string;

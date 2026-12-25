@@ -153,7 +153,7 @@ async function cmdScreen(a) {
   }
   const pass = screen.verdict === 'pass' && screen.vocabMatch;
   console.log(`\ndev screen (${set.name}): ${pass ? 'PASS' : 'FAIL'} · compliance rule ${screen.verdict} · vocabulary ${screen.vocabMatch ? 'same as the reference\'s' : 'DIFFERENT from the reference\'s'}`);
-  console.log('The query suite\'s 14 parsed-intent items are part of the screen and run separately: npx vitest run test/full/query-suite.test.js');
+  console.log('The query suite\'s 14 parsed-intent items are part of the screen and run separately: npx vitest run --config vitest.full.config.mjs test/full/query-suite.test.js');
   if (!pass) process.exitCode = 1;
 }
 

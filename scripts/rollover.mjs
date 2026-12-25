@@ -211,7 +211,7 @@ async function main() {
     if (!values['skip-oracle']) {
       say(`${SECTION} 7. the oracle tests over ${y1}, against the oracle the selector picks`);
       const report = join(copy, '.oracle.json');
-      await run(copy, 'npx', ['vitest', 'run', '--project', 'oracle', '--project', 'oracle-node', '--exclude', 'test/oracle/catalogue.test.js',
+      await run(copy, 'npx', ['vitest', 'run', '--config', 'vitest.full.config.mjs', '--project', 'oracle', '--project', 'oracle-node', '--exclude', 'test/oracle/catalogue.test.js',
         '--reporter=default', '--reporter=json', `--outputFile=${report}`], { ...env, PRODUCTION_CORPUS: '1' });
       const r = readJson(report);
       if (r.numPassedTests === 0 || r.numPassedTests !== r.numTotalTests) fail(`oracle tests: passed ${r.numPassedTests} of ${r.numTotalTests}`);
@@ -240,7 +240,7 @@ async function main() {
     if (!asked.length || opened.length) fail('the unpublished Sem 2 state is not exercised, or a course on last year\'s list shows open');
     if (!values['skip-oracle']) {
       const report = join(copy, '.oracle-variant.json');
-      await run(copy, 'npx', ['vitest', 'run', '--project', 'oracle-node', '--reporter=default', '--reporter=json', `--outputFile=${report}`], { ...env, PRODUCTION_CORPUS: '1' });
+      await run(copy, 'npx', ['vitest', 'run', '--config', 'vitest.full.config.mjs', '--project', 'oracle-node', '--reporter=default', '--reporter=json', `--outputFile=${report}`], { ...env, PRODUCTION_CORPUS: '1' });
       const r = readJson(report);
       if (r.numPassedTests === 0 || r.numPassedTests !== r.numTotalTests) fail(`oracle-node (Sem 2 unpublished): passed ${r.numPassedTests} of ${r.numTotalTests}`);
     }
