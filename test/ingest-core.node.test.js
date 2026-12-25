@@ -16,7 +16,7 @@ const corpus = (n) => offeredModules(Array.from({ length: n }, (_, i) => ({
 })), Y, null).modules;
 
 /**
- * @param {Record<string, { textHash: string, rowHash: string | null, ftsHash?: string }>} stored
+ * @param {Record<string, { textHash: string, rowHash: string | null, ftsHash: string }>} stored
  * @param {{ rowsPerModule?: number }} [o]
  * @returns {import('../scripts/ingest-core.mjs').AdminApi & { mutations: string[] }}
  */
@@ -75,17 +75,13 @@ describe('[PR13b #1] the FTS write charge follows what the 0006 FTS triggers wat
     expect(result.rowsCharged).toBeLessThanOrEqual(DEFAULTS.writeBudget);
   });
 
-  it('a changed title or description is still charged the FTS update; a Worker without ftsHash falls back to text_hash', async () => {
+  it('a changed title or description is still charged the FTS update', async () => {
     const modules = corpus(100);
     const stored = await productionHashes(modules);
     stored[modules[0].code].ftsHash = 'something else';
     const text = DEFAULTS.writesPerUpdate + DEFAULTS.ftsWritesPerTextChange;
     const one = await runIngest({ modules, facetsBody, api: stubApi(stored), options: { force: true, batchSize: 100 }, sleep: async () => {} });
     expect(one.rowsCharged).toBe(Math.ceil(99 * DEFAULTS.writesPerUpdate + text));
-
-    const old = Object.fromEntries(Object.entries(stored).map(([c, { textHash, rowHash }]) => [c, { textHash, rowHash }]));
-    const fallback = await runIngest({ modules, facetsBody, api: stubApi(old), options: { force: true, batchSize: 100 }, sleep: async () => {} });
-    expect(fallback.rowsCharged).toBe(Math.ceil(100 * text));
   });
 });
 

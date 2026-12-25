@@ -23,13 +23,13 @@ export const REQUIRED_SCHEMA = 6;
 
 /**
  * @typedef {NormalisedModule & { rowHash: string, ftsHash: string }} HashedModule
- * @typedef {{ textHash: string, rowHash: string | null, ftsHash?: string }} StoredHashes
+ * @typedef {{ textHash: string, rowHash: string | null, ftsHash: string }} StoredHashes
  * @typedef {{
  *   version: number | null, ftsExternal: boolean, rowidTriggers: boolean, missingTriggers?: string[],
- *   rowHashColumn: boolean, missingColumns?: string[], ok: boolean,
+ *   rowHashColumn: boolean, missingColumns: string[], ok: boolean,
  * }} SchemaStatus
  * @typedef {{
- *   schema: SchemaStatus, embeddingModel?: string, acadYears?: Record<string, number> | null,
+ *   schema: SchemaStatus, embeddingModel?: string, acadYears: Record<string, number> | null,
  *   modules: Record<string, StoredHashes> | null,
  * }} HashesResponse
  * @typedef {{ status: number, body: any }} ApiResponse
@@ -94,15 +94,14 @@ export function planIngest(modules, stored, { force }) {
 }
 
 /**
- * @param {{ code: string, textHash: string, ftsHash: string }} m
+ * @param {{ code: string, ftsHash: string }} m
  * @param {Record<string, StoredHashes>} stored
  * @returns {WriteKind}
  */
 export function writeKind(m, stored) {
   const s = stored[m.code];
   if (!s) return 'insert';
-  const ftsChanged = typeof s.ftsHash === 'string' ? s.ftsHash !== m.ftsHash : s.textHash !== m.textHash;
-  return ftsChanged ? 'fts' : 'row';
+  return s.ftsHash === m.ftsHash ? 'row' : 'fts';
 }
 
 /**
@@ -139,6 +138,15 @@ export async function runIngest({
   const aborted = () => o.signal?.aborted === true;
   /** @type {{ ids: string[], error: string | null }} */
   const unrecorded = { ids: [], error: null };
+  /** @param {PendingMutation} p */
+  const persist = (p) => {
+    last = p;
+    persisted = persisted.then(() => pending.write(p)).catch((err) => {
+      unrecorded.ids.push(p.id);
+      unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
+      log(`  could not record mutation ${p.id} in the pending store: ${unrecorded.error}`);
+    });
+  };
   /**
    * @param {string} id
    * @param {unknown} sentAt
@@ -148,25 +156,12 @@ export async function runIngest({
     ownIds.push(id);
     if (ownIds.length > MAX_OWN_IDS) ownIds.splice(0, ownIds.length - MAX_OWN_IDS);
     result.lastMutationId = id;
-    last = p;
-    persisted = persisted.then(() => pending.write(p)).catch((err) => {
-      unrecorded.ids.push(id);
-      unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
-      log(`  could not record mutation ${id} in the pending store: ${unrecorded.error}`);
-    });
+    persist(p);
   };
   const markIdOnly = () => {
     if (idOnly) return;
     idOnly = true;
-    if (last) {
-      const p = { ...last, sentAt: null };
-      last = p;
-      persisted = persisted.then(() => pending.write(p)).catch((err) => {
-        unrecorded.ids.push(p.id);
-        unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
-        log(`  could not record mutation ${p.id} in the pending store: ${unrecorded.error}`);
-      });
-    }
+    if (last) persist({ ...last, sentAt: null });
   };
   const unrecordedNote = () => (unrecorded.ids.length
     ? ` Could not record Vectorize mutation${unrecorded.ids.length === 1 ? '' : 's'} ${unrecorded.ids.join(', ')} `
@@ -192,7 +187,7 @@ export async function runIngest({
   if (schemaProblem) return stop('refused', schemaProblem);
   if (o.embeddingModel && hashes.embeddingModel && hashes.embeddingModel !== o.embeddingModel) {
     return stop('refused', `The Worker embeds with ${hashes.embeddingModel} but text_hash is computed for ${o.embeddingModel}; `
-      + 'unset EMBEDDING_MODEL or update scripts/lib.mjs EMBEDDING_MODEL so the hashes describe the vectors.');
+      + 'unset EMBEDDING_MODEL or update src/embedding.js DEFAULT_MODEL so the hashes describe the vectors.');
   }
   const stored = /** @type {Record<string, StoredHashes>} */ (hashes.modules);
   const d1Count = Object.keys(stored).length;
@@ -202,10 +197,7 @@ export async function runIngest({
   const seen = new Set();
   const dupes = modules.filter((m) => (seen.has(m.code) ? true : (seen.add(m.code), false))).map((m) => m.code);
   if (dupes.length) return stop('refused', `Duplicate module codes in the corpus: ${dupes.slice(0, 10).join(', ')}.`);
-  if (d1Count > 0 && (hashes.acadYears === null || typeof hashes.acadYears !== 'object')) {
-    return stop('refused', 'GET /admin/hashes reports no acadYears: the Worker is older than this script. Nothing was written.');
-  }
-  const d1Years = Object.entries(hashes.acadYears ?? {}).sort(([, a], [, b]) => b - a);
+  const d1Years = Object.entries(/** @type {Record<string, number>} */ (hashes.acadYears)).sort(([, a], [, b]) => b - a);
   const heldYear = d1Years.length && (d1Years.length === 1 || d1Years[0][1] > d1Years[1][1]) ? d1Years[0][0] : null;
   if (d1Years.length && heldYear !== years[0] && !o.allowYearChange) {
     return stop('refused', `The corpus is for ${years[0]} but D1 holds `
@@ -517,14 +509,12 @@ function migrationsFor(columns) {
 
 /** @param {SchemaStatus | undefined} schema */
 export function describeSchemaProblem(schema) {
-  if (schema?.ok && schema.missingColumns !== undefined) return null;
+  if (schema?.ok) return null;
   const only0006 = schema && schema.version !== null && schema.version >= REQUIRED_SCHEMA && schema.ftsExternal
     && schema.rowidTriggers && !schema.missingTriggers?.length && schema.rowHashColumn;
   if (only0006) {
-    return schema.missingColumns === undefined
-      ? 'Refusing to ingest: the Worker reports no column check (is it older than this script?). Deploy it first.'
-      : `Refusing to ingest: modules lacks the columns ${schema.missingColumns.join(', ')}. `
-        + `Apply the migrations that add them first (${migrationsFor(schema.missingColumns)}), with scripts/remote-migration.mjs.`;
+    return `Refusing to ingest: modules lacks the columns ${schema.missingColumns.join(', ')}. `
+      + `Apply the migrations that add them first (${migrationsFor(schema.missingColumns)}), with scripts/remote-migration.mjs.`;
   }
   const missing = !schema ? ['a schema report (is the Worker older than this script?)'] : [
     ...(schema.version === null || schema.version < REQUIRED_SCHEMA ? [`meta('schema') >= ${REQUIRED_SCHEMA} (found ${schema.version ?? 'none'})`] : []),

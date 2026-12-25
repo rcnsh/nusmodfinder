@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { writeIfChanged } from './builder.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
 import { catalogueOnlyRecords } from './lib.mjs';
 import { loadPinnedCorpus, PINNED_RELEASE } from './pinned-corpus.mjs';
@@ -86,15 +86,8 @@ export async function build(corpus) {
   };
 }
 
-export async function pinnedCatalogueOnlyPath() {
-  const { files } = await pinnedBuild();
-  const path = join(ROOT, '.data/catalogue/catalogue-only-pinned.json');
-  if (!existsSync(path) || (await readFile(path, 'utf8')) !== files.catalogueOnly) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, files.catalogueOnly);
-  }
-  return path;
-}
+export const pinnedCatalogueOnlyPath = async () =>
+  writeIfChanged('.data/catalogue/catalogue-only-pinned.json', (await pinnedBuild()).files.catalogueOnly);
 
 async function pinnedBuild() {
   const corpus = await loadPinnedCorpus();

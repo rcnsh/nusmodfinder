@@ -61,11 +61,10 @@ describe('the row and its writes', () => {
     for (const p of UPSERT_SET.split(', ')) expect(p).toMatch(/^(\w+)=excluded\.\1$/);
   });
 
-  it('the schema guard refuses a database without 0009\'s columns, and a Worker too old to say', () => {
+  it('the schema guard refuses a database without 0009\'s columns', () => {
     const ok = { version: 6, ftsExternal: true, rowidTriggers: true, missingTriggers: [], rowHashColumn: true };
     expect(describeSchemaProblem({ ...ok, missingColumns: [], ok: true })).toBeNull();
     expect(describeSchemaProblem({ ...ok, missingColumns: ['ng_allow', 'ng_rules'], ok: false })).toMatch(/ng_allow, ng_rules.*0009_exchange/);
-    expect(describeSchemaProblem({ ...ok, ok: true })).toMatch(/older than this script/);
     expect(describeSchemaProblem({ ...ok, version: 5, missingColumns: [], ok: false })).toMatch(/migration 0006/);
   });
 });

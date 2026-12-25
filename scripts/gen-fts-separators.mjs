@@ -1,5 +1,5 @@
 // @ts-check
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
@@ -52,16 +52,6 @@ export const FTS_SEPARATORS = new RegExp(\`[\${cls}]+\`, 'u');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const text = render(probeSeparators());
-  if (process.argv.includes('--check')) {
-    const current = await readFile(OUT, 'utf8').catch(() => '');
-    if (current !== text) {
-      console.error('src/fts-separators.js is stale: run node scripts/gen-fts-separators.mjs');
-      process.exit(1);
-    }
-    console.log('src/fts-separators.js is current');
-  } else {
-    await writeFile(OUT, text);
-    console.log(`wrote ${OUT}`);
-  }
+  await writeFile(OUT, render(probeSeparators()));
+  console.log(`wrote ${OUT}`);
 }

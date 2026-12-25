@@ -1,7 +1,7 @@
 // @ts-check
 import { randomUUID } from 'node:crypto';
 import { readFileSync, unlinkSync } from 'node:fs';
-import { mkdir, open, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -86,17 +86,13 @@ export async function acquireRunLock(statePath, base) {
   /** @param {string} text */
   const ours = (text) => { try { return JSON.parse(text).nonce === nonce; } catch { return false; } };
   return {
-    release: async () => {
-      const text = await readFile(lock, 'utf8').catch(() => null);
-      if (text !== null && ours(text)) await unlink(lock).catch(() => {});
-    },
-    releaseSync: () => {
+    release: () => {
       try { if (ours(readFileSync(lock, 'utf8'))) unlinkSync(lock); } catch {}
     },
   };
 }
 
-/** @typedef {{ release: () => Promise<void>, releaseSync: () => void }} RunLock */
+/** @typedef {{ release: () => void }} RunLock */
 
 /**
  * @param {RunLock} lock
@@ -119,7 +115,7 @@ export function handleSignals(lock, controller, proc = process, log = console.er
           + '(a mutation in flight may then go unrecorded; run npm run verify after the rerun).');
         return;
       }
-      lock.releaseSync();
+      lock.release();
       proc.exit(code);
     };
     proc.on(signal, h);
@@ -276,7 +272,7 @@ export async function main(argv, deps = {}) {
   } finally {
     stopGuard();
     signals.off();
-    await lock.release();
+    lock.release();
   }
 }
 

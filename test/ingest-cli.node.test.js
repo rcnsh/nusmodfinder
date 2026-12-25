@@ -215,7 +215,7 @@ describe('scripts/ingest.mjs', () => {
     const lock = await acquireRunLock(statePath, 'http://a.test');
     if (!('release' in lock)) throw new Error('not acquired');
     await writeFile(`${statePath}.lock`, JSON.stringify({ pid: 4242, nonce: 'someone-else' }));
-    await lock.release();
+    lock.release();
     expect(await readFile(`${statePath}.lock`, 'utf8')).toContain('someone-else');
   });
 

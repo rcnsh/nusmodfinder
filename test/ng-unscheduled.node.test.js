@@ -1,9 +1,10 @@
 // @ts-check
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FIXTURE_SOURCE, NG_UNSCHEDULED_SCHEMA, OUTPUTS, build, productionCorpusPath } from '../scripts/build-ng-unscheduled.mjs';
+import { FIXTURE_SOURCE, OUTPUTS, build, productionCorpusPath } from '../scripts/build-ng-unscheduled.mjs';
 import { DEFAULT_ACAD_YEAR, loadNgRestrictions } from '../scripts/lib.mjs';
 import { bitOf, storedEligibility } from '../src/eligibility.js';
+import { NG_UNSCHEDULED_SCHEMA } from '../src/ng-unscheduled-file.js';
 
 /** @param {string} rel */
 const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));

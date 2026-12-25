@@ -9,17 +9,15 @@ import { parseArgs } from 'node:util';
 import { cachePart, embeddingKey, loadCorpusEmbeddings, readCache, readManifest, DIMS, MODEL } from '../eval/lib/embeddings.mjs';
 import { hashEmbed } from '../test/fakes.js';
 import { encodeBundle, parseBundle } from '../src/vector-bundle.js';
-import { dataVersion, rowHash } from '../src/rowhash.js';
 import { build as build3b } from './build-catalogue-data.mjs';
 import { writeProductionCards } from './build-cards.mjs';
 import { writeProductionKeywordIndex } from './build-keyword-index.mjs';
 import { writeProductionGroups } from './build-groups.mjs';
 import { writeProductionNgUnscheduled } from './build-ng-unscheduled.mjs';
-import { writeProductionVocabulary } from './build-vocabulary.mjs';
+import { corpusDataVersion, productionModules, writeProductionVocabulary } from './build-vocabulary.mjs';
 import { dataVersionFile, httpAdminApi, parseDuration, DATA_VERSION_PATH } from './ingest.mjs';
 import { workerUrl } from './remote-session.mjs';
 import { startRun } from './run-record.mjs';
-import { productionCorpus } from './corpus-manifest.mjs';
 import { loadPinnedCorpus } from './pinned-corpus.mjs';
 import { runStandby } from './vectors-core.mjs';
 import {
@@ -51,15 +49,6 @@ async function vectorSource(version, extras) {
     });
   }
   return { byKey, label: extras.length ? `${version}-x${extraHash.digest('hex').slice(0, 8)}` : version };
-}
-
-export async function productionModules() {
-  return (await productionCorpus()).modules;
-}
-
-/** @param {NormalisedModule[]} modules */
-export async function offlineDataVersion(modules) {
-  return dataVersion(await Promise.all(modules.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) }))));
 }
 
 /**
@@ -146,7 +135,7 @@ async function build(argv, log) {
     return 1;
   }
   const bytes = await encodeBundle({ corpus, embedding: source.label, model: MODEL, modules, vectorOf: (m) => out.get(m.code) });
-  const dv = await offlineDataVersion(modules);
+  const dv = await corpusDataVersion(modules);
   const asset = assetName(corpus, dv, source.label);
   await mkdir(VECTORS_DIR, { recursive: true });
   const bin = join(VECTORS_DIR, asset);
@@ -259,7 +248,7 @@ async function standby(argv, log, deps = {}) {
 async function dataVersionCommand(argv, log) {
   parseArgs({ args: argv, options: {}, strict: true });
   const modules = await productionModules();
-  log(`${modules.length} rows, data version ${await offlineDataVersion(modules)}`);
+  log(`${modules.length} rows, data version ${await corpusDataVersion(modules)}`);
   return 0;
 }
 

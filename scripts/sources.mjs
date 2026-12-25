@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -8,6 +7,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { ghDownload, ghUpload } from './corpus-manifest.mjs';
 import { DEFAULT_ACAD_YEAR } from './lib.mjs';
 import { ROOT, isPlainName, manifestRel, notPlain, readManifest, revisionOf } from './ng-sources.mjs';
 import { startRun } from './run-record.mjs';
@@ -102,7 +102,6 @@ export function open({ archive, key, year, revision }) {
   }
   const n = plain.readUInt32BE(0);
   const index = JSON.parse(plain.subarray(4, 4 + n).toString('utf8'));
-  if (index.year !== year || index.revision !== revision) throw new Error(`the archive is ${index.year} revision ${index.revision}, not ${year} ${revision}`);
   let at = 4 + n;
   return index.files.map((/** @type {{ name: string, sha256: string, bytes: number }} */ f) => {
     const bytes = plain.subarray(at, at + f.bytes);
@@ -133,22 +132,8 @@ export function archivedFiles(rev) {
 /** @param {{ name: string, id?: string }[]} files */
 const pathNames = (files) => files.filter((f) => !isPlainName(f.name)).map((f) => notPlain(f.id ? `${f.id}'s` : 'the archive entry', f.name));
 
-/**
- * @typedef {(release: string, file: string, o: { title: string, notes: string }) => Promise<void>} Upload
- * @typedef {(release: string, asset: string, destDir: string) => Promise<void>} Download
- */
-
-/** @type {Upload} */
-async function ghUpload(release, file, { title, notes }) {
-  const r = spawnSync('gh', ['release', 'create', release, file, '--title', title, '--notes', notes], { stdio: ['ignore', 'inherit', 'inherit'] });
-  if (r.status !== 0) throw new Error(`gh release create ${release} failed (exit ${r.status})`);
-}
-
-/** @type {Download} */
-async function ghDownload(release, asset, destDir) {
-  const r = spawnSync('gh', ['release', 'download', release, '--pattern', asset, '--dir', destDir, '--clobber'], { stdio: ['ignore', 'inherit', 'inherit'] });
-  if (r.status !== 0) throw new Error(`gh release download ${release} --pattern ${asset} failed (exit ${r.status})`);
-}
+/** @typedef {import('./corpus-manifest.mjs').Upload} Upload */
+/** @typedef {import('./corpus-manifest.mjs').Download} Download */
 
 /**
  * @param {{ from: string, year?: string, revision?: string, key?: string, root?: string, upload?: Upload,

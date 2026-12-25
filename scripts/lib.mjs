@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isCohortOnly } from '../src/cohort-only.js';
 import { storedEligibility } from '../src/eligibility.js';
+import { DEFAULT_MODEL as EMBEDDING_MODEL, EMBEDDING_DIMS } from '../src/embedding.js';
+import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 
 const COHORT_ONLY = JSON.parse(readFileSync(new URL('../data/cohort-only-prereq.json', import.meta.url), 'utf8'));
 
@@ -18,11 +20,7 @@ const COHORT_ONLY = JSON.parse(readFileSync(new URL('../data/cohort-only-prereq.
  */
 
 export const DEFAULT_ACAD_YEAR = '2026-2027';
-export const EMBEDDING_MODEL = '@cf/baai/bge-small-en-v1.5';
-import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
-
-export { EMBEDDING_TEXT_VERSION };
-export { EMBEDDING_DIMS } from '../src/embedding.js';
+export { EMBEDDING_DIMS, EMBEDDING_MODEL, EMBEDDING_TEXT_VERSION };
 export const CACHE_DIR = new URL('../.data/cache/', import.meta.url);
 
 export const MAX_BLOB_CHARS = 1900;
@@ -39,10 +37,10 @@ const bodySha256 = (body) => createHash('sha256').update(body).digest('hex');
 /**
  * @param {string} acadYear
  * @param {string} file
- * @param {{ offline?: boolean, maxAgeMs?: number, cacheDir?: URL, fetchImpl?: typeof fetch, now?: () => number }} [options]
+ * @param {{ maxAgeMs?: number, cacheDir?: URL, fetchImpl?: typeof fetch, now?: () => number }} [options]
  */
 export async function fetchAcadYearFile(acadYear, file, options = {}) {
-  const { offline = false, maxAgeMs = DEFAULT_MAX_AGE_MS, cacheDir = CACHE_DIR, fetchImpl = fetch, now = Date.now } = options;
+  const { maxAgeMs = DEFAULT_MAX_AGE_MS, cacheDir = CACHE_DIR, fetchImpl = fetch, now = Date.now } = options;
   const url = `https://api.nusmods.com/v2/${acadYear}/${file}`;
   await mkdir(cacheDir, { recursive: true });
   const cachePath = new URL(`${acadYear}-${file}`, cacheDir);
@@ -55,17 +53,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   /** @param {string} body @param {boolean} revalidated */
   const fromCache = (body, revalidated) =>
     ({ data: parseJson(body, cachePath.pathname), bytes: Buffer.byteLength(body), url, cached: true, revalidated, ageMs });
-  const vouched = onDisk !== null && sidecar?.sha256 === bodySha256(onDisk);
-
-  if (offline) {
-    if (onDisk === null) throw new Error(`--offline: no cached copy of ${url} at ${cachePath.pathname}`);
-    if (sidecar?.sha256 && !vouched) {
-      throw new Error(`--offline: ${cachePath.pathname} does not match the sha256 its sidecar recorded (truncated or edited?). `
-        + 'Rerun without --offline to download it again.');
-    }
-    return fromCache(onDisk, false);
-  }
-  const cached = vouched ? onDisk : null;
+  const cached = onDisk !== null && sidecar?.sha256 === bodySha256(onDisk) ? onDisk : null;
   if (cached !== null && ageMs !== null && ageMs >= 0 && ageMs < maxAgeMs) return fromCache(cached, false);
 
   /** @type {Record<string, string>} */
@@ -77,7 +65,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   try {
     res = await fetchImpl(url, { headers });
   } catch (err) {
-    throw new Error(`Could not revalidate ${url} (${/** @type {Error} */ (err).message}). Pass --offline to use the cached copy as it is.`, { cause: err });
+    throw new Error(`Could not fetch ${url} (${/** @type {Error} */ (err).message}). Try again later.`, { cause: err });
   }
   const stamp = new Date(now()).toISOString();
   if (res.status === 304 && cached !== null) {
@@ -88,7 +76,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
     return fromCache(cached, true);
   }
   if (!res.ok) {
-    throw new Error(`NUSMods returned HTTP ${res.status} for ${url} — is "${acadYear}" a real acad year? Pass --offline to use the cached copy.`);
+    throw new Error(`NUSMods returned HTTP ${res.status} for ${url} — is "${acadYear}" a real acad year?`);
   }
   const body = await res.text();
   const data = parseJson(body, url);
@@ -150,49 +138,23 @@ export function levelLabel(level) {
   return null;
 }
 
-export const EMBEDDING_TEXT_VARIANTS = /** @type {const} */ ({
-  v1: ['code', 'title', 'level', 'description', 'department', 'faculty'],
-  v2: ['code', 'title', 'level', 'description'],
-  v3: ['title', 'level', 'description', 'department', 'faculty'],
-});
-/** @typedef {keyof typeof EMBEDDING_TEXT_VARIANTS} EmbeddingTextVariant */
-
-/** @type {EmbeddingTextVariant} */
-export const EMBEDDING_TEXT_VARIANT = 'v1';
-
-/**
- * @param {NusModsRecord} record
- * @param {EmbeddingTextVariant} variant
- */
-export function embeddingTextFor(record, variant) {
-  const fields = EMBEDDING_TEXT_VARIANTS[variant];
-  if (!fields) throw new Error(`unknown embedding text variant "${variant}"`);
+/** @param {NusModsRecord} record */
+export function uncutEmbeddingText(record) {
   const level = typeof record.moduleCode === 'string' ? levelOf(record.moduleCode) : null;
   const label = levelLabel(level);
-  /** @type {Record<(typeof fields)[number], unknown>} */
-  const value = {
-    code: record.moduleCode,
-    title: record.title,
-    level: label ? `Level ${level} (${label})` : null,
-    description: record.description,
-    department: record.department,
-    faculty: record.faculty,
-  };
-  const blob = fields
-    .map((f) => value[f])
+  return [
+    record.moduleCode, record.title, label ? `Level ${level} (${label})` : null, record.description, record.department, record.faculty,
+  ]
     .filter((part) => typeof part === 'string' && part.trim())
     .map((part) => {
       const s = /** @type {string} */ (part).replace(/\s+/g, ' ').trim();
       return /[.!?]$/.test(s) ? s : `${s}.`;
     })
     .join(' ');
-  return blob.length > MAX_BLOB_CHARS ? blob.slice(0, MAX_BLOB_CHARS) : blob;
 }
 
 /** @param {NusModsRecord} record */
-export function embeddingText(record) {
-  return embeddingTextFor(record, EMBEDDING_TEXT_VARIANT);
-}
+export const embeddingText = (record) => uncutEmbeddingText(record).slice(0, MAX_BLOB_CHARS);
 
 /** @param {string} text */
 export function hashOf(text) {
@@ -396,8 +358,6 @@ export function catalogueOnlyRecords(records) {
   }
   return out;
 }
-
-export { vectorMetadata } from '../src/rowhash.js';
 
 /** @param {{ available: boolean, updatedAsAt?: string | null, source?: string | null, total: number }} ngCourses */
 export function facetsPayload(ngCourses) {

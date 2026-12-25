@@ -210,8 +210,8 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   code points, emoji included, are token characters, combining diacritics it can strip (U+0308 in
   a decomposed "naïve") are token characters, and every other mark separates. Lone surrogates
   can't be stored as UTF-8, so they are listed as separators. The ranges are built with `RegExp`
-  rather than a literal class because they start and end on combining marks. `--check` fails on a
-  stale table.
+  rather than a literal class because they start and end on combining marks. `test/fts-tokenizer.node.test.js`
+  fails on a stale table.
 - `src/porter.js` ports FTS5's porter stemmer rule for rule over UTF-8 bytes, keeping SQLite's
   departures from Porter's paper (y as a vowel after a consonant, bli→ble and logi→log, the first
   matching suffix decides even when its condition fails, tokens under 3 or over 64 bytes
