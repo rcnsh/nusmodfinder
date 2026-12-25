@@ -202,6 +202,7 @@ describe('typed codes past the three that pin (/search says nothing about a 4th 
     expect(typedCodes('CS 2030 for AY2026')).toEqual(['CS2030']);
     expect(typedCodes('CS2030 is 2026 ok')).toEqual(['CS2030']);
     expect(typedCodes('is 1103')).toEqual(['IS1103']);
+    expect(codesOnly(' IS 1108, ')).toBe(true);
     expect(codesOnly('CS3244 in 2026')).toBe(false);
     const { prefixes } = JSON.parse(readFileSync(fileURLToPath(new URL('../../data/prefixes.json', import.meta.url)), 'utf8'));
     for (const p of Object.keys(prefixes)) expect(typedCodes(`x ${p}1101`), p).toEqual([`${p}1101`]);

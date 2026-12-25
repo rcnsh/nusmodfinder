@@ -231,7 +231,7 @@ const WORDS_AND_PREFIXES = new Set(['an', 'is', 'it', 'me']);
 function isTypedCode(query, match, letters, space) {
   const word = letters.toLowerCase();
   if (NEVER_PREFIXES.has(word)) return false;
-  return !space || !WORDS_AND_PREFIXES.has(word) || match === query.trim();
+  return !space || !WORDS_AND_PREFIXES.has(word) || match === query.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
 }
 
 /** @param {string} query */

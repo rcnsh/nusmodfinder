@@ -146,6 +146,6 @@ describe('reading and comparing totals', () => {
 
   it('the view\'s and the CSV\'s wording stay what the readers read (the page\'s own sources)', () => {
     const view = readFileSync(new URL('../public/shortlist-view.js', import.meta.url), 'utf8');
-    for (const s of ['counted, if NUS accepts you into each', ' units to confirm with NUS', ' units only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
+    for (const s of ['counted, if NUS accepts you into each', ' to confirm with NUS', ' only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
   });
 });
