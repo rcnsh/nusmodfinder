@@ -1,7 +1,8 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CODE_RE, HALF_LIFE, MODEL, OUT, SCHEMA_ID, aggregate, codeOf, namedYear, postsByCourse, reviewYear } from '../scripts/reviews.mjs';
+import { MODULE_CODE_RE } from '../scripts/lib.mjs';
+import { HALF_LIFE, MODEL, OUT, SCHEMA_ID, aggregate, codeOf, namedYear, postsByCourse, reviewYear } from '../scripts/reviews.mjs';
 
 /** @param {Partial<import('../scripts/reviews.mjs').Scored>} o @returns {import('../scripts/reviews.mjs').Scored} */
 const scored = (o) => ({ id: 'x', is_review: true, taken: null, workload: null, difficulty: null, teaching: null, overall: null, ...o });
@@ -12,6 +13,7 @@ describe('codeOf', () => {
   it('takes the identifier that is a code, else the code in the link', () => {
     expect(codeOf({ id: '1', ident: ['2804895210', 'CS2010'], posts: 1, link: '' })).toBe('CS2010');
     expect(codeOf({ id: '1', ident: [], posts: 1, link: 'https://nusmods.com/courses/GEA1000/reviews' })).toBe('GEA1000');
+    for (const code of ['DMA1401L01', 'DMR1201GEQA', 'LC6009GRSII']) expect(codeOf({ id: '1', ident: [code], posts: 1, link: '' })).toBe(code);
     expect(codeOf({ id: '1', ident: ['not a code'], posts: 1, link: 'https://nusmods.com/' })).toBeNull();
   });
 });
@@ -101,9 +103,9 @@ describe('aggregate', () => {
     expect(aggregate([scored({ id: 'a', workload: 2 }), scored({ id: 'b', overall: 5 })], postOf, 26)).toMatchObject({ n: 1, overall: 5 });
   });
 
-  it('does not count a review with no year to weigh it by', () => {
+  it('drops the stored score of a comment that is no longer live, even one that names its year', () => {
     const postOf = new Map([['a', post('a', '2025-09-01', 'Dated.')]]);
-    expect(aggregate([scored({ id: 'a', overall: 4 }), scored({ id: 'b', overall: 1 })], postOf, 26)).toMatchObject({ n: 1, overall: 4 });
+    expect(aggregate([scored({ id: 'a', overall: 4 }), scored({ id: 'gone', overall: 1, taken: 'AY24/25 S1' })], postOf, 26)).toMatchObject({ n: 1, overall: 4 });
   });
 });
 
@@ -116,7 +118,7 @@ describe('data/reviews.json', () => {
     const entries = Object.entries(file.courses);
     expect(entries.length).toBeGreaterThan(1000);
     for (const [code, r] of entries) {
-      expect(code).toMatch(CODE_RE);
+      expect(code).toMatch(MODULE_CODE_RE);
       expect(Object.keys(/** @type {object} */ (r)).sort()).toEqual(['difficulty', 'latest', 'n', 'overall', 'teaching', 'workload']);
       const v = /** @type {any} */ (r);
       expect(Number.isInteger(v.n) && v.n >= 1).toBe(true);

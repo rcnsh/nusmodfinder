@@ -2,7 +2,7 @@
 // @ts-check
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { writeIfChanged } from './builder.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
@@ -124,7 +124,7 @@ async function pinnedBuild() {
   };
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { check: { type: 'boolean' }, corpus: { type: 'string' } } });
   const corpus = values.corpus;
   if (corpus !== 'production' && corpus !== 'pinned') {

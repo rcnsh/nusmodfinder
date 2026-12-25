@@ -157,7 +157,7 @@ export async function publish({ from, year = DEFAULT_ACAD_YEAR, revision, key, r
     if (f.sha256 && sha256(bytes) !== f.sha256) problems.push(`${f.name}: sha256 ${sha256(bytes)}, not the manifest's ${f.sha256}`);
     files.push({ name: f.name, bytes });
   }
-  const pending = rev.documents.filter((d) => d.confirm?.some((k) => k === 'file' || k === 'sha256' || k === 'text'));
+  const pending = rev.documents.filter((d) => !d.unarchived && d.confirm?.some((k) => k === 'file' || k === 'sha256' || k === 'text'));
   for (const d of pending) problems.push(`${d.id}: its ${d.confirm?.join(', ')} still to confirm; fill them in (or mark it \`unarchived\` with the reason) first`);
   if (problems.length) throw new Error(`refusing to publish ${rev.date}:\n  ${problems.join('\n  ')}`);
   const k = readKey(keyPath({ ...(key ? { key } : {}), env }), env);

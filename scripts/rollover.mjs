@@ -131,10 +131,10 @@ async function main() {
   const y1 = nextYear(y0);
   const copy = mkdtempSync(join(tmpdir(), 'vnm-rollover-'));
   const runs = join(copy, '.runs');
-  const env = { VNM_RUNS_DIR: runs, WRANGLER_SEND_METRICS: 'false', GH_REPO: await githubRepo() };
   /** @type {{ url: string, secret: string, stop: () => Promise<void> } | null} */
   let worker = null;
   try {
+    const env = { VNM_RUNS_DIR: runs, WRANGLER_SEND_METRICS: 'false', GH_REPO: await githubRepo() };
     say(`${SECTION} 1. setup: ${y0} -> ${y1}, the pinned corpus (${PINNED_ACAD_YEAR}) relabelled`);
     const { records } = await setup(copy, y0, y1);
 

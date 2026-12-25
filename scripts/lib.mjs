@@ -162,46 +162,60 @@ export function hashOf(text) {
 }
 
 /**
+ * @param {string} file
+ * @param {URL} dataDir
+ * @returns {any}
+ */
+function readDataFile(file, dataDir) {
+  let text;
+  try {
+    text = readFileSync(new URL(file, dataDir), 'utf8');
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') return undefined;
+    throw err;
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(`data/${file} is not valid JSON: ${/** @type {Error} */ (err).message}.`, { cause: err });
+  }
+}
+
+/**
  * @param {string} acadYear
  * @param {{ dataDir?: URL }} [o]
  */
 export async function loadNgCourses(acadYear, { dataDir = new URL('../data/', import.meta.url) } = {}) {
-  const path = new URL(`ng-courses-${acadYear}.json`, dataDir);
-  try {
-    const data = JSON.parse(await readFile(path, 'utf8'));
-    if (data.stub === true) {
-      return { available: false, stub: true, bySem: /** @type {Map<string, number[]>} */ (new Map()), updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
-    }
-    /** @type {Map<string, number[]>} */
-    const bySem = new Map();
-    /** @param {string} sem @param {string[]} codes */
-    const add = (sem, codes) => {
-      for (const code of codes) {
-        if (!bySem.has(code)) bySem.set(code, []);
-        /** @type {number[]} */ (bySem.get(code)).push(Number(sem));
-      }
-    };
-    for (const [sem, codes] of /** @type {[string, string[]][]} */ (Object.entries(data.semesters ?? {}))) add(sem, codes);
-    const unpublished = unpublishedSemesters(acadYear, dataDir);
-    if (unpublished.length) {
-      const [a, b] = acadYear.split('-').map(Number);
-      const last = `${a - 1}-${b - 1}`;
-      /** @type {any} */
-      let previous;
-      try { previous = JSON.parse(readFileSync(new URL(`ng-courses-${last}.json`, dataDir), 'utf8')); } catch (err) {
-        throw new NgRestrictionsMissing(`data/ng-sources-${acadYear}.json marks Sem ${unpublished.join(', ')} unpublished, so exchange mode shows ${last}'s list for it, but data/ng-courses-${last}.json can't be read: ${/** @type {Error} */ (err).message}`);
-      }
-      for (const s of unpublished) {
-        if (data.semesters?.[String(s)]) throw new NgRestrictionsMissing(`data/ng-courses-${acadYear}.json has a Sem ${s} list, but data/ng-sources-${acadYear}.json marks Sem ${s} unpublished`);
-        add(String(s), previous.semesters?.[String(s)] ?? []);
-      }
-    }
-    for (const sems of bySem.values()) sems.sort((x, y) => x - y);
-    return { available: true, stub: false, bySem, updatedAsAt: data.updatedAsAt, source: data.source ?? null, total: bySem.size, rules: loadNgRestrictions(acadYear, { dataDir }), unpublished };
-  } catch (err) {
-    if (err instanceof NgRestrictionsMissing) throw err;
-    return { available: false, stub: false, bySem: /** @type {Map<string, number[]>} */ (new Map()), updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
+  const data = readDataFile(`ng-courses-${acadYear}.json`, dataDir);
+  /** @type {Map<string, number[]>} */
+  const bySem = new Map();
+  if (data === undefined || data.stub === true) {
+    return { available: false, stub: data !== undefined, bySem, updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
   }
+  /** @param {string} sem @param {string[]} codes */
+  const add = (sem, codes) => {
+    for (const code of codes) {
+      if (!bySem.has(code)) bySem.set(code, []);
+      /** @type {number[]} */ (bySem.get(code)).push(Number(sem));
+    }
+  };
+  for (const [sem, codes] of /** @type {[string, string[]][]} */ (Object.entries(data.semesters ?? {}))) add(sem, codes);
+  const unpublished = unpublishedSemesters(acadYear, dataDir);
+  if (unpublished.length) {
+    const [a, b] = acadYear.split('-').map(Number);
+    const last = `${a - 1}-${b - 1}`;
+    /** @type {any} */
+    let previous;
+    try { previous = JSON.parse(readFileSync(new URL(`ng-courses-${last}.json`, dataDir), 'utf8')); } catch (err) {
+      throw new Error(`data/ng-sources-${acadYear}.json marks Sem ${unpublished.join(', ')} unpublished, so exchange mode shows ${last}'s list for it, but data/ng-courses-${last}.json can't be read: ${/** @type {Error} */ (err).message}`);
+    }
+    for (const s of unpublished) {
+      if (data.semesters?.[String(s)]) throw new Error(`data/ng-courses-${acadYear}.json has a Sem ${s} list, but data/ng-sources-${acadYear}.json marks Sem ${s} unpublished`);
+      add(String(s), previous.semesters?.[String(s)] ?? []);
+    }
+  }
+  for (const sems of bySem.values()) sems.sort((x, y) => x - y);
+  return { available: true, stub: false, bySem, updatedAsAt: data.updatedAsAt, source: data.source ?? null, total: bySem.size, rules: loadNgRestrictions(acadYear, { dataDir }), unpublished };
 }
 
 /**
@@ -210,14 +224,10 @@ export async function loadNgCourses(acadYear, { dataDir = new URL('../data/', im
  * @returns {number[]}
  */
 function unpublishedSemesters(acadYear, dataDir) {
-  /** @type {any} */
-  let manifest;
-  try { manifest = JSON.parse(readFileSync(new URL(`ng-sources-${acadYear}.json`, dataDir), 'utf8')); } catch { return []; }
-  if (manifest.stub === true) return [];
+  const manifest = readDataFile(`ng-sources-${acadYear}.json`, dataDir);
+  if (manifest === undefined || manifest.stub === true) return [];
   return [1, 2].filter((s) => manifest.published?.ngList?.[String(s)] === false);
 }
-
-class NgRestrictionsMissing extends Error {}
 
 /**
  * @param {string} acadYear
@@ -231,9 +241,9 @@ export function loadNgRestrictions(acadYear, { dataDir = new URL('../data/', imp
   try {
     rules = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
-    throw new NgRestrictionsMissing(`data/ng-restrictions-${acadYear}.json: ${/** @type {Error} */ (err).message}`);
+    throw new Error(`data/ng-restrictions-${acadYear}.json: ${/** @type {Error} */ (err).message}`);
   }
-  if (rules.stub === true) throw new NgRestrictionsMissing(`data/ng-restrictions-${acadYear}.json is a stub (year next): build the year's rules first (docs/year-refresh/README.md)`);
+  if (rules.stub === true) throw new Error(`data/ng-restrictions-${acadYear}.json is a stub (year next): build the year's rules first (docs/year-refresh/README.md)`);
   return rules;
 }
 

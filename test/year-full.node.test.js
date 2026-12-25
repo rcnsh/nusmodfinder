@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FULL_RECORD, sourceInputsCheck, sourceInputsHash } from '../scripts/preflight.mjs';
 import { publish } from '../scripts/sources.mjs';
-import { NG_VENV_SETUP, execIn, yearCheckFull } from '../scripts/year.mjs';
+import { NG_VENV_SETUP, execIn, pdftotextReadingOrder, yearCheckFull } from '../scripts/year.mjs';
 import { LAST, Y, copyTree, fakeDocuments, fakeNgPages, fakeReleases, fromTextExtractor, git, gitInit, readJson, sha, throwawayKey, useFakeDocuments, writeJson } from './year-fakes.node.mjs';
 
 const RUNS = 'ops/runs';
@@ -37,9 +37,9 @@ async function setup(o = {}) {
   git(root, ['commit', '-q', '-am', 'publish the sources archive']);
 }
 
-/** @param {{ pdfText?: (path: string) => Promise<string | null>, extractNg?: import('../scripts/year.mjs').NgExtractor }} [o] */
+/** @param {{ pdfText?: import('../scripts/year.mjs').PdfText, extractNg?: import('../scripts/year.mjs').NgExtractor }} [o] */
 const full = (o = {}) => yearCheckFull({
-  root, key: keyFile, download: releases.download, runsDir: join(root, RUNS), log: () => {}, pdfText: async () => null, extractNg: fromTextExtractor, ...o,
+  root, key: keyFile, download: releases.download, runsDir: join(root, RUNS), log: () => {}, pdfText: async () => ({ text: '' }), extractNg: fromTextExtractor, ...o,
 });
 /** @param {string} m */
 const commit = (m) => { git(root, ['add', '-A']); git(root, ['commit', '-q', '-m', m]); };
@@ -226,10 +226,19 @@ describe.skipIf(Boolean(process.env.CI))('year check --full (on the Mac)', () =>
     const ruleE = readJson(root, `data/ng-sources-${Y}.json`).quotes.find((/** @type {any} */ q) => q.id === 'rule-e').text;
     /** @type {string[]} */
     const asked = [];
-    const r = await full({ pdfText: async (path) => { asked.push(path); return path.endsWith('.pdf') ? `Course restrictions\n${ruleE}\n` : null; } });
+    const r = await full({ pdfText: async (path) => { asked.push(path); return { text: `Course restrictions\n${ruleE}\n` }; } });
     expect(r.problems.join('\n')).not.toMatch(/quote rule-e/);
     expect(asked.some((p) => p.endsWith('.pdf'))).toBe(true);
     expect(asked.every((p) => p.endsWith('.pdf'))).toBe(true);
+
+    const unread = await full({ pdfText: async () => ({ error: 'spawn pdftotext ENOENT' }) });
+    expect(unread.problems.join('\n')).toMatch(/quote rule-e .*pdftotext could not re-read .*spawn pdftotext ENOENT.*install poppler/);
+  });
+
+  it('pdftotextReadingOrder keeps the reason it could not read a file', async () => {
+    const path = process.env.PATH;
+    process.env.PATH = dir;
+    try { expect(await pdftotextReadingOrder(join(dir, 'x.pdf'))).toEqual({ error: 'spawn pdftotext ENOENT' }); } finally { process.env.PATH = path; }
   });
 
   it('fails on a rules file edited by hand: the builder does not reproduce it', async () => {

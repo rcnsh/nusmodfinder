@@ -273,7 +273,8 @@ export async function main(argv, log = console.log, deps = {}) {
     log(`vectors: ${/** @type {Error} */ (err).message}`);
     return 1;
   }
-  log('usage: node scripts/vectors.mjs build|fetch|standby|data-version … (see the header of scripts/vectors.mjs)');
+  log('usage: node scripts/vectors.mjs build --corpus fixture|pinned|production [--embedding <version>] [--expect-count <rows>] [--extra <cache>]… | '
+    + 'fetch --corpus pinned|production | standby [--url <url>] [--deletes <file>] [--wait-timeout <time>] | data-version (docs/data.md, "Re-ingesting")');
   return 1;
 }
 

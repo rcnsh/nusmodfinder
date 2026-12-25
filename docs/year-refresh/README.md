@@ -173,7 +173,8 @@ from step 5; deploy done and smoke failing, `npm run d1:restore`, `npm run rollb
    transcription, a ruling in the register, a rules bug in the overlay or builder, an oracle bug by
    a fresh oracle author (never by whoever wrote the rules).
 7. **Checks.** `npm run year -- check --full` restores the archive, finds every indexed quote in
-   its document word for word, re-extracts `data/ng-courses-<year>.json` from the archived NG list
+   its document word for word (a PDF quote its archived text lacks is looked up again with poppler's
+   `pdftotext`: `brew install poppler`), re-extracts `data/ng-courses-<year>.json` from the archived NG list
    PDF with `.venv/bin/python scripts/extract-ng.py` and requires it byte for byte (its semester
    sections included; the record names each section's count), and rebuilds the rules file byte for
    byte. While Sem 2 is unpublished it also restores last year's archive and re-extracts last
