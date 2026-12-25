@@ -105,6 +105,15 @@ describe('an unpublished semester in scripts/lib.mjs: last year\'s list for an u
     await expect(loadNgCourses(Y, { dataDir })).rejects.toThrow(/has a Sem 2 list, but .* marks Sem 2 unpublished/);
   });
 
+  it('a corrupt manifest or NG list fails, naming the file; a missing manifest means every semester is published', async () => {
+    writeFileSync(join(dir, `ng-sources-${Y}.json`), '{"published":{"ngList":{"2":false,}}}');
+    await expect(loadNgCourses(Y, { dataDir })).rejects.toThrow(`data/ng-sources-${Y}.json is not valid JSON`);
+    rmSync(join(dir, `ng-sources-${Y}.json`));
+    expect((await loadNgCourses(Y, { dataDir })).unpublished).toEqual([]);
+    writeFileSync(join(dir, `ng-courses-${Y}.json`), '{,');
+    await expect(loadNgCourses(Y, { dataDir })).rejects.toThrow(`data/ng-courses-${Y}.json is not valid JSON`);
+  });
+
   it('a stub NG file is not available, and says it is a stub; every semester published is no change', async () => {
     writeFileSync(join(dir, `ng-courses-${Y}.json`), `${JSON.stringify({ stub: true, acadYear: Y, semesters: {} })}\n`);
     expect(await loadNgCourses(Y, { dataDir })).toMatchObject({ available: false, stub: true });

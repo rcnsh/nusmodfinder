@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isCohortOnly } from '../src/cohort-only.js';
 import { storedEligibility } from '../src/eligibility.js';
+import { DEFAULT_MODEL as EMBEDDING_MODEL, EMBEDDING_DIMS } from '../src/embedding.js';
+import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 
 const COHORT_ONLY = JSON.parse(readFileSync(new URL('../data/cohort-only-prereq.json', import.meta.url), 'utf8'));
 
@@ -18,11 +20,7 @@ const COHORT_ONLY = JSON.parse(readFileSync(new URL('../data/cohort-only-prereq.
  */
 
 export const DEFAULT_ACAD_YEAR = '2026-2027';
-export const EMBEDDING_MODEL = '@cf/baai/bge-small-en-v1.5';
-import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
-
-export { EMBEDDING_TEXT_VERSION };
-export { EMBEDDING_DIMS } from '../src/embedding.js';
+export { EMBEDDING_DIMS, EMBEDDING_MODEL, EMBEDDING_TEXT_VERSION };
 export const CACHE_DIR = new URL('../.data/cache/', import.meta.url);
 
 export const MAX_BLOB_CHARS = 1900;
@@ -39,10 +37,10 @@ const bodySha256 = (body) => createHash('sha256').update(body).digest('hex');
 /**
  * @param {string} acadYear
  * @param {string} file
- * @param {{ offline?: boolean, maxAgeMs?: number, cacheDir?: URL, fetchImpl?: typeof fetch, now?: () => number }} [options]
+ * @param {{ maxAgeMs?: number, cacheDir?: URL, fetchImpl?: typeof fetch, now?: () => number }} [options]
  */
 export async function fetchAcadYearFile(acadYear, file, options = {}) {
-  const { offline = false, maxAgeMs = DEFAULT_MAX_AGE_MS, cacheDir = CACHE_DIR, fetchImpl = fetch, now = Date.now } = options;
+  const { maxAgeMs = DEFAULT_MAX_AGE_MS, cacheDir = CACHE_DIR, fetchImpl = fetch, now = Date.now } = options;
   const url = `https://api.nusmods.com/v2/${acadYear}/${file}`;
   await mkdir(cacheDir, { recursive: true });
   const cachePath = new URL(`${acadYear}-${file}`, cacheDir);
@@ -55,17 +53,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   /** @param {string} body @param {boolean} revalidated */
   const fromCache = (body, revalidated) =>
     ({ data: parseJson(body, cachePath.pathname), bytes: Buffer.byteLength(body), url, cached: true, revalidated });
-  const vouched = onDisk !== null && sidecar?.sha256 === bodySha256(onDisk);
-
-  if (offline) {
-    if (onDisk === null) throw new Error(`--offline: no cached copy of ${url} at ${cachePath.pathname}`);
-    if (sidecar?.sha256 && !vouched) {
-      throw new Error(`--offline: ${cachePath.pathname} does not match the sha256 its sidecar recorded (truncated or edited?). `
-        + 'Rerun without --offline to download it again.');
-    }
-    return fromCache(onDisk, false);
-  }
-  const cached = vouched ? onDisk : null;
+  const cached = onDisk !== null && sidecar?.sha256 === bodySha256(onDisk) ? onDisk : null;
   if (cached !== null && ageMs !== null && ageMs >= 0 && ageMs < maxAgeMs) return fromCache(cached, false);
 
   /** @type {Record<string, string>} */
@@ -77,7 +65,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   try {
     res = await fetchImpl(url, { headers });
   } catch (err) {
-    throw new Error(`Could not revalidate ${url} (${/** @type {Error} */ (err).message}). Pass --offline to use the cached copy as it is.`, { cause: err });
+    throw new Error(`Could not fetch ${url} (${/** @type {Error} */ (err).message}). Try again later.`, { cause: err });
   }
   const stamp = new Date(now()).toISOString();
   if (res.status === 304 && cached !== null) {
@@ -88,7 +76,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
     return fromCache(cached, true);
   }
   if (!res.ok) {
-    throw new Error(`NUSMods returned HTTP ${res.status} for ${url} — is "${acadYear}" a real acad year? Pass --offline to use the cached copy.`);
+    throw new Error(`NUSMods returned HTTP ${res.status} for ${url} — is "${acadYear}" a real acad year?`);
   }
   const body = await res.text();
   const data = parseJson(body, url);
@@ -150,49 +138,23 @@ export function levelLabel(level) {
   return null;
 }
 
-export const EMBEDDING_TEXT_VARIANTS = /** @type {const} */ ({
-  v1: ['code', 'title', 'level', 'description', 'department', 'faculty'],
-  v2: ['code', 'title', 'level', 'description'],
-  v3: ['title', 'level', 'description', 'department', 'faculty'],
-});
-/** @typedef {keyof typeof EMBEDDING_TEXT_VARIANTS} EmbeddingTextVariant */
-
-/** @type {EmbeddingTextVariant} */
-export const EMBEDDING_TEXT_VARIANT = 'v1';
-
-/**
- * @param {NusModsRecord} record
- * @param {EmbeddingTextVariant} variant
- */
-export function embeddingTextFor(record, variant) {
-  const fields = EMBEDDING_TEXT_VARIANTS[variant];
-  if (!fields) throw new Error(`unknown embedding text variant "${variant}"`);
+/** @param {NusModsRecord} record */
+export function uncutEmbeddingText(record) {
   const level = typeof record.moduleCode === 'string' ? levelOf(record.moduleCode) : null;
   const label = levelLabel(level);
-  /** @type {Record<(typeof fields)[number], unknown>} */
-  const value = {
-    code: record.moduleCode,
-    title: record.title,
-    level: label ? `Level ${level} (${label})` : null,
-    description: record.description,
-    department: record.department,
-    faculty: record.faculty,
-  };
-  const blob = fields
-    .map((f) => value[f])
+  return [
+    record.moduleCode, record.title, label ? `Level ${level} (${label})` : null, record.description, record.department, record.faculty,
+  ]
     .filter((part) => typeof part === 'string' && part.trim())
     .map((part) => {
       const s = /** @type {string} */ (part).replace(/\s+/g, ' ').trim();
       return /[.!?]$/.test(s) ? s : `${s}.`;
     })
     .join(' ');
-  return blob.length > MAX_BLOB_CHARS ? blob.slice(0, MAX_BLOB_CHARS) : blob;
 }
 
 /** @param {NusModsRecord} record */
-export function embeddingText(record) {
-  return embeddingTextFor(record, EMBEDDING_TEXT_VARIANT);
-}
+export const embeddingText = (record) => uncutEmbeddingText(record).slice(0, MAX_BLOB_CHARS);
 
 /** @param {string} text */
 export function hashOf(text) {
@@ -200,46 +162,60 @@ export function hashOf(text) {
 }
 
 /**
+ * @param {string} file
+ * @param {URL} dataDir
+ * @returns {any}
+ */
+function readDataFile(file, dataDir) {
+  let text;
+  try {
+    text = readFileSync(new URL(file, dataDir), 'utf8');
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') return undefined;
+    throw err;
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(`data/${file} is not valid JSON: ${/** @type {Error} */ (err).message}.`, { cause: err });
+  }
+}
+
+/**
  * @param {string} acadYear
  * @param {{ dataDir?: URL }} [o]
  */
 export async function loadNgCourses(acadYear, { dataDir = new URL('../data/', import.meta.url) } = {}) {
-  const path = new URL(`ng-courses-${acadYear}.json`, dataDir);
-  try {
-    const data = JSON.parse(await readFile(path, 'utf8'));
-    if (data.stub === true) {
-      return { available: false, stub: true, bySem: /** @type {Map<string, number[]>} */ (new Map()), updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
-    }
-    /** @type {Map<string, number[]>} */
-    const bySem = new Map();
-    /** @param {string} sem @param {string[]} codes */
-    const add = (sem, codes) => {
-      for (const code of codes) {
-        if (!bySem.has(code)) bySem.set(code, []);
-        /** @type {number[]} */ (bySem.get(code)).push(Number(sem));
-      }
-    };
-    for (const [sem, codes] of /** @type {[string, string[]][]} */ (Object.entries(data.semesters ?? {}))) add(sem, codes);
-    const unpublished = unpublishedSemesters(acadYear, dataDir);
-    if (unpublished.length) {
-      const [a, b] = acadYear.split('-').map(Number);
-      const last = `${a - 1}-${b - 1}`;
-      /** @type {any} */
-      let previous;
-      try { previous = JSON.parse(readFileSync(new URL(`ng-courses-${last}.json`, dataDir), 'utf8')); } catch (err) {
-        throw new NgRestrictionsMissing(`data/ng-sources-${acadYear}.json marks Sem ${unpublished.join(', ')} unpublished, so exchange mode shows ${last}'s list for it, but data/ng-courses-${last}.json can't be read: ${/** @type {Error} */ (err).message}`);
-      }
-      for (const s of unpublished) {
-        if (data.semesters?.[String(s)]) throw new NgRestrictionsMissing(`data/ng-courses-${acadYear}.json has a Sem ${s} list, but data/ng-sources-${acadYear}.json marks Sem ${s} unpublished`);
-        add(String(s), previous.semesters?.[String(s)] ?? []);
-      }
-    }
-    for (const sems of bySem.values()) sems.sort((x, y) => x - y);
-    return { available: true, stub: false, bySem, updatedAsAt: data.updatedAsAt, source: data.source ?? null, total: bySem.size, rules: loadNgRestrictions(acadYear, { dataDir }), unpublished };
-  } catch (err) {
-    if (err instanceof NgRestrictionsMissing) throw err;
-    return { available: false, stub: false, bySem: /** @type {Map<string, number[]>} */ (new Map()), updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
+  const data = readDataFile(`ng-courses-${acadYear}.json`, dataDir);
+  /** @type {Map<string, number[]>} */
+  const bySem = new Map();
+  if (data === undefined || data.stub === true) {
+    return { available: false, stub: data !== undefined, bySem, updatedAsAt: null, source: null, total: 0, rules: null, unpublished: /** @type {number[]} */ ([]) };
   }
+  /** @param {string} sem @param {string[]} codes */
+  const add = (sem, codes) => {
+    for (const code of codes) {
+      if (!bySem.has(code)) bySem.set(code, []);
+      /** @type {number[]} */ (bySem.get(code)).push(Number(sem));
+    }
+  };
+  for (const [sem, codes] of /** @type {[string, string[]][]} */ (Object.entries(data.semesters ?? {}))) add(sem, codes);
+  const unpublished = unpublishedSemesters(acadYear, dataDir);
+  if (unpublished.length) {
+    const [a, b] = acadYear.split('-').map(Number);
+    const last = `${a - 1}-${b - 1}`;
+    /** @type {any} */
+    let previous;
+    try { previous = JSON.parse(readFileSync(new URL(`ng-courses-${last}.json`, dataDir), 'utf8')); } catch (err) {
+      throw new Error(`data/ng-sources-${acadYear}.json marks Sem ${unpublished.join(', ')} unpublished, so exchange mode shows ${last}'s list for it, but data/ng-courses-${last}.json can't be read: ${/** @type {Error} */ (err).message}`);
+    }
+    for (const s of unpublished) {
+      if (data.semesters?.[String(s)]) throw new Error(`data/ng-courses-${acadYear}.json has a Sem ${s} list, but data/ng-sources-${acadYear}.json marks Sem ${s} unpublished`);
+      add(String(s), previous.semesters?.[String(s)] ?? []);
+    }
+  }
+  for (const sems of bySem.values()) sems.sort((x, y) => x - y);
+  return { available: true, stub: false, bySem, updatedAsAt: data.updatedAsAt, source: data.source ?? null, total: bySem.size, rules: loadNgRestrictions(acadYear, { dataDir }), unpublished };
 }
 
 /**
@@ -248,14 +224,10 @@ export async function loadNgCourses(acadYear, { dataDir = new URL('../data/', im
  * @returns {number[]}
  */
 function unpublishedSemesters(acadYear, dataDir) {
-  /** @type {any} */
-  let manifest;
-  try { manifest = JSON.parse(readFileSync(new URL(`ng-sources-${acadYear}.json`, dataDir), 'utf8')); } catch { return []; }
-  if (manifest.stub === true) return [];
+  const manifest = readDataFile(`ng-sources-${acadYear}.json`, dataDir);
+  if (manifest === undefined || manifest.stub === true) return [];
   return [1, 2].filter((s) => manifest.published?.ngList?.[String(s)] === false);
 }
-
-class NgRestrictionsMissing extends Error {}
 
 /**
  * @param {string} acadYear
@@ -269,9 +241,9 @@ export function loadNgRestrictions(acadYear, { dataDir = new URL('../data/', imp
   try {
     rules = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
-    throw new NgRestrictionsMissing(`data/ng-restrictions-${acadYear}.json: ${/** @type {Error} */ (err).message}`);
+    throw new Error(`data/ng-restrictions-${acadYear}.json: ${/** @type {Error} */ (err).message}`);
   }
-  if (rules.stub === true) throw new NgRestrictionsMissing(`data/ng-restrictions-${acadYear}.json is a stub (year next): build the year's rules first (docs/year-refresh/README.md)`);
+  if (rules.stub === true) throw new Error(`data/ng-restrictions-${acadYear}.json is a stub (year next): build the year's rules first (docs/year-refresh/README.md)`);
   return rules;
 }
 
@@ -396,8 +368,6 @@ export function catalogueOnlyRecords(records) {
   }
   return out;
 }
-
-export { vectorMetadata } from '../src/rowhash.js';
 
 /** @param {{ available: boolean, updatedAsAt?: string | null, source?: string | null, total: number }} ngCourses */
 export function facetsPayload(ngCourses) {

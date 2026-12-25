@@ -63,7 +63,8 @@ publishes its Sem 1 exchange list before NUSMods' data settles and its Sem 2 lis
   page doesn't, so a stricter match fails on true quotes. `year check --full` looks for a PDF quote
   in the archived `pdftotext -layout` text, then in reading-order text (`pdftotextReadingOrder`, no
   `-layout`), because `-layout` sets columns side by side and interleaves a sentence that wraps
-  inside one column with its neighbour.
+  inside one column with its neighbour. When `pdftotext` can't run, the check fails with its error
+  rather than calling the quote wrong.
 - **`yearCheckFull`** (`scripts/year.mjs`) requires every file the rebuild reads to be committed
   (the transcription, `build-ng-restrictions.mjs`, `ng-sources.mjs`, `extract-ng.py`), not only the
   hashed source inputs, so a hand-edited rules file can't pass against an uncommitted builder. It

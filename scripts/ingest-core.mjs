@@ -23,13 +23,13 @@ export const REQUIRED_SCHEMA = 6;
 
 /**
  * @typedef {NormalisedModule & { rowHash: string, ftsHash: string }} HashedModule
- * @typedef {{ textHash: string, rowHash: string | null, ftsHash?: string }} StoredHashes
+ * @typedef {{ textHash: string, rowHash: string | null, ftsHash: string }} StoredHashes
  * @typedef {{
  *   version: number | null, ftsExternal: boolean, rowidTriggers: boolean, missingTriggers?: string[],
- *   rowHashColumn: boolean, missingColumns?: string[], ok: boolean,
+ *   rowHashColumn: boolean, missingColumns: string[], ok: boolean,
  * }} SchemaStatus
  * @typedef {{
- *   schema: SchemaStatus, embeddingModel?: string, acadYears?: Record<string, number> | null,
+ *   schema: SchemaStatus, embeddingModel?: string, acadYears: Record<string, number> | null,
  *   modules: Record<string, StoredHashes> | null,
  * }} HashesResponse
  * @typedef {{ status: number, body: any }} ApiResponse
@@ -94,15 +94,14 @@ export function planIngest(modules, stored, { force }) {
 }
 
 /**
- * @param {{ code: string, textHash: string, ftsHash: string }} m
+ * @param {{ code: string, ftsHash: string }} m
  * @param {Record<string, StoredHashes>} stored
  * @returns {WriteKind}
  */
 export function writeKind(m, stored) {
   const s = stored[m.code];
   if (!s) return 'insert';
-  const ftsChanged = typeof s.ftsHash === 'string' ? s.ftsHash !== m.ftsHash : s.textHash !== m.textHash;
-  return ftsChanged ? 'fts' : 'row';
+  return s.ftsHash === m.ftsHash ? 'row' : 'fts';
 }
 
 /**
@@ -139,6 +138,15 @@ export async function runIngest({
   const aborted = () => o.signal?.aborted === true;
   /** @type {{ ids: string[], error: string | null }} */
   const unrecorded = { ids: [], error: null };
+  /** @param {PendingMutation} p */
+  const persist = (p) => {
+    last = p;
+    persisted = persisted.then(() => pending.write(p)).catch((err) => {
+      unrecorded.ids.push(p.id);
+      unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
+      log(`  could not record mutation ${p.id} in the pending store: ${unrecorded.error}`);
+    });
+  };
   /**
    * @param {string} id
    * @param {unknown} sentAt
@@ -148,31 +156,24 @@ export async function runIngest({
     ownIds.push(id);
     if (ownIds.length > MAX_OWN_IDS) ownIds.splice(0, ownIds.length - MAX_OWN_IDS);
     result.lastMutationId = id;
-    last = p;
-    persisted = persisted.then(() => pending.write(p)).catch((err) => {
-      unrecorded.ids.push(id);
-      unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
-      log(`  could not record mutation ${id} in the pending store: ${unrecorded.error}`);
-    });
+    persist(p);
   };
   const markIdOnly = () => {
     if (idOnly) return;
     idOnly = true;
-    if (last) {
-      const p = { ...last, sentAt: null };
-      last = p;
-      persisted = persisted.then(() => pending.write(p)).catch((err) => {
-        unrecorded.ids.push(p.id);
-        unrecorded.error = /** @type {Error} */ (err)?.message ?? String(err);
-        log(`  could not record mutation ${p.id} in the pending store: ${unrecorded.error}`);
-      });
-    }
+    if (last) persist({ ...last, sentAt: null });
   };
+  const sameCommand = () => {
+    if (!o.force) return 'the same command';
+    return result.resumeFrom ? `the same command with --from ${result.resumeFrom}` : 'the same command without --force or --from';
+  };
+  const whatIsResent = () => (o.force && result.resumeFrom
+    ? '--force sends every module from there again' : 'the hash skip sends only what is still pending');
   const unrecordedNote = () => (unrecorded.ids.length
     ? ` Could not record Vectorize mutation${unrecorded.ids.length === 1 ? '' : 's'} ${unrecorded.ids.join(', ')} `
       + `in the pending store (${unrecorded.error}), so a rerun cannot wait for ${unrecorded.ids.length === 1 ? 'it' : 'them'}: `
       + `fix the state file, wait until \`wrangler vectorize info\` reports processedUpToMutation ${unrecorded.ids.at(-1)} `
-      + '(or a processedUpToDatetime after it was sent), then rerun the same command.'
+      + `(or a processedUpToDatetime after it was sent), then rerun ${sameCommand()}.`
     : '');
   /** @param {IngestStatus} status @param {string} message */
   const stop = async (status, message) => {
@@ -192,7 +193,7 @@ export async function runIngest({
   if (schemaProblem) return stop('refused', schemaProblem);
   if (o.embeddingModel && hashes.embeddingModel && hashes.embeddingModel !== o.embeddingModel) {
     return stop('refused', `The Worker embeds with ${hashes.embeddingModel} but text_hash is computed for ${o.embeddingModel}; `
-      + 'unset EMBEDDING_MODEL or update scripts/lib.mjs EMBEDDING_MODEL so the hashes describe the vectors.');
+      + 'unset EMBEDDING_MODEL or update src/embedding.js DEFAULT_MODEL so the hashes describe the vectors.');
   }
   const stored = /** @type {Record<string, StoredHashes>} */ (hashes.modules);
   const d1Count = Object.keys(stored).length;
@@ -202,10 +203,7 @@ export async function runIngest({
   const seen = new Set();
   const dupes = modules.filter((m) => (seen.has(m.code) ? true : (seen.add(m.code), false))).map((m) => m.code);
   if (dupes.length) return stop('refused', `Duplicate module codes in the corpus: ${dupes.slice(0, 10).join(', ')}.`);
-  if (d1Count > 0 && (hashes.acadYears === null || typeof hashes.acadYears !== 'object')) {
-    return stop('refused', 'GET /admin/hashes reports no acadYears: the Worker is older than this script. Nothing was written.');
-  }
-  const d1Years = Object.entries(hashes.acadYears ?? {}).sort(([, a], [, b]) => b - a);
+  const d1Years = Object.entries(/** @type {Record<string, number>} */ (hashes.acadYears)).sort(([, a], [, b]) => b - a);
   const heldYear = d1Years.length && (d1Years.length === 1 || d1Years[0][1] > d1Years[1][1]) ? d1Years[0][0] : null;
   if (d1Years.length && heldYear !== years[0] && !o.allowYearChange) {
     return stop('refused', `The corpus is for ${years[0]} but D1 holds `
@@ -321,11 +319,19 @@ export async function runIngest({
     result.rowsCharged += Math.max(written, estimate);
   };
 
+  /** @param {string} code */
+  const resumeAt = (code) => {
+    if (result.resumeFrom === null || code < result.resumeFrom) result.resumeFrom = code;
+  };
   /** @param {WorkItem[]} batch @param {number} estimate @param {number} held */
   const upsertBatch = async (batch, estimate, held) => {
     const body = await send(`/admin/ingest${mode}`, { modules: batch }, `batch ${batch[0].code}…`);
     reserved -= held;
-    if (!body) { result.failed += batch.length; return; }
+    if (!body) {
+      result.failed += batch.length;
+      resumeAt(batch[0].code);
+      return;
+    }
     account(body, estimate);
     const rate = Number(body?.meta?.rows_written ?? 0) / batch.length;
     maxRate = maxRate === null ? rate : Math.max(maxRate, rate);
@@ -336,8 +342,6 @@ export async function runIngest({
 
   const queue = batches.slice(0, -1);
   const tail = batches.at(-1);
-  /** @type {string | null} */
-  let firstUnsent = null;
   const started = now();
   const progress = () => log(`  ${result.upserted + result.failed}/${work.length}  charged ${result.rowsCharged} `
     + `(D1 reported ${result.rowsWritten})  failed ${result.failed}  ${((now() - started) / 1000).toFixed(0)}s`);
@@ -346,7 +350,7 @@ export async function runIngest({
       const batch = /** @type {WorkItem[]} */ (queue[0]);
       const estimate = estimateBatch(batch);
       const held = reserve(estimate, batch.length);
-      if (held === null) { budgetHit = true; firstUnsent = batch[0].code; break; }
+      if (held === null) { budgetHit = true; resumeAt(batch[0].code); break; }
       queue.shift();
       await upsertBatch(batch, estimate, held);
       progress();
@@ -355,7 +359,7 @@ export async function runIngest({
   if (tail && !budgetHit && !aborted()) {
     const estimate = estimateBatch(tail);
     const held = reserve(estimate, tail.length);
-    if (held === null) { budgetHit = true; firstUnsent = tail[0].code; }
+    if (held === null) { budgetHit = true; resumeAt(tail[0].code); }
     else { await upsertBatch(tail, estimate, held); progress(); }
   }
 
@@ -368,30 +372,28 @@ export async function runIngest({
     }
   };
 
+  const progressSoFar = () => `${result.upserted} of ${work.length} modules upserted${result.failed ? `, ${result.failed} failed` : ''}`;
   /** @param {string} where */
-  const interrupted = (where) => stop('interrupted', `Interrupted ${where}: ${result.upserted} of ${work.length} modules upserted, `
+  const interrupted = (where) => stop('interrupted', `Interrupted ${where}: ${progressSoFar()}, `
     + `${result.deleted} deleted; every Vectorize mutation sent is in the pending store and src/data-version.json was not written. `
-    + `Rerun the same command${o.force && result.resumeFrom ? ` with --from ${result.resumeFrom}` : ''}: the hash skip sends only `
-    + 'what is still pending, and it waits for those mutations.');
+    + `Rerun ${sameCommand()}: ${whatIsResent()}, and it waits for those mutations.`);
   if (aborted() && !budgetHit) {
     const unsent = queue[0] ?? (result.upserted + result.failed < work.length ? tail : undefined);
-    result.resumeFrom = unsent?.[0]?.code ?? null;
+    if (unsent) resumeAt(unsent[0].code);
     return interrupted('during the upserts');
   }
 
   if (budgetHit) {
-    result.resumeFrom = firstUnsent;
     if (result.upserted > 0) await facets();
     return stop('budget', `Write budget: the next batch would take rows charged past --write-budget ${o.writeBudget} `
-      + `(${result.rowsCharged} charged so far, ${result.rowsWritten} reported by D1). Stopped cleanly: `
-      + `${result.upserted} of ${work.length} modules upserted, `
-      + 'no deletes run, src/data-version.json not written. To resume, rerun the same command '
-      + `${o.force ? `with --from ${firstUnsent} ` : ''}once the day's D1 write headroom allows `
-      + `(the hash skip sends only what is still pending${o.force ? '; --force alone would start over' : ''}).`);
+      + `(${result.rowsCharged} charged so far, ${result.rowsWritten} reported by D1). Stopped cleanly: ${progressSoFar()}, `
+      + `no deletes run, src/data-version.json not written. To resume, rerun ${sameCommand()} `
+      + `once the day's D1 write headroom allows (${whatIsResent()}).`);
   }
   if (result.failed > 0) {
     if (result.upserted > 0) await facets();
-    return stop('failed', `${result.failed} modules failed; deletes skipped. Rerun the same command: the hash skip retries only what failed.`);
+    return stop('failed', `${result.failed} modules failed, the first in the batch from ${result.resumeFrom}; deletes skipped. `
+      + `Rerun ${sameCommand()}: ${whatIsResent()}.`);
   }
 
   for (let i = 0; i < plan.deletes.length; i += o.deleteBatchSize) {
@@ -400,16 +402,15 @@ export async function runIngest({
     const estimate = Math.ceil(codes.length * o.writesPerDelete);
     const held = reserve(estimate, codes.length);
     if (held === null) {
-      result.resumeFrom = codes[0];
       await facets();
       return stop('budget', `Write budget reached before deleting ${plan.deletes.length - result.deleted} modules `
-        + `(${result.rowsCharged} rows charged). Rerun the same command to finish the deletes.`);
+        + `(${result.rowsCharged} rows charged). Rerun ${sameCommand()} to finish the deletes.`);
     }
     const body = await send(`/admin/delete${mode}`, { codes }, `delete ${codes[0]}…`);
     reserved -= held;
     if (!body) {
       await facets();
-      return stop('failed', `Deleting ${codes.length} modules from ${codes[0]} failed; rerun the same command.`);
+      return stop('failed', `Deleting ${codes.length} modules from ${codes[0]} failed; rerun ${sameCommand()}.`);
     }
     account(body, estimate);
     result.deleted += Number(body.deleted ?? 0);
@@ -442,14 +443,14 @@ export async function runIngest({
       if (held === null) {
         await facets();
         return stop('budget', `Write budget reached loading catalogue_only (${result.catalogue.upserted} of ${upserts.length} rows written, `
-          + `${result.catalogue.deleted} of ${drops.length} deleted; ${result.rowsCharged} rows charged). Rerun the same command to finish: `
+          + `${result.catalogue.deleted} of ${drops.length} deleted; ${result.rowsCharged} rows charged). Rerun ${sameCommand()} to finish: `
           + 'only rows still different are sent.');
       }
       const body = await send('/admin/catalogue', call, `catalogue ${call.upsert[0]?.code ?? call.delete[0]}…`);
       reserved -= held;
       if (!body) {
         await facets();
-        return stop('failed', 'Loading catalogue_only failed; rerun the same command (only rows still different are sent).');
+        return stop('failed', `Loading catalogue_only failed; rerun ${sameCommand()} (only rows still different are sent).`);
       }
       account(body, estimate);
       result.catalogue.upserted += Number(body.upserted ?? 0);
@@ -477,7 +478,7 @@ export async function runIngest({
       target = await pending.read();
     } catch (err) {
       return stop('failed', `Could not read the pending store (${/** @type {Error} */ (err).message}), so whether an earlier `
-        + 'run left a Vectorize mutation unconfirmed is unknown; src/data-version.json was not written. Fix the state file and rerun.');
+        + `run left a Vectorize mutation unconfirmed is unknown; src/data-version.json was not written. Fix the state file, then rerun ${sameCommand()}.`);
     }
   }
   if (target) {
@@ -486,7 +487,7 @@ export async function runIngest({
     if (!waited && aborted()) return interrupted(`waiting for Vectorize mutation ${target.id}`);
     if (!waited) {
       return stop('wait-timeout', `Vectorize had not processed mutation ${target.id} after ${o.waitTimeoutMs / 1000}s. `
-        + 'D1 is complete; rerun the same command once `wrangler vectorize info` shows it: with nothing left to send, '
+        + `D1 is complete; rerun ${sameCommand()} once \`wrangler vectorize info\` shows it: with nothing left to send, `
         + 'it waits for that mutation and then writes the data version. Run npm run verify after.');
     }
     await pending.write(null).catch((err) => log(`  could not clear the pending store: ${/** @type {Error} */ (err).message}`));
@@ -515,14 +516,12 @@ function migrationsFor(columns) {
 
 /** @param {SchemaStatus | undefined} schema */
 export function describeSchemaProblem(schema) {
-  if (schema?.ok && schema.missingColumns !== undefined) return null;
+  if (schema?.ok) return null;
   const only0006 = schema && schema.version !== null && schema.version >= REQUIRED_SCHEMA && schema.ftsExternal
     && schema.rowidTriggers && !schema.missingTriggers?.length && schema.rowHashColumn;
   if (only0006) {
-    return schema.missingColumns === undefined
-      ? 'Refusing to ingest: the Worker reports no column check (is it older than this script?). Deploy it first.'
-      : `Refusing to ingest: modules lacks the columns ${schema.missingColumns.join(', ')}. `
-        + `Apply the migrations that add them first (${migrationsFor(schema.missingColumns)}), with scripts/remote-migration.mjs.`;
+    return `Refusing to ingest: modules lacks the columns ${schema.missingColumns.join(', ')}. `
+      + `Apply the migrations that add them first (${migrationsFor(schema.missingColumns)}), with scripts/remote-migration.mjs.`;
   }
   const missing = !schema ? ['a schema report (is the Worker older than this script?)'] : [
     ...(schema.version === null || schema.version < REQUIRED_SCHEMA ? [`meta('schema') >= ${REQUIRED_SCHEMA} (found ${schema.version ?? 'none'})`] : []),

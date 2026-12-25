@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { dataVersion, rowHash } from '../src/rowhash.js';
 import { queryTokens } from '../src/fts-query.js';
 import { ftsTerm } from '../src/porter.js';
 import { buildVocabulary, serializeVocabulary } from '../src/vocabulary.js';
+import { builderMain, writeIfChanged } from './builder.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
 import { loadPinnedCorpus } from './pinned-corpus.mjs';
 
@@ -76,18 +75,23 @@ export async function assertProductionCorpus(modules) {
 
 /**
  * @param {'production' | 'pinned' | 'fixture'} corpus
+ * @returns {Promise<NormalisedModule[]>}
  */
-export async function build(corpus) {
-  if (corpus === 'fixture') {
-    const { modules } = JSON.parse(await readFile(join(ROOT, 'test/fixtures/corpus.json'), 'utf8'));
-    const phrases = JSON.parse(await readFile(join(ROOT, 'data/constraint-phrases.json'), 'utf8'));
-    const file = buildVocabulary(modules, { corpus: 'fixture', dataVersion: await corpusDataVersion(modules) });
-    return serializeVocabulary(withPhraseWords(file, phraseWords(phrases)));
-  }
-  if (corpus === 'pinned') return vocabularyBytes((await loadPinnedCorpus()).modules, 'pinned');
+export async function corpusModules(corpus) {
+  if (corpus === 'fixture') return JSON.parse(await readFile(join(ROOT, 'test/fixtures/corpus.json'), 'utf8')).modules;
+  if (corpus === 'pinned') return (await loadPinnedCorpus()).modules;
   const modules = await productionModules();
   await assertProductionCorpus(modules);
-  return vocabularyBytes(modules, 'production');
+  return modules;
+}
+
+/** @param {'production' | 'pinned' | 'fixture'} corpus */
+export async function build(corpus) {
+  const modules = await corpusModules(corpus);
+  if (corpus !== 'fixture') return vocabularyBytes(modules, corpus);
+  const phrases = JSON.parse(await readFile(join(ROOT, 'data/constraint-phrases.json'), 'utf8'));
+  const file = buildVocabulary(modules, { corpus, dataVersion: await corpusDataVersion(modules) });
+  return serializeVocabulary(withPhraseWords(file, phraseWords(phrases)));
 }
 
 /** @param {NormalisedModule[]} modules */
@@ -96,37 +100,12 @@ export async function writeProductionVocabulary(modules) {
   return OUTPUTS.production;
 }
 
-export async function pinnedVocabularyPath() {
-  const bytes = await build('pinned');
-  const path = join(ROOT, '.data/vocabulary/vocabulary-pinned.json');
-  if (!existsSync(path) || (await readFile(path, 'utf8')) !== bytes) {
-    await mkdir(join(ROOT, '.data/vocabulary'), { recursive: true });
-    await writeFile(path, bytes);
-  }
-  return path;
-}
+export const pinnedVocabularyPath = async () => writeIfChanged('.data/vocabulary/vocabulary-pinned.json', await build('pinned'));
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { corpus: { type: 'string' }, check: { type: 'boolean' } } });
-  const corpus = values.corpus;
-  if (corpus !== 'production' && corpus !== 'fixture') {
-    console.error('usage: node scripts/build-vocabulary.mjs --corpus production|fixture [--check]');
-    process.exit(1);
-  }
-  try {
-    const bytes = await build(corpus);
-    const path = join(ROOT, OUTPUTS[corpus]);
-    if (values.check) {
-      const have = existsSync(path) ? await readFile(path, 'utf8') : null;
-      if (have !== bytes) { console.error(`${OUTPUTS[corpus]} is out of date (node scripts/build-vocabulary.mjs --corpus ${corpus})`); process.exitCode = 1; }
-      else console.log(`${OUTPUTS[corpus]} is up to date`);
-    } else {
-      await writeFile(path, bytes);
-      const v = JSON.parse(bytes);
-      console.log(`wrote ${OUTPUTS[corpus]}: ${v.count} terms, ${v.documents} documents, data version ${v.dataVersion}, ${Buffer.byteLength(bytes)} B`);
-    }
-  } catch (err) {
-    console.error(`build-vocabulary: ${/** @type {Error} */ (err).message}`);
-    process.exitCode = 1;
-  }
-}
+await builderMain(import.meta.url, {
+  build, outputs: OUTPUTS,
+  summary: (bytes) => {
+    const v = JSON.parse(bytes);
+    return `${v.count} terms, ${v.documents} documents, data version ${v.dataVersion}, ${Buffer.byteLength(bytes)} B`;
+  },
+});

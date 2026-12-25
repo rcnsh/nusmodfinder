@@ -112,6 +112,16 @@ describe('publish and restore', () => {
     expect(existsSync(join(dir, 'releases', releaseName(Y, m.revisions.at(-1).date)))).toBe(false);
   });
 
+  it('publish takes a document marked `unarchived`, whatever is still to confirm, and leaves it out of the archive', async () => {
+    const m = readJson(root, `data/ng-sources-${Y}.json`);
+    const d = m.revisions.at(-1).documents[0];
+    Object.assign(d, { confirm: ['file', 'sha256'], unarchived: 'NUS withdrew it' });
+    writeFileSync(join(root, `data/ng-sources-${Y}.json`), `${JSON.stringify(m)}\n`);
+    await publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: runs, log: () => {} });
+    const out = await restore({ root, key: keyFile, download: releases.download, log: () => {} });
+    try { expect(out.files).not.toContain(d.file); } finally { rmSync(out.dir, { recursive: true, force: true }); }
+  });
+
   it('publish refuses a document whose sha256 isn\'t the manifest\'s, or one missing from the dir', async () => {
     writeFileSync(join(docs, 'ng-courses.pdf'), 'changed');
     await expect(publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: runs, log: () => {} })).rejects.toThrow(/ng-courses\.pdf: sha256/);

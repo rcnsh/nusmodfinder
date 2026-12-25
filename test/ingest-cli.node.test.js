@@ -71,7 +71,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
 
-/** @param {string[]} argv @param {ReturnType<typeof stubWorker>} worker @param {{ statePath?: string, proc?: any, ngDataDir?: URL }} [o] */
+/** @param {string[]} argv @param {ReturnType<typeof stubWorker>} worker @param {{ statePath?: string, proc?: any, ngDataDir?: URL, runsDir?: string }} [o] */
 const run = async (argv, worker, o = {}) => {
   /** @type {string[]} */
   const lines = [];
@@ -79,6 +79,7 @@ const run = async (argv, worker, o = {}) => {
   const code = await main(['--url', 'http://worker.test', ...argv], {
     fetchImpl: worker.fetchImpl, log: (l) => lines.push(l), dataVersionPath, ...corpus, envVars: { INGEST_SECRET: 's' },
     statePath: o.statePath ?? join(dir, 'ingest-state.json'), ...(o.proc ? { proc: o.proc } : {}), ...(o.ngDataDir ? { ngDataDir: o.ngDataDir } : {}),
+    ...(o.runsDir ? { runsDir: o.runsDir } : {}),
   });
   const written = await readFile(dataVersionPath, 'utf8').catch(() => null);
   return { code, lines, written };
@@ -98,7 +99,7 @@ describe('scripts/ingest.mjs', () => {
     expect(() => parseIngestArgs(['--wat'], {})).toThrow();
   });
 
-  it('refuses, sending nothing, when the year\'s NG file is a stub (`year next`) or missing', async () => {
+  it('refuses, sending nothing, when the year\'s NG file is a stub (`year next`), corrupt or missing', async () => {
     const ng = join(dir, 'ng');
     await mkdir(ng);
     const ngDataDir = pathToFileURL(`${ng}/`);
@@ -107,6 +108,10 @@ describe('scripts/ingest.mjs', () => {
     const stub = await run([], worker, { ngDataDir });
     expect(stub.code).toBe(1);
     expect(stub.lines.join('\n')).toMatch(new RegExp(`refusing, \\S*ng-courses-${Y}\\.json is a stub .*Nothing was sent`));
+    await writeFile(join(ng, `ng-courses-${Y}.json`), '{,');
+    const corrupt = await run([], worker, { ngDataDir });
+    expect(corrupt.code).toBe(1);
+    expect(corrupt.lines.join('\n')).toMatch(new RegExp(`refusing, \\S*ng-courses-${Y}\\.json is not valid JSON.*Nothing was sent`));
     await rm(join(ng, `ng-courses-${Y}.json`));
     const missing = await run([], worker, { ngDataDir });
     expect(missing.code).toBe(1);
@@ -215,12 +220,12 @@ describe('scripts/ingest.mjs', () => {
     const lock = await acquireRunLock(statePath, 'http://a.test');
     if (!('release' in lock)) throw new Error('not acquired');
     await writeFile(`${statePath}.lock`, JSON.stringify({ pid: 4242, nonce: 'someone-else' }));
-    await lock.release();
+    lock.release();
     expect(await readFile(`${statePath}.lock`, 'utf8')).toContain('someone-else');
   });
 
-  it('[PR13d #2] the first SIGINT/SIGTERM aborts the run and keeps the lock; a second releases it and exits 130/143', async () => {
-    for (const [signal, want] of /** @type {const} */ ([['SIGINT', 130], ['SIGTERM', 143]])) {
+  it('[PR13d #2] the first SIGINT/SIGTERM/SIGHUP aborts the run and keeps the lock; a second releases it and exits 130/143/129', async () => {
+    for (const [signal, want] of /** @type {const} */ ([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]])) {
       const statePath = join(dir, `state-${signal}.json`);
       const lock = await acquireRunLock(statePath, 'http://a.test');
       if (!('release' in lock)) throw new Error('not acquired');
@@ -238,28 +243,31 @@ describe('scripts/ingest.mjs', () => {
       expect(exits).toEqual([want]);
       expect((await readdir(dir)).filter((f) => f === `state-${signal}.json.lock`)).toEqual([]);
       h.off();
-      expect(proc.listenerCount('SIGINT') + proc.listenerCount('SIGTERM')).toBe(0);
+      expect(proc.eventNames().length).toBe(0);
     }
   });
 
-  it('[PR13d #2] Ctrl-C mid-run: exit 130 after the in-flight batch, its mutation id saved, the lock released, no data version', async () => {
+  it.each([['SIGINT', 130], ['SIGHUP', 129]])('[PR13d #2] %s mid-run: exit %i after the in-flight batch, its mutation id saved, a run record, the lock released, no data version', async (signal, want) => {
     const worker = stubWorker();
     const proc = Object.assign(new EventEmitter(), { exit: () => { throw new Error('must not force-exit on the first signal'); } });
     const inner = worker.fetchImpl;
     let ingests = 0;
     worker.fetchImpl = async (input, init) => {
       const res = await inner(input, init);
-      if (new URL(String(input)).pathname === '/admin/ingest' && ++ingests === 2) proc.emit('SIGINT');
+      if (new URL(String(input)).pathname === '/admin/ingest' && ++ingests === 2) proc.emit(signal);
       return res;
     };
-    const { code, written, lines } = await run(['--batch', '1', '--concurrency', '1'], worker, { proc });
-    expect(code).toBe(130);
+    const runsDir = join(dir, 'runs');
+    const { code, written, lines } = await run(['--batch', '1', '--concurrency', '1'], worker, { proc, runsDir });
+    expect(code).toBe(want);
+    const [file] = await readdir(runsDir);
+    expect(JSON.parse(await readFile(join(runsDir, file), 'utf8'))).toMatchObject({ outcome: 'interrupted', exitCode: want });
     expect(written).toBeNull();
     expect(ingests).toBe(2);
     expect((await state())['http://worker.test']).toMatchObject({ pendingMutationId: 'm2', earlier: ['m1'] });
     expect((await readdir(dir)).filter((f) => f.endsWith('.lock'))).toEqual([]);
     expect(lines.join('\n')).toMatch(/interrupted/i);
-    expect(proc.listenerCount('SIGINT')).toBe(0);
+    expect(proc.listenerCount(signal)).toBe(0);
   });
 
   it('[PR13b #3] a state file that cannot be written does not crash the run: exit 1, no data version, the unrecorded ids named', async () => {

@@ -44,7 +44,7 @@ function commands(text) {
  * @param {string} flag
  */
 const takes = (file, flag) => {
-  const src = read(file);
+  const src = read(file) + (read(file).includes('builderMain(') ? read('scripts/builder.mjs') : '');
   return [`'${flag}'`, `"${flag}"`, `--${flag}`, `${flag}:`, `'${flag}':`].some((s) => src.includes(s));
 };
 
@@ -62,6 +62,7 @@ describe('docs/year-refresh/', () => {
         n++;
         if (c.problem) { bad.push(`${doc}: ${c.cmd}: ${c.problem}`); continue; }
         if (!c.file) continue;
+        if (/vectors\.mjs build --corpus production/.test(c.cmd) && !c.flags.includes('expect-count')) bad.push(`${doc}: ${c.cmd}: refuses without --expect-count`);
         for (const f of c.flags) if (!takes(c.file, f)) bad.push(`${doc}: ${c.cmd}: ${c.file} takes no --${f}`);
       }
     }

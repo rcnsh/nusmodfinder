@@ -72,13 +72,13 @@ export function currentEntry(m) {
 }
 
 /**
- * @param {{ manifestPath?: string, dir?: string, year?: string }} [o]
+ * @param {{ manifestPath?: string, dir?: string }} [o]
  * @returns {Promise<{ entry: CorpusEntry, records: import('./lib.mjs').NusModsRecord[], path: string }>}
  */
-export async function loadCurrentCorpus({ manifestPath = CORPUS_MANIFEST_PATH, dir = PROD_DIR, year = DEFAULT_ACAD_YEAR } = {}) {
+export async function loadCurrentCorpus({ manifestPath = CORPUS_MANIFEST_PATH, dir = PROD_DIR } = {}) {
   const entry = currentEntry(await readCorpusManifest(manifestPath));
-  if (entry.year !== year) {
-    throw new Error(`the corpus manifest's current corpus (${entry.release}) is for ${entry.year}, but DEFAULT_ACAD_YEAR is ${year}. `
+  if (entry.year !== DEFAULT_ACAD_YEAR) {
+    throw new Error(`the corpus manifest's current corpus (${entry.release}) is for ${entry.year}, but DEFAULT_ACAD_YEAR is ${DEFAULT_ACAD_YEAR}. `
       + 'Publish a corpus for this year (npm run corpus -- fetch, then publish) or fix the manifest.');
   }
   const path = corpusPath(entry, dir);
@@ -116,13 +116,13 @@ export async function productionCorpus() {
 }
 
 /** @type {Download} */
-async function ghDownload(release, asset, destDir) {
+export async function ghDownload(release, asset, destDir) {
   const r = spawnSync('gh', ['release', 'download', release, '--pattern', asset, '--dir', destDir, '--clobber'], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.status !== 0) throw new Error(`gh release download ${release} --pattern ${asset} failed (exit ${r.status})`);
 }
 
 /** @type {Upload} */
-async function ghUpload(release, file, { title, notes }) {
+export async function ghUpload(release, file, { title, notes }) {
   const r = spawnSync('gh', ['release', 'create', release, file, '--title', title, '--notes', notes], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.status !== 0) throw new Error(`gh release create ${release} failed (exit ${r.status})`);
 }

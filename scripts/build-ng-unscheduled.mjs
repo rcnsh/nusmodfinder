@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { storedEligibility } from '../src/eligibility.js';
 import { GROUPS_VERSION, buildGroups } from '../src/groups.js';
 import { NG_UNSCHEDULED_SCHEMA, serializeNgUnscheduled } from '../src/ng-unscheduled-file.js';
 import { moduleWorkload } from '../src/workload.js';
 import { assertProductionCorpus, corpusDataVersion } from './build-vocabulary.mjs';
+import { builderMain, writeIfChanged } from './builder.mjs';
 import { CORPUS_MANIFEST_PATH, PROD_DIR, corpusPath, currentEntry, productionCorpus } from './corpus-manifest.mjs';
 import { DEFAULT_ACAD_YEAR, loadNgCourses, normalise } from './lib.mjs';
 import { loadPinnedCorpus } from './pinned-corpus.mjs';
-
-export { NG_UNSCHEDULED_SCHEMA };
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const GENERATOR = 'scripts/build-ng-unscheduled.mjs';
@@ -91,10 +89,6 @@ async function corpusBytes(records, modules, corpus, acadYear) {
   }));
 }
 
-async function productionRecords() {
-  return (await productionCorpus()).records;
-}
-
 /**
  * @param {'production' | 'pinned' | 'fixture'} corpus
  * @returns {Promise<string>}
@@ -120,41 +114,16 @@ export async function build(corpus) {
 
 /** @param {NormalisedModule[]} modules */
 export async function writeProductionNgUnscheduled(modules) {
-  await writeFile(join(ROOT, OUTPUTS.production), await corpusBytes(await productionRecords(), modules, 'production', DEFAULT_ACAD_YEAR));
+  await writeFile(join(ROOT, OUTPUTS.production), await corpusBytes((await productionCorpus()).records, modules, 'production', DEFAULT_ACAD_YEAR));
   return OUTPUTS.production;
 }
 
-export async function pinnedNgUnscheduledPath() {
-  const bytes = await build('pinned');
-  const path = join(ROOT, '.data/ng-unscheduled/ng-unscheduled-pinned.json');
-  if (!existsSync(path) || (await readFile(path, 'utf8')) !== bytes) {
-    await mkdir(join(ROOT, '.data/ng-unscheduled'), { recursive: true });
-    await writeFile(path, bytes);
-  }
-  return path;
-}
+export const pinnedNgUnscheduledPath = async () => writeIfChanged('.data/ng-unscheduled/ng-unscheduled-pinned.json', await build('pinned'));
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { corpus: { type: 'string' }, check: { type: 'boolean' } } });
-  const corpus = values.corpus;
-  if (corpus !== 'production' && corpus !== 'fixture') {
-    console.error('usage: node scripts/build-ng-unscheduled.mjs --corpus production|fixture [--check]');
-    process.exit(1);
-  }
-  try {
-    const bytes = await build(corpus);
-    const path = join(ROOT, OUTPUTS[corpus]);
-    if (values.check) {
-      const have = existsSync(path) ? await readFile(path, 'utf8') : null;
-      if (have !== bytes) { console.error(`${OUTPUTS[corpus]} is out of date (node scripts/build-ng-unscheduled.mjs --corpus ${corpus})`); process.exitCode = 1; }
-      else console.log(`${OUTPUTS[corpus]} is up to date`);
-    } else {
-      await writeFile(path, bytes);
-      const f = JSON.parse(bytes);
-      console.log(`wrote ${OUTPUTS[corpus]}: ${f.count} NG-listed codes with no classes, ${f.acadYear}, data version ${f.dataVersion}`);
-    }
-  } catch (err) {
-    console.error(`build-ng-unscheduled: ${/** @type {Error} */ (err).message}`);
-    process.exitCode = 1;
-  }
-}
+await builderMain(import.meta.url, {
+  build, outputs: OUTPUTS,
+  summary: (bytes) => {
+    const f = JSON.parse(bytes);
+    return `${f.count} NG-listed codes with no classes, ${f.acadYear}, data version ${f.dataVersion}`;
+  },
+});

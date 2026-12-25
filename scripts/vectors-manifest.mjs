@@ -29,16 +29,15 @@ export const PINNED_COUNT = 6771;
 /** @param {Uint8Array | Buffer} bytes */
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-/** @param {string} [path] @returns {Promise<VectorsManifest>} */
-export async function readVectorsManifest(path = MANIFEST_PATH) {
-  if (!existsSync(path)) return { schema: 'vnm-vectors-manifest/1', bundles: {} };
-  return JSON.parse(await readFile(path, 'utf8'));
+/** @returns {Promise<VectorsManifest>} */
+export async function readVectorsManifest() {
+  return JSON.parse(await readFile(MANIFEST_PATH, 'utf8'));
 }
 
-/** @param {VectorsManifest} m @param {string} [path] */
-export async function writeVectorsManifest(m, path = MANIFEST_PATH) {
+/** @param {VectorsManifest} m */
+export async function writeVectorsManifest(m) {
   const ordered = { schema: m.schema, bundles: Object.fromEntries(['fixture', 'pinned', 'production'].map((k) => [k, m.bundles[/** @type {ManifestCorpus} */ (k)] ?? null])) };
-  await writeFile(path, `${JSON.stringify(ordered, null, 2)}\n`);
+  await writeFile(MANIFEST_PATH, `${JSON.stringify(ordered, null, 2)}\n`);
 }
 
 /**

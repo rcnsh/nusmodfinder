@@ -144,7 +144,7 @@ export function yearCheck({ root = ROOT, year } = {}) {
   return { ok: problems.length === 0, year: y, problems, notes };
 }
 
-/** @param {ReturnType<typeof yearCheck>} r @param {(m: string) => void} log */
+/** @param {{ notes: string[], problems: string[] }} r @param {(m: string) => void} log */
 function report(r, log) {
   for (const n of r.notes) log(`  note ${n}`);
   for (const p of r.problems) log(`  FAIL ${p}`);
@@ -164,9 +164,7 @@ export async function preflight({ root = ROOT } = {}) {
  * @param {string} cwd
  * @returns {import('./preflight.mjs').Exec}
  */
-export const execIn = (cwd) => (cmd, args) => new Promise((resolve) => {
-  execFile(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => resolve({ code: err ? Number(/** @type {any} */ (err).code) || 1 : 0, stdout: String(stdout) }));
-});
+export const execIn = (cwd) => (cmd, args) => capture(cmd, args, cwd);
 
 /**
  * @param {import('./ng-sources.mjs').SourceDocument} d
@@ -181,13 +179,13 @@ function documentText(d, dir) {
   return /\.html?$/i.test(name) ? htmlText(raw) : raw;
 }
 
-/**
- * @param {string} path
- * @returns {Promise<string | null>}
- */
-export const pdftotextReadingOrder = (path) => new Promise((resolve) => {
-  execFile('pdftotext', [path, '-'], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => resolve(err ? null : String(stdout)));
-});
+/** @typedef {(path: string) => Promise<{ text: string } | { error: string }>} PdfText */
+
+/** @type {PdfText} */
+export const pdftotextReadingOrder = async (path) => {
+  const r = await capture('pdftotext', [path, '-']);
+  return r.error === null ? { text: r.stdout } : { error: r.error };
+};
 
 export const NG_VENV_PYTHON = '.venv/bin/python';
 export const NG_VENV_SETUP = 'python3 -m venv .venv && .venv/bin/pip install pypdf';
@@ -198,11 +196,13 @@ export const EXTRACT_NG = join(ROOT, 'scripts/extract-ng.py');
 /**
  * @param {string} cmd
  * @param {string[]} args
- * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ * @param {string} [cwd]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string, error: string | null }>}
  */
-const capture = (cmd, args) => new Promise((resolve) => {
-  execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => resolve({
+const capture = (cmd, args, cwd) => new Promise((resolve) => {
+  execFile(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => resolve({
     code: err ? Number(/** @type {any} */ (err).code) || 1 : 0, stdout: String(stdout), stderr: String(stderr),
+    error: err ? err.message.trim().replace(/\s+/g, ' ') : null,
   }));
 });
 
@@ -248,7 +248,7 @@ async function checkNgList({ year, rev, published, dir, root, extract, out }) {
 
 /**
  * @param {{ root?: string, year?: string, key?: string, download?: import('./sources.mjs').Download, runsDir?: string,
- *   log?: (m: string) => void, args?: string[], env?: NodeJS.ProcessEnv, pdfText?: (path: string) => Promise<string | null>,
+ *   log?: (m: string) => void, args?: string[], env?: NodeJS.ProcessEnv, pdfText?: PdfText,
  *   extractNg?: NgExtractor }} [o]
  * @returns {Promise<{ ok: boolean, problems: string[], notes: string[], record: string | null, sourceInputsHash: string | null }>}
  */
@@ -305,10 +305,13 @@ export async function yearCheckFull({
       if (d.unarchived) { unarchived.push(`${q.id} (${d.id}: ${d.unarchived})`); continue; }
       const text = documentText(d, dir);
       if (text === null) { problems.push(`quote ${q.id}: ${d.id} has no text in the archive (${d.text ?? d.file ?? 'no file'}); a PDF needs its \`text\` extraction`); continue; }
-      const found = quoteIn(text, q.text)
-        || (/\.pdf$/i.test(d.file ?? '') && quoteIn((await pdfText(join(dir, /** @type {string} */ (d.file)))) ?? '', q.text));
-      if (!found) problems.push(`quote ${q.id} (${q.file}) is not in ${d.id} word for word: "${q.text}"`);
-      else checked++;
+      if (quoteIn(text, q.text)) { checked++; continue; }
+      const reread = d.file && /\.pdf$/i.test(d.file) ? await pdfText(join(dir, d.file)) : { text: '' };
+      if ('error' in reread) {
+        problems.push(`quote ${q.id} (${q.file}) is not in ${d.id}'s archived text, and pdftotext could not re-read ${d.file} in reading order `
+          + `(${reread.error}); if it is missing, install poppler (brew install poppler): "${q.text}"`);
+      } else if (quoteIn(reread.text, q.text)) checked++;
+      else problems.push(`quote ${q.id} (${q.file}) is not in ${d.id} word for word: "${q.text}"`);
     }
     for (const u of unarchived) notes.push(`unarchived, not checked: ${u}`);
     record.detail('quotes', { checked, unarchived: unarchived.length });
@@ -419,7 +422,7 @@ export const CHECKLIST = (year) => [
   ' 4. Transcription: two independent transcriptions (brief-transcription.md), node scripts/transcription-diff.mjs, then --map-to last year; the register with the maintainer\'s rulings (register.md).',
   ` 5. Corpus and rules: npm run corpus -- fetch ${year}; npm run corpus -- publish --new-data-version; the overlay (overlay.md); python3 scripts/extract-ng.py <pdf> --year ${year}; node scripts/build-ng-restrictions.mjs --sources <restored dir>; node scripts/build-ng-reasons.mjs; DEFAULT_ACAD_YEAR, public/year.js and the header.`,
   ' 6. Oracle: the changed sections by a fresh author (brief-oracle.md), then agreement (npm run test:oracle).',
-  ` 7. Checks: npm run year -- check --full (commit its record; it re-extracts the NG list with ${NG_VENV_PYTHON}: ${NG_VENV_SETUP}); node scripts/vectors.mjs build --corpus production.`,
+  ` 7. Checks: npm run year -- check --full (commit its record; it re-extracts the NG list with ${NG_VENV_PYTHON}: ${NG_VENV_SETUP}); node scripts/vectors.mjs build --corpus production --expect-count "$(node scripts/vectors.mjs data-version | cut -d' ' -f1)".`,
   ' 7b. Docs: the <!-- year:live --> sentences in README.md and docs/ name the new year and the new NG list\'s counts (npm test: test/docs-facts.node.test.js must pass).',
   ' 8. PR: CI runs oracle and rollover on the new year; merge only when complete.',
   ' 9. On merged main: npm run deploy -- --preflight; npm run d1:bookmark.',
@@ -461,8 +464,7 @@ export async function main(argv, deps = {}) {
         ...(deps.download ? { download: deps.download } : {}), ...(deps.runsDir ? { runsDir: deps.runsDir } : {}), ...(deps.env ? { env: deps.env } : {}),
       });
       log('year check --full');
-      for (const n of r.notes) log(`  note ${n}`);
-      for (const p of r.problems) log(`  FAIL ${p}`);
+      report(r, log);
       if (r.record) log(`  record ${r.record}${r.ok ? ' (commit it: the preflight needs it)' : ''}`);
       log(r.ok ? `  OK: source-derived inputs ${r.sourceInputsHash?.slice(0, 12)}…` : '  FAILED');
       return r.ok ? 0 : 1;

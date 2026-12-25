@@ -16,7 +16,7 @@ const corpus = (n) => offeredModules(Array.from({ length: n }, (_, i) => ({
 })), Y, null).modules;
 
 /**
- * @param {Record<string, { textHash: string, rowHash: string | null, ftsHash?: string }>} stored
+ * @param {Record<string, { textHash: string, rowHash: string | null, ftsHash: string }>} stored
  * @param {{ rowsPerModule?: number }} [o]
  * @returns {import('../scripts/ingest-core.mjs').AdminApi & { mutations: string[] }}
  */
@@ -75,17 +75,13 @@ describe('[PR13b #1] the FTS write charge follows what the 0006 FTS triggers wat
     expect(result.rowsCharged).toBeLessThanOrEqual(DEFAULTS.writeBudget);
   });
 
-  it('a changed title or description is still charged the FTS update; a Worker without ftsHash falls back to text_hash', async () => {
+  it('a changed title or description is still charged the FTS update', async () => {
     const modules = corpus(100);
     const stored = await productionHashes(modules);
     stored[modules[0].code].ftsHash = 'something else';
     const text = DEFAULTS.writesPerUpdate + DEFAULTS.ftsWritesPerTextChange;
     const one = await runIngest({ modules, facetsBody, api: stubApi(stored), options: { force: true, batchSize: 100 }, sleep: async () => {} });
     expect(one.rowsCharged).toBe(Math.ceil(99 * DEFAULTS.writesPerUpdate + text));
-
-    const old = Object.fromEntries(Object.entries(stored).map(([c, { textHash, rowHash }]) => [c, { textHash, rowHash }]));
-    const fallback = await runIngest({ modules, facetsBody, api: stubApi(old), options: { force: true, batchSize: 100 }, sleep: async () => {} });
-    expect(fallback.rowsCharged).toBe(Math.ceil(100 * text));
   });
 });
 
@@ -257,6 +253,57 @@ describe('[PR13d #2] an abort signal stops the run between requests, every sent 
       options: { batchSize: 50, signal: controller.signal, waitTimeoutMs: 600_000, waitIntervalMs: 5_000 }, sleep: async (ms) => { t += ms; }, now: () => t });
     expect(result.status).toBe('interrupted');
     expect(polls).toBe(2);
+  });
+});
+
+describe('a stopped --force run says how to resume without losing or repeating modules', () => {
+  /**
+   * @param {{ failAt?: string, abortAt?: string, processed?: boolean }} o
+   * @param {import('../scripts/ingest-core.mjs').IngestOptions} options
+   */
+  const forced = async ({ failAt, abortAt, processed = true }, options) => {
+    const modules = corpus(300);
+    const base = stubApi({ ...await productionHashes(modules), ZZ9999: { textHash: 't', rowHash: null, ftsHash: 'f' } });
+    const controller = new AbortController();
+    /** @type {Set<string>} */
+    const stored = new Set();
+    const api = {
+      ...base,
+      get: async (/** @type {string} */ path) => (path === '/admin/vectorize' && !processed ? { status: 200, body: {} } : base.get(path)),
+      post: async (/** @type {string} */ path, /** @type {unknown} */ body) => {
+        const codes = (/** @type {any} */ (body).modules ?? []).map((/** @type {{ code: string }} */ m) => m.code);
+        if (abortAt && codes.includes(abortAt)) controller.abort();
+        if (failAt && codes.includes(failAt)) return { status: 400, body: {} };
+        for (const c of codes) stored.add(c);
+        return path === '/admin/delete' ? { status: 200, body: { deleted: 1 } } : base.post(path, body);
+      },
+    };
+    const result = await runIngest({ modules, facetsBody, api, sleep: async () => {},
+      options: { force: true, concurrency: 1, waitTimeoutMs: 0, signal: controller.signal, ...options } });
+    const lost = modules.filter((m) => !stored.has(m.code) && m.code < (result.resumeFrom ?? '~'));
+    return { result, lost };
+  };
+
+  it.each([
+    ['budget', { failAt: 'AA1060' }, { writeBudget: 900 }],
+    ['interrupted', { failAt: 'AA1060', abortAt: 'AA1110' }, {}],
+    ['failed', { failAt: 'AA1060' }, {}],
+  ])('%s after a failed batch: resumes from the failed batch, and says that it failed', async (status, stub, options) => {
+    const { result, lost } = await forced(stub, options);
+    expect(result).toMatchObject({ status, failed: 50, resumeFrom: 'AA1050' });
+    expect(lost).toEqual([]);
+    expect(result.message).toMatch(/50 (modules )?failed/);
+    expect(result.message).toContain('the same command with --from AA1050');
+    expect(result.message).not.toContain('hash skip');
+  });
+
+  it.each([
+    ['budget', {}, { writeBudget: 1655 }],
+    ['wait-timeout', { processed: false }, {}],
+  ])('%s once every module is stored: rerun without --force, which would send them all again', async (status, stub, options) => {
+    const { result } = await forced(stub, options);
+    expect(result).toMatchObject({ status, upserted: 300, resumeFrom: null });
+    expect(result.message).toContain('the same command without --force or --from');
   });
 });
 

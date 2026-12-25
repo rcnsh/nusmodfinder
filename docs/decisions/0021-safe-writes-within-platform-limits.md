@@ -43,6 +43,9 @@ statement, vectors per call, topK, model input, timeouts, cached responses.
 - `fileStateStore` writes the pending-mutation file through a temp file unique to each write.
   Concurrent writes may overwrite each other (the run lock keeps two ingests apart), but none may
   fail or leave a temp file behind.
+- The ingest command ignores write errors on stdout and stderr: closing the terminal sends SIGHUP and
+  makes every later write fail, and that error would kill the graceful stop before it records its
+  mutation ids and releases the lock.
 - The deletions a D1-only step 4 leaves in `.data/d1-only-deletes.json` are not trusted to be
   complete: a budget stop and resume, a clean rerun or a retried delete all lose codes. The later
   steps (the Vectorize standby) derive the deletions from D1.
@@ -62,7 +65,8 @@ statement, vectors per call, topK, model input, timeouts, cached responses.
   the response before setting any.
 
 ## Consequences
-- A failed or interrupted run is recovered by rerunning the same command; no step needs a manual
+- A failed or interrupted run is recovered by rerunning the same command (a `--force` run, with the
+  `--from` it prints, since `--force` ignores the hash skip); no step needs a manual
   repair of D1 or Vectorize first.
 - A change to `normalise()`, to the columns D1 stores or to these limits' call sites has to keep
   the rules above, or the hash skip, the deletes or the chunking go quietly wrong.

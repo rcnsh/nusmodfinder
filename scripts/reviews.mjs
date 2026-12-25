@@ -2,7 +2,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DEFAULT_ACAD_YEAR } from './lib.mjs';
+import { DEFAULT_ACAD_YEAR, MODULE_CODE_RE } from './lib.mjs';
 import { startRun } from './run-record.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -19,7 +19,6 @@ export const MODEL = 'claude-haiku-5-5';
 const CHUNK = 100;
 const PRICE = { input: 0.1, cacheWrite: 0.2, output: 0.5 };
 export const HALF_LIFE = 3;
-export const CODE_RE = /^[A-Z]{2,4}\d{4}[A-Z]{0,3}$/;
 
 const score = { anyOf: [{ type: 'integer', enum: [1, 2, 3, 4, 5] }, { type: 'null' }] };
 export const OUTPUT_SCHEMA = {
@@ -84,8 +83,8 @@ const readJsonl = (file) => {
  * @returns {string | null}
  */
 export function codeOf(t) {
-  const code = t.ident.find((i) => CODE_RE.test(i)) ?? t.link.match(/\/(?:modules|courses)\/([A-Z0-9]+)/)?.[1];
-  return code && CODE_RE.test(code) ? code : null;
+  const code = t.ident.find((i) => MODULE_CODE_RE.test(i)) ?? t.link.match(/\/(?:modules|courses)\/([A-Z0-9]+)/)?.[1];
+  return code && MODULE_CODE_RE.test(code) ? code : null;
 }
 
 /**
@@ -150,11 +149,12 @@ export function aggregate(scored, postOf, currentYear) {
   const dated = [];
   const ordered = [...scored].sort((a, b) => (postOf.get(a.id)?.createdAt ?? '').localeCompare(postOf.get(b.id)?.createdAt ?? ''));
   for (const c of ordered) {
-    if (!c.is_review || c.overall === null) continue;
-    const key = (postOf.get(c.id)?.text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 200) || `id:${c.id}`;
+    const post = postOf.get(c.id);
+    if (!post || !c.is_review || c.overall === null) continue;
+    const key = post.text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 200) || `id:${c.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const year = reviewYear(c, postOf.get(c.id)?.createdAt, currentYear);
+    const year = reviewYear(c, post.createdAt, currentYear);
     if (year !== null) dated.push({ c, year });
   }
   if (!dated.length) return null;
@@ -337,7 +337,6 @@ async function scoreAll(argv) {
 function build() {
   const threads = readJsonl(join(CRAWL, 'threads.jsonl'));
   const posts = /** @type {Post[]} */ (readJsonl(join(CRAWL, 'posts.jsonl')));
-  const postOf = new Map(posts.map((p) => [p.id, p]));
   const byCourse = postsByCourse(threads, posts);
   /** @type {Map<string, Scored[]>} */
   const scored = new Map();
@@ -349,10 +348,10 @@ function build() {
   /** @type {Record<string, CourseReviews>} */
   const courses = {};
   let unscored = 0;
-  for (const code of [...byCourse.keys()].sort()) {
+  for (const [code, live] of [...byCourse].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const s = scored.get(code) ?? [];
-    unscored += (byCourse.get(code) ?? []).filter((p) => !s.some((c) => c.id === p.id)).length;
-    const r = aggregate(s, postOf, currentYear);
+    unscored += live.filter((p) => !s.some((c) => c.id === p.id)).length;
+    const r = aggregate(s, new Map(live.map((p) => [p.id, p])), currentYear);
     if (r) courses[code] = r;
   }
   const head = { schema: SCHEMA_ID, source: `NUSMods comments (Disqus forum ${FORUM})`, model: MODEL, halfLifeYears: HALF_LIFE };

@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { encodeKeywordIndex } from '../src/keyword-index.js';
-import { assertProductionCorpus, corpusDataVersion, productionModules } from './build-vocabulary.mjs';
+import { corpusDataVersion, corpusModules } from './build-vocabulary.mjs';
+import { builderMain } from './builder.mjs';
 import { ftsPostings } from './fts-postings.mjs';
-import { loadPinnedCorpus } from './pinned-corpus.mjs';
 import { writeShim } from './vectors-manifest.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -28,13 +26,7 @@ async function keywordIndexBytes(modules, corpus) {
 }
 
 /** @param {'production' | 'pinned' | 'fixture'} corpus */
-export async function build(corpus) {
-  if (corpus === 'fixture') return keywordIndexBytes(JSON.parse(await readFile(join(ROOT, 'test/fixtures/corpus.json'), 'utf8')).modules, 'fixture');
-  if (corpus === 'pinned') return keywordIndexBytes((await loadPinnedCorpus()).modules, 'pinned');
-  const modules = await productionModules();
-  await assertProductionCorpus(modules);
-  return keywordIndexBytes(modules, 'production');
-}
+export const build = async (corpus) => keywordIndexBytes(await corpusModules(corpus), corpus);
 
 /** @param {string} path @param {Uint8Array} bytes */
 async function write(path, bytes) {
@@ -51,26 +43,7 @@ export async function writeProductionKeywordIndex(modules) {
 
 export const pinnedKeywordIndexPath = async () => write(join(ROOT, '.data/keywords/keyword-index-pinned.bin'), await build('pinned'));
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { corpus: { type: 'string' }, check: { type: 'boolean' } } });
-  const corpus = values.corpus;
-  if (corpus !== 'production' && corpus !== 'fixture') {
-    console.error('usage: node scripts/build-keyword-index.mjs --corpus production|fixture [--check]');
-    process.exit(1);
-  }
-  try {
-    const bytes = await build(corpus);
-    const path = join(ROOT, OUTPUTS[corpus]);
-    if (values.check) {
-      const fresh = existsSync(path) && Buffer.compare(await readFile(path), bytes) === 0;
-      if (!fresh) { console.error(`${OUTPUTS[corpus]} is out of date (node scripts/build-keyword-index.mjs --corpus ${corpus})`); process.exitCode = 1; }
-      else console.log(`${OUTPUTS[corpus]} is up to date`);
-    } else {
-      await write(path, bytes);
-      console.log(`wrote ${OUTPUTS[corpus]}: ${bytes.length} bytes`);
-    }
-  } catch (err) {
-    console.error(`build-keyword-index: ${/** @type {Error} */ (err).message}`);
-    process.exitCode = 1;
-  }
-}
+await builderMain(import.meta.url, {
+  build, outputs: OUTPUTS, write,
+  summary: (bytes) => `${bytes.length} bytes`,
+});
