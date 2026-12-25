@@ -1,5 +1,5 @@
 // @ts-check
-import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,9 +87,26 @@ describe('ledger', () => {
   });
 });
 
-describe('ledger tampering', () => {
-  const row = { date: '2026-11-04', set: 'holdout', commit: 'abc1234', variant: 'v', baseline: 'v0', verdict: 'fail', ndcg: '+0.000 [0.000, 0.000]', p5: '+0.000 [0.000, 0.000]' };
+const row = { date: '2026-11-04', set: 'holdout', commit: 'abc1234', variant: 'v', baseline: 'v0', verdict: 'fail', ndcg: '+0.000 [0.000, 0.000]', p5: '+0.000 [0.000, 0.000]' };
 
+/** @param {string} name @param {number} looksTaken */
+async function ledgerRepo(name, looksTaken) {
+  const repo = join(dir, name);
+  const git = (/** @type {string[]} */ ...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return r.stdout.trim();
+  };
+  await mkdir(join(repo, 'eval'), { recursive: true });
+  git('init', '-q');
+  const path = join(repo, 'eval', 'holdout-ledger.md');
+  for (let i = 0; i < looksTaken; i++) await appendLook(path, row);
+  git('add', '.');
+  git('commit', '-qm', 'looks');
+  return { git, path, opts: { repo } };
+}
+
+describe('ledger tampering', () => {
   it('counts every table row however it is spaced', async () => {
     const path = join(dir, 'spaced.md');
     for (let i = 0; i < 14; i++) await appendLook(path, row);
@@ -112,20 +129,7 @@ describe('ledger tampering', () => {
   });
 
   it('refuses when the ledger has fewer rows than HEAD or origin/main, or is missing while git has it', async () => {
-    const repo = join(dir, 'repo');
-    const git = (/** @type {string[]} */ ...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
-      if (r.status !== 0) throw new Error(r.stderr);
-      return r.stdout.trim();
-    };
-    const { mkdir } = await import('node:fs/promises');
-    await mkdir(join(repo, 'eval'), { recursive: true });
-    git('init', '-q');
-    const path = join(repo, 'eval', 'holdout-ledger.md');
-    for (let i = 0; i < 5; i++) await appendLook(path, row);
-    git('add', '.');
-    git('commit', '-qm', 'five looks');
-    const opts = { repo };
+    const { git, path, opts } = await ledgerRepo('repo', 5);
     expect(await assertLookAllowed(path, 'holdout', 12, opts)).toBe(5);
 
     const text = await readFile(path, 'utf8');
@@ -231,8 +235,6 @@ describe('embedding keys and token estimates', () => {
 });
 
 describe('ledger concurrency', () => {
-  const row = { date: '2026-11-04', set: 'holdout', commit: 'abc1234', variant: 'v', baseline: 'v0', verdict: 'fail', ndcg: '+0.000 [0.000, 0.000]', p5: '+0.000 [0.000, 0.000]' };
-
   it('three parallel looks from 11 rows: one is recorded, two are refused', async () => {
     const path = join(dir, 'parallel.md');
     for (let i = 0; i < 11; i++) await appendLook(path, row);
@@ -302,23 +304,8 @@ describe('ledger concurrency', () => {
 });
 
 describe('ledger edits and lock ownership', () => {
-  const row = { date: '2026-11-04', set: 'holdout', commit: 'abc1234', variant: 'v', baseline: 'v0', verdict: 'fail', ndcg: '+0.000 [0.000, 0.000]', p5: '+0.000 [0.000, 0.000]' };
-
   it('moving committed holdout rows to another known set is refused', async () => {
-    const repo = join(dir, 'repo-sets');
-    const git = (/** @type {string[]} */ ...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
-      if (r.status !== 0) throw new Error(r.stderr);
-      return r.stdout.trim();
-    };
-    const { mkdir } = await import('node:fs/promises');
-    await mkdir(join(repo, 'eval'), { recursive: true });
-    git('init', '-q');
-    const path = join(repo, 'eval', 'holdout-ledger.md');
-    for (let i = 0; i < 12; i++) await appendLook(path, row);
-    git('add', '.');
-    git('commit', '-qm', 'twelve looks');
-    const opts = { repo };
+    const { path, opts } = await ledgerRepo('repo-sets', 12);
     await expect(assertLookAllowed(path, 'holdout', 12, opts)).rejects.toMatchObject({ name: 'LookLimitError' });
     const committed = await readFile(path, 'utf8');
     for (const other of ['selftest', 'test']) {

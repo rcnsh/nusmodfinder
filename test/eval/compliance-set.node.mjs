@@ -66,8 +66,7 @@ const compliant = (m, parse, filters = {}) => {
  * @param {{ ranker: { base: any, cand: any } }} o
  */
 export function syntheticSet(set, o) {
-  const all = [...PARSED.map((p) => ({ id: p.id, text: p.text, filters: p.filters, shapes: p.shapes, persona: 'p-cs' })), ...UNPARSED.map((u) => ({ id: u.id, text: u.text, shapes: ['topical'], persona: 'p-cs' }))];
-  const queries = all.map((q) => (/** @type {any} */ (q).filters ? q : { id: q.id, text: q.text, shapes: q.shapes, persona: q.persona }));
+  const queries = [...PARSED.map((p) => ({ id: p.id, text: p.text, filters: p.filters, shapes: p.shapes, persona: 'p-cs' })), ...UNPARSED.map((u) => ({ id: u.id, text: u.text, shapes: ['topical'], persona: 'p-cs' }))];
   /** @type {any[]} */
   const modules = [];
   /** @type {Record<string, { judgments: Record<string, number> }>} */

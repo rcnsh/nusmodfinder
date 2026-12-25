@@ -81,46 +81,44 @@ describe('eval:count --route', () => {
 });
 
 describe('eval:representatives --route', () => {
-  /** @param {Record<string, string[]>} candLists */
-  async function fixtureSet(candLists) {
+  async function fixtureSet() {
     const dir = join(tmp, `fixture-${++sets}`);
     await mkdir(join(dir, 'runs'), { recursive: true });
     for (const f of ['queries.json', 'corpus.json']) await cp(join(REPO, 'eval', 'fixtures', f), join(dir, f));
     const queries = JSON.parse(await readFile(join(dir, 'queries.json'), 'utf8')).queries;
     const corpus = JSON.parse(await readFile(join(dir, 'corpus.json'), 'utf8'));
     const qsha = createHash('sha256').update(JSON.stringify(queries)).digest('hex');
-    /** @param {string} variant @param {Record<string, string[]>} lists */
-    const stored = (variant, lists) => ({
+    const stored = (/** @type {string} */ variant) => ({
       variant, config: { mode: 'hybrid', filters: true, strip: ['ng'] }, queries: { sha256: qsha },
       corpus: { moduleInfoSha256: corpus.source?.moduleInfoSha256 ?? 'n/a' },
-      results: Object.fromEntries(queries.map((/** @type {{ id: string }} */ q) => [q.id, { status: 200, codes: lists[q.id] ?? [] }])),
+      results: Object.fromEntries(queries.map((/** @type {{ id: string }} */ q) => [q.id, { status: 200, codes: [] }])),
     });
-    await writeFile(join(dir, 'runs', 'shipped.json'), JSON.stringify(stored('shipped', {})));
-    await writeFile(join(dir, 'runs', 'cand.json'), JSON.stringify(stored('cand', candLists)));
+    await writeFile(join(dir, 'runs', 'shipped.json'), JSON.stringify(stored('shipped')));
+    await writeFile(join(dir, 'runs', 'cand.json'), JSON.stringify(stored('cand')));
     return { dir, first: queries[0].id };
   }
 
   it('writes a row with the route when the check passes', async () => {
-    const { dir } = await fixtureSet({});
+    const { dir } = await fixtureSet();
     const r = node('representatives.mjs', ['--set', 'fixture', '--set-dir', dir, '--run', 'cand', '--baseline', 'shipped', '--route', 'representative-only']);
     expect(r.code).toBe(0);
     expect(await rows(dir)).toEqual([{ date: today(), set: 'fixture', kind: 'representatives', run: 'cand vs shipped', count: '0', route: 'representative-only' }]);
   });
 
   it('writes nothing when the check fails, and nothing without --route', async () => {
-    const failing = await fixtureSet({});
+    const failing = await fixtureSet();
     const cand = JSON.parse(await readFile(join(failing.dir, 'runs', 'cand.json'), 'utf8'));
     cand.results[failing.first] = { status: 500, codes: [] };
     await writeFile(join(failing.dir, 'runs', 'cand.json'), JSON.stringify(cand));
     expect(node('representatives.mjs', ['--set', 'fixture', '--set-dir', failing.dir, '--run', 'cand', '--baseline', 'shipped', '--route', 'representative-only']).code).toBe(1);
     expect(await rows(failing.dir)).toEqual([]);
-    const plain = await fixtureSet({});
+    const plain = await fixtureSet();
     expect(node('representatives.mjs', ['--set', 'fixture', '--set-dir', plain.dir, '--run', 'cand', '--baseline', 'shipped']).code).toBe(0);
     expect(await rows(plain.dir)).toEqual([]);
   });
 
   it('refuses a route ADR 0003 does not name', async () => {
-    const { dir } = await fixtureSet({});
+    const { dir } = await fixtureSet();
     const r = node('representatives.mjs', ['--set', 'fixture', '--set-dir', dir, '--run', 'cand', '--baseline', 'shipped', '--route', 'trust-me']);
     expect(r.code).toBe(1);
     expect(await rows(dir)).toEqual([]);

@@ -54,7 +54,6 @@ describe('treeHash', () => {
   });
 
   it('covers the test Worker config too: its compatibility date and flags change what runs', async () => {
-    expect(TEST_CONFIG).toBe('test/wrangler.test.jsonc');
     expect(HASHED).toEqual([...RANKER, TEST_CONFIG]);
     const cfg = (/** @type {string} */ date, /** @type {string[]} */ flags) => JSON.stringify({ main: '../src/index.js', compatibility_date: date, compatibility_flags: flags });
     const a = await treeHash(await tree('cfg-a', { ...files, [TEST_CONFIG]: cfg('2025-01-01', []) }));

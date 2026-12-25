@@ -34,6 +34,7 @@ describe('rankerCorrector', () => {
     expect(c.file.corpus).toBe('eval');
     expect(c.file.documents).toBe(fixture.modules.length);
     expect(c.corrected('  Machine   Learning ')).toBeNull();
+    expect(c.corrected('machne learning')).toBe('machine learning');
   });
 
   it('writes the run vocabulary over data/vocabulary.json in the workspace, never the production one', async () => {

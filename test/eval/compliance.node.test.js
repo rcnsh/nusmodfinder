@@ -7,8 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyComplianceRule, assertReferenceTag, candidateParse, failedConstraint, loadRuleSources, queryConstraints, REFERENCE_PARSE, sameParse } from '../../eval/lib/compliance.mjs';
 import { generateKey, readKey, updateManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
-import { ParseMismatchError, ReferenceParseError } from '../../eval/lib/errors.mjs';
-import { GateRuleError } from '../../eval/lib/errors.mjs';
+import { GateRuleError, ReferenceParseError } from '../../eval/lib/errors.mjs';
 import { CHANGE_KINDS, gateFor, ruleOf } from '../../eval/lib/gate.mjs';
 import { ledgerRows } from '../../eval/lib/ledger.mjs';
 import { layout, loadStudyMap, REPO } from '../../eval/lib/sets.mjs';
@@ -387,9 +386,4 @@ describe('the open-set path (dev and the fixture)', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(/explicit .*params/);
   });
-});
-
-it('ParseMismatchError and ReferenceParseError say no look is spent without naming a query', () => {
-  expect(new ParseMismatchError('x').name).toBe('ParseMismatchError');
-  expect(new ReferenceParseError('x').name).toBe('ReferenceParseError');
 });

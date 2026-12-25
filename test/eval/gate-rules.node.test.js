@@ -1,6 +1,5 @@
 // @ts-check
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,11 +8,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateKey, readKey, updateManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
 import { ledgerRows } from '../../eval/lib/ledger.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
-import { HASHED, treeHash } from '../../eval/lib/workspace.mjs';
-import { archiveTree, rankerAt, SHIPPED_PIN } from './pins.node.mjs';
+import { copy, derived, runFile } from './derived.node.mjs';
+import { archiveTree, rankerAt, SHIPPED_PIN, TEST_SET_PIN } from './pins.node.mjs';
+
+/** @typedef {import('./derived.node.mjs').Derived} Derived */
 
 const CLI = join(REPO, 'eval', 'cli.mjs');
-const PINNED_SHA = '5c5cce441bd33c8f66bb2857e4d7f5584cbc20ed';
 
 /** @type {string} */
 let tmp;
@@ -22,86 +22,21 @@ let keyFile;
 /** @type {Buffer} */
 let key;
 let v0Tree = '';
-/** @type {string} */
-let corpusSha;
 
 beforeAll(async () => {
   tmp = await mkdtemp(join(tmpdir(), 'vnm-gate-rules-'));
   keyFile = await generateKey(join(tmp, 'throwaway.key'));
   key = await readKey(keyFile);
-  const archive = join(tmp, 'eval-v0-archive');
-  await mkdir(archive, { recursive: true });
-  const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `eval-v0:${p}`], { cwd: REPO }).status === 0);
-  const tar = spawnSync('git', ['archive', '--format=tar', 'eval-v0', '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
-  expect(tar.status).toBe(0);
-  expect(spawnSync('tar', ['-x', '-C', archive], { input: tar.stdout }).status).toBe(0);
-  v0Tree = await treeHash(archive);
+  v0Tree = await archiveTree(TEST_SET_PIN.sha);
   holdoutTree = await archiveTree(SHIPPED_PIN.sha);
-  corpusSha = JSON.parse(await readFile(join(REPO, 'eval', 'groups.json'), 'utf8')).corpus.moduleInfoSha256;
 });
 afterAll(async () => { await rm(tmp, { recursive: true, force: true }); });
 
-const pinnedRanker = () => ({ ref: 'eval-v0', sha: PINNED_SHA, dirty: false, treeHash: v0Tree, runner: { sha: PINNED_SHA, dirty: false } });
+const pinnedRanker = () => rankerAt(TEST_SET_PIN, v0Tree);
 let holdoutTree = '';
 const holdoutRanker = () => rankerAt(SHIPPED_PIN, holdoutTree);
 const candRanker = () => ({ ref: 'WORKTREE', sha: 'c'.repeat(40), dirty: false, treeHash: 'd'.repeat(64), runner: { sha: 'c'.repeat(40), dirty: false } });
 
-const GRADES = [2, 2, 1, 1, 1, 0, 0, 0, 0, 0];
-const ANSWERABLE = 12;
-const TAGGED = 4;
-const UNSCORED = 4;
-
-async function derived() {
-  const dev = JSON.parse(await readFile(join(REPO, 'eval', 'dev', 'queries.json'), 'utf8'));
-  const picked = dev.queries.slice(0, ANSWERABLE + TAGGED + UNSCORED);
-  const kind = (/** @type {number} */ i) => (i < ANSWERABLE ? 'answerable' : i < ANSWERABLE + TAGGED ? 'tagged' : 'unscored');
-  const queries = picked.map((/** @type {any} */ q, /** @type {number} */ i) => ({
-    id: q.id, text: q.text, persona: q.persona, shapes: [kind(i) === 'tagged' ? 'noanswer' : 'topical'],
-  }));
-  const querySet = { schema: 'vnm-eval-queries/1', set: 'x', version: 'derived-v1', queries };
-  /** @type {Record<string, string[]>} */
-  const ranked = {};
-  /** @type {Record<string, { judgments: Record<string, number> }>} */
-  const judged = {};
-  queries.forEach((/** @type {any} */ q, /** @type {number} */ i) => {
-    const n = kind(i) === 'answerable' ? GRADES.length : 3;
-    ranked[q.id] = Array.from({ length: n }, (_, r) => `ZZ${String(i).padStart(2, '0')}R${r}`);
-    judged[q.id] = { judgments: Object.fromEntries(ranked[q.id].map((c, r) => [c, kind(i) === 'answerable' ? GRADES[r] : 0])) };
-  });
-  judged[queries[ANSWERABLE].id].judgments.ZZTAGGED = 2;
-  const qrels = { schema: 'vnm-eval-qrels/1', set: 'x', version: 'qrels-derived-v1', corpus: { moduleInfoSha256: corpusSha }, groups: [], queries: judged };
-  const ids = queries.map((/** @type {any} */ q) => q.id);
-  return {
-    querySet, qrels, ranked,
-    answerable: ids.slice(0, ANSWERABLE),
-    tagged: ids.slice(ANSWERABLE, ANSWERABLE + TAGGED),
-    unscored: ids.slice(ANSWERABLE + TAGGED),
-    primary: [...ids.slice(0, ANSWERABLE), ids[ANSWERABLE]],
-  };
-}
-/** @typedef {Awaited<ReturnType<typeof derived>>} Derived */
-
-/**
- * @param {any} querySet
- * @param {string} variant
- * @param {string} set
- * @param {any} ranker
- * @param {Record<string, string[]>} codes
- * @param {Record<string, number>} [status]
- */
-function runFile(querySet, variant, set, ranker, codes, status = {}) {
-  return {
-    schema: 'vnm-eval-run/1', variant, set, ranker,
-    corpus: { moduleInfoSha256: corpusSha },
-    queries: { version: querySet.version, sha256: createHash('sha256').update(JSON.stringify(querySet.queries)).digest('hex'), count: querySet.queries.length },
-    config: { mode: 'hybrid', filters: true },
-    results: Object.fromEntries(Object.entries(codes).map(([id, c]) => [id, status[id] ? { status: status[id], codes: [] } : { status: 200, codes: c }])),
-    docs: {},
-  };
-}
-
-/** @param {Record<string, string[]>} codes */
-const copy = (codes) => Object.fromEntries(Object.entries(codes).map(([id, c]) => [id, [...c]]));
 const smallLoss = (/** @type {Derived} */ d) => {
   const c = copy(d.ranked);
   const id = d.answerable[0];
@@ -114,12 +49,9 @@ const bigLoss = (/** @type {Derived} */ d) => {
   return c;
 };
 
-/**
- * @param {string[]} args
- * @param {{ cli?: string }} [options]
- */
-function cli(args, options = {}) {
-  const r = spawnSync(process.execPath, [options.cli ?? CLI, ...args], { cwd: REPO, encoding: 'utf8', env: { ...process.env, VNM_HOLDOUT_KEY_FILE: keyFile, FORCE_COLOR: '0' } });
+/** @param {string[]} args */
+function cli(args) {
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: REPO, encoding: 'utf8', env: { ...process.env, VNM_HOLDOUT_KEY_FILE: keyFile, FORCE_COLOR: '0' } });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 /** @param {string} path */
@@ -133,12 +65,12 @@ const rowsOf = async (path) => (existsSync(path) ? ledgerRows(await readFile(pat
 async function devSet(name, cand, options = {}) {
   const dir = join(tmp, name);
   await mkdir(dir, { recursive: true });
-  const d = await derived();
+  const d = derived();
   options.prep?.(d);
   await writeFile(join(dir, 'queries.json'), JSON.stringify({ ...d.querySet, set: 'fixture' }));
   await writeFile(join(dir, 'qrels.json'), JSON.stringify({ ...d.qrels, set: 'fixture' }));
   await writeFile(join(dir, 'base.json'), JSON.stringify(runFile(d.querySet, 'base', 'fixture', pinnedRanker(), copy(d.ranked))));
-  await writeFile(join(dir, 'cand.json'), JSON.stringify(runFile(d.querySet, 'cand', 'fixture', candRanker(), cand(d), options.candStatus?.(d))));
+  await writeFile(join(dir, 'cand.json'), JSON.stringify(runFile(d.querySet, 'cand', 'fixture', candRanker(), cand(d), { status: options.candStatus?.(d) })));
   const report = (/** @type {string[]} */ extra = []) => cli(['report', '--set', 'fixture', '--set-dir', dir, '--run', join(dir, 'cand.json'), '--baseline', join(dir, 'base.json'), ...extra]);
   return { dir, d, report };
 }
@@ -230,16 +162,15 @@ describe('change kind answerable-floor (dev only)', () => {
 
 /**
  * @param {string} name
- * @param {string} as
  * @param {(d: Derived) => Record<string, string[]>} cand
  */
-async function encSet(name, as, cand) {
+async function encSet(name, cand) {
   const dir = join(tmp, name);
-  const d = await derived();
-  await writeEncryptedJson(join(dir, 'queries.json.enc'), { ...d.querySet, set: as }, key, as);
-  await writeEncryptedJson(join(dir, 'qrels.json.enc'), { ...d.qrels, set: as }, key, as);
-  await writeEncryptedJson(join(dir, 'runs', 'run-base.json.enc'), runFile(d.querySet, 'base', as, as === 'test' ? pinnedRanker() : holdoutRanker(), copy(d.ranked)), key, as);
-  await writeEncryptedJson(join(dir, 'runs', 'run-cand.json.enc'), runFile(d.querySet, 'cand', as, candRanker(), cand(d)), key, as);
+  const d = derived();
+  await writeEncryptedJson(join(dir, 'queries.json.enc'), { ...d.querySet, set: 'selftest' }, key, 'selftest');
+  await writeEncryptedJson(join(dir, 'qrels.json.enc'), { ...d.qrels, set: 'selftest' }, key, 'selftest');
+  await writeEncryptedJson(join(dir, 'runs', 'run-base.json.enc'), runFile(d.querySet, 'base', 'selftest', holdoutRanker(), copy(d.ranked)), key, 'selftest');
+  await writeEncryptedJson(join(dir, 'runs', 'run-cand.json.enc'), runFile(d.querySet, 'cand', 'selftest', candRanker(), cand(d)), key, 'selftest');
   await updateManifest(dir);
   return { dir, d };
 }
@@ -249,7 +180,7 @@ describe('the self-test set (holdout rules, its own ledger)', () => {
   const report = (dir, extra = []) => cli(['report', '--set', 'selftest', '--set-dir', dir, '--run', 'cand', '--baseline', 'base', ...extra]);
 
   it('a verdict gives the unscored count and no id', async () => {
-    const { dir, d } = await encSet('enc-unscored', 'selftest', (x) => copy(x.ranked));
+    const { dir, d } = await encSet('enc-unscored', (x) => copy(x.ranked));
     const r = report(dir);
     expect(r.stderr).toBe('');
     const lines = r.stdout.trimEnd().split('\n');
@@ -260,7 +191,7 @@ describe('the self-test set (holdout rules, its own ledger)', () => {
   });
 
   it.each([['no-loss'], ['answerable-floor']])('refuses --change-kind %s before any look', async (kind) => {
-    const { dir } = await encSet(`enc-${kind}`, 'selftest', (x) => copy(x.ranked));
+    const { dir } = await encSet(`enc-${kind}`, (x) => copy(x.ranked));
     const r = report(dir, ['--change-kind', kind]);
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(new RegExp(`^eval: --change-kind ${kind} is a dev screen only`));
@@ -268,7 +199,7 @@ describe('the self-test set (holdout rules, its own ledger)', () => {
   });
 
   it('refuses --exempt before any look', async () => {
-    const { dir } = await encSet('enc-exempt', 'selftest', (x) => copy(x.ranked));
+    const { dir } = await encSet('enc-exempt', (x) => copy(x.ranked));
     await writeFile(join(tmp, 'enc-exempt.json'), '[]');
     const r = report(dir, ['--change-kind', 'no-loss', '--exempt', join(tmp, 'enc-exempt.json')]);
     expect(r.code).toBe(1);

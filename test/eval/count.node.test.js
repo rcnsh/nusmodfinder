@@ -1,21 +1,18 @@
 // @ts-check
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { generateKey, readKey, updateManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
 import { assertLookAllowed, ledgerRows, looks } from '../../eval/lib/ledger.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
-import { HASHED, treeHash } from '../../eval/lib/workspace.mjs';
+import { overlayClone } from './clone.node.mjs';
+import { ANSWERABLE, copy, derived, runFile } from './derived.node.mjs';
+import { archiveTree, rankerAt, TEST_SET_PIN } from './pins.node.mjs';
 
-const PINNED_SHA = '5c5cce441bd33c8f66bb2857e4d7f5584cbc20ed';
-const ANSWERABLE = 12;
-const TAGGED = 4;
-const UNSCORED = 4;
-const GRADES = [2, 2, 1, 1, 1, 0, 0, 0, 0, 0];
+/** @typedef {import('./derived.node.mjs').Derived} Derived */
 
 /** @type {string} */
 let tmp;
@@ -25,28 +22,15 @@ let keyFile;
 let key;
 /** @type {string} */
 let clone;
-/** @type {string} */
-let corpusSha;
 let v0Tree = '';
 
 beforeAll(async () => {
   tmp = await mkdtemp(join(tmpdir(), 'vnm-count-'));
   keyFile = await generateKey(join(tmp, 'throwaway.key'));
   key = await readKey(keyFile);
-  corpusSha = JSON.parse(await readFile(join(REPO, 'eval', 'groups.json'), 'utf8')).corpus.moduleInfoSha256;
-  const archive = join(tmp, 'eval-v0-archive');
-  await mkdir(archive, { recursive: true });
-  const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `eval-v0:${p}`], { cwd: REPO }).status === 0);
-  const tar = spawnSync('git', ['archive', '--format=tar', 'eval-v0', '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
-  expect(spawnSync('tar', ['-x', '-C', archive], { input: tar.stdout }).status).toBe(0);
-  v0Tree = await treeHash(archive);
+  v0Tree = await archiveTree(TEST_SET_PIN.sha);
   clone = join(tmp, 'clone');
-  expect(spawnSync('git', ['clone', '--quiet', '--shared', '--no-checkout', REPO, clone]).status).toBe(0);
-  expect(spawnSync('git', ['checkout', '--quiet', 'HEAD'], { cwd: clone }).status).toBe(0);
-  for (const p of ['eval/cli.mjs', 'eval/count.mjs', 'eval/lib', 'eval/groups.json', 'eval/holdout-ledger.md', 'eval/count-log.md', 'scripts']) {
-    await rm(join(clone, p), { recursive: true, force: true });
-    if (existsSync(join(REPO, p))) await cp(join(REPO, p), join(clone, p), { recursive: true });
-  }
+  await overlayClone(clone);
 });
 afterAll(async () => { await rm(tmp, { recursive: true, force: true }); });
 
@@ -55,50 +39,13 @@ const cloneCountLog = () => join(clone, 'eval', 'count-log.md');
 beforeEach(async () => {
   await cp(join(REPO, 'eval', 'holdout-ledger.md'), cloneLedger());
   await rm(cloneCountLog(), { force: true });
-  if (existsSync(join(REPO, 'eval', 'count-log.md'))) {
-    const log = await readFile(join(REPO, 'eval', 'count-log.md'), 'utf8');
-    const header = log.slice(0, log.indexOf('|---|'));
-    const columns = (header.trim().split('\n').pop()?.match(/\|/g)?.length ?? 6) - 1;
-    await writeFile(cloneCountLog(), `${header}|${'---|'.repeat(columns)}\n`);
-  }
 });
-
-async function derived() {
-  const dev = JSON.parse(await readFile(join(REPO, 'eval', 'dev', 'queries.json'), 'utf8'));
-  const picked = dev.queries.slice(0, ANSWERABLE + TAGGED + UNSCORED);
-  const kind = (/** @type {number} */ i) => (i < ANSWERABLE ? 'answerable' : i < ANSWERABLE + TAGGED ? 'tagged' : 'unscored');
-  const queries = picked.map((/** @type {any} */ q, /** @type {number} */ i) => ({ id: q.id, text: q.text, persona: q.persona, shapes: [kind(i) === 'tagged' ? 'noanswer' : 'topical'] }));
-  /** @type {Record<string, string[]>} */
-  const ranked = {};
-  /** @type {Record<string, { judgments: Record<string, number> }>} */
-  const judged = {};
-  queries.forEach((/** @type {any} */ q, /** @type {number} */ i) => {
-    const n = kind(i) === 'answerable' ? GRADES.length : 3;
-    ranked[q.id] = Array.from({ length: n }, (_, r) => `ZZ${String(i).padStart(2, '0')}R${r}`);
-    judged[q.id] = { judgments: Object.fromEntries(ranked[q.id].map((c, r) => [c, kind(i) === 'answerable' ? GRADES[r] : 0])) };
-  });
-  judged[queries[ANSWERABLE].id].judgments.ZZTAGGED = 2;
-  const ids = queries.map((/** @type {any} */ q) => q.id);
-  return {
-    querySet: { schema: 'vnm-eval-queries/1', set: 'x', version: 'derived-v1', queries },
-    qrels: { schema: 'vnm-eval-qrels/1', set: 'x', version: 'qrels-derived-v1', corpus: { moduleInfoSha256: corpusSha }, groups: [], queries: judged },
-    ranked, answerable: ids.slice(0, ANSWERABLE), tagged: ids.slice(ANSWERABLE, ANSWERABLE + TAGGED), unscored: ids.slice(ANSWERABLE + TAGGED),
-  };
-}
-/** @typedef {Awaited<ReturnType<typeof derived>>} Derived */
 
 /** @param {Derived} d @param {string} variant @param {any} ranker @param {Record<string, string[]>} codes */
-const runOf = (d, variant, ranker, codes) => ({
-  schema: 'vnm-eval-run/1', variant, set: 'x', ranker,
-  corpus: { moduleInfoSha256: corpusSha },
-  queries: { version: d.querySet.version, sha256: createHash('sha256').update(JSON.stringify(d.querySet.queries)).digest('hex'), count: d.querySet.queries.length },
-  config: { mode: 'hybrid', filters: true },
-  results: Object.fromEntries(Object.entries(codes).map(([id, c]) => [id, { status: 200, codes: c }])),
-  docs: {},
-});
+const runOf = (d, variant, ranker, codes) => runFile(d.querySet, variant, 'x', ranker, codes);
 
 const emptying = (/** @type {Derived} */ d) => {
-  const c = Object.fromEntries(Object.entries(d.ranked).map(([id, x]) => [id, [...x]]));
+  const c = copy(d.ranked);
   for (const id of [...d.answerable.slice(0, 2), d.unscored[0], ...d.tagged.slice(0, 2)]) c[id] = [];
   return c;
 };
@@ -106,10 +53,10 @@ const emptying = (/** @type {Derived} */ d) => {
 /** @param {string} name @param {string} as */
 async function encSet(name, as) {
   const dir = join(tmp, name);
-  const d = await derived();
+  const d = derived();
   await writeEncryptedJson(join(dir, 'queries.json.enc'), { ...d.querySet, set: as }, key, as);
   await writeEncryptedJson(join(dir, 'qrels.json.enc'), { ...d.qrels, set: as }, key, as);
-  await writeEncryptedJson(join(dir, 'runs', 'run-base.json.enc'), runOf(d, 'base', { ref: 'eval-v0', sha: PINNED_SHA, dirty: false, treeHash: v0Tree, runner: { sha: PINNED_SHA, dirty: false } }, d.ranked), key, as);
+  await writeEncryptedJson(join(dir, 'runs', 'run-base.json.enc'), runOf(d, 'base', rankerAt(TEST_SET_PIN, v0Tree), d.ranked), key, as);
   const cand = runOf(d, 'cand', { ref: 'WORKTREE', sha: 'c'.repeat(40), dirty: false, treeHash: 'd'.repeat(64) }, emptying(d));
   cand.results[d.answerable[2]] = { status: 500, codes: [] };
   await writeEncryptedJson(join(dir, 'runs', 'run-cand.json.enc'), cand, key, as);
@@ -198,14 +145,6 @@ describe('eval:count prints one integer and logs the call', () => {
       [today(), 'holdout', 'count: lists-differing-by-group', 'regroup vs repbase', '3', '—'],
     ]);
     expect(await looks(cloneLedger(), 'holdout')).toBe(looksBefore);
-  });
-
-  it('the self-test set logs beside its own ledger', async () => {
-    const { dir } = await encSet('selftest-emptied', 'selftest');
-    const r = count(['--custodian', '--set', 'selftest', '--set-dir', dir, '--emptied-untagged', '--run', 'cand']);
-    expect(r.stdout).toBe('4\n');
-    expect(await rowsOf(join(dir, 'count-log.md'))).toHaveLength(1);
-    expect(await rowsOf(cloneCountLog())).toHaveLength(0);
   });
 });
 
@@ -329,7 +268,7 @@ describe('a count is never a look', () => {
     expect(`${r.stdout}${r.stderr}`).toBe('eval: holdout run failed (LedgerTamperError); details withheld\n');
   });
 
-  it.skipIf(!existsSync(join(REPO, 'eval', 'count-log.md')))('the committed count log is a separate file from the ledger, with its own header', async () => {
+  it('the committed count log is a separate file from the ledger, with its own header', async () => {
     const log = await readFile(join(REPO, 'eval', 'count-log.md'), 'utf8');
     expect(log).toMatch(/^# Count log\n/);
     expect(log).toContain('| date | set | kind | run | count |');

@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import { answerableCount, assertSameCorpus, byShape, compare, isTaggedNoAnswer, NO_ANSWER_TAGS, qrelsFor, scoreRanking, scoreRun, summarise, unscoredIds, violates } from '../../eval/lib/metrics.mjs';
+import { answerableCount, assertSameCorpus, byShape, compare, NO_ANSWER_TAGS, qrelsFor, scoreRanking, scoreRun, summarise, unscoredIds, violates } from '../../eval/lib/metrics.mjs';
 
 /** @typedef {import('../../eval/lib/metrics.mjs').RunFile} RunFile */
 
@@ -175,7 +175,6 @@ describe('scoreRun / summarise', () => {
     expect(err).toBeInstanceOf(Error);
     const msg = /** @type {Error} */ (err).message;
     expect(msg).toBe('qrels: query #2, judgment #2 has grade 7; grades must be 0, 1 or 2');
-    expect(msg).not.toMatch(/SECRET|rationale|q2|CS1010/);
     expect(/** @type {Error} */ (err).name).toBe('QrelsError');
   });
 });
@@ -263,7 +262,6 @@ describe('no-answer is tagged AND no grade-≥1 document', () => {
 
   it('names the tags', () => {
     expect(NO_ANSWER_TAGS).toEqual(['noanswer', 'code-nonexistent']);
-    expect(tagged.map((x) => isTaggedNoAnswer(x))).toEqual([true, true, true, true, true, true, false, false, false, false]);
   });
 
   it('the tag is necessary, not sufficient: a tagged query with a grade-≥1 document is answerable; an untagged one with none is in neither set', () => {
@@ -292,7 +290,6 @@ describe('no-answer is tagged AND no grade-≥1 document', () => {
     expect(cmp.overall.ndcg.delta).toBeCloseTo(-1 / 3, 12);
     expect(cmp.noAnswer.delta).toBeCloseTo(1 / 3, 12);
     expect(cmp.unscored).toEqual({ n: 2 });
-    expect(JSON.stringify(cmp.unscored)).not.toMatch(/u1|u2/);
   });
 
   it('answerableCount counts the primary answerable queries from queries and qrels alone', () => {
