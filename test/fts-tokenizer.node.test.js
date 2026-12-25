@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { probeSeparators, render } from '../scripts/gen-fts-separators.mjs';
 import { ftsMatch, queryTokens } from '../src/fts-query.js';
+import { ftsTerms, rng } from './sqlite-fts.node.mjs';
 
 const read = (/** @type {string} */ p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 
@@ -16,28 +17,6 @@ function oldFtsMatch(query) {
   const tokens = all.filter((t) => !STOPWORDS.has(t));
   const used = tokens.length ? tokens : all;
   return used.length === 0 ? null : used.map((t) => `"${t}"`).join(' OR ');
-}
-
-function ftsTerms(/** @type {string[]} */ strings) {
-  const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'porter unicode61');
-           CREATE VIRTUAL TABLE v USING fts5vocab(t, 'instance');`);
-  const insert = db.prepare('INSERT INTO t(rowid, x) VALUES (?, ?)');
-  strings.forEach((s, i) => insert.run(i + 1, s));
-  /** @type {string[][]} */
-  const out = strings.map(() => []);
-  for (const r of db.prepare('SELECT doc, term FROM v ORDER BY doc, offset').all()) out[Number(r.doc) - 1].push(String(r.term));
-  db.close();
-  return out;
-}
-
-function rng(/** @type {number} */ seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 describe('the query tokeniser', () => {

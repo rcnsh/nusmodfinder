@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import headersFile from '../public/_headers';
 import { searchCacheKey } from '../src/search.js';
 import { createFakes } from './fakes.js';
+import { parseHeaders } from './headers-file.js';
 import { BASE, call, callJson, seed } from './helpers.js';
 
 /** @type {import('./fakes.js').Fakes} */
@@ -15,20 +16,6 @@ beforeAll(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/** @returns {Record<string, string>} */
-function headersRule() {
-  /** @type {Record<string, Record<string, string>>} */
-  const rules = {};
-  let path = '';
-  for (const line of headersFile.split('\n')) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    if (!/^\s/.test(line)) { path = line.trim(); rules[path] = {}; continue; }
-    const at = line.indexOf(':');
-    rules[path][line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return rules['/*'];
-}
 
 const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7';
 
@@ -46,7 +33,7 @@ describe('the 404 for a browser', () => {
   });
 
   it('carries public/_headers\' CSP, X-Frame-Options and X-Content-Type-Options, which Cloudflare applies only to assets', async () => {
-    const rule = headersRule();
+    const rule = parseHeaders(headersFile)['/*'];
     expect(rule['content-security-policy']).toContain("default-src 'none'");
     const res = await call('/no-such-page', { init: { headers: { accept: 'text/html' } } });
     expect(res.headers.get('content-security-policy')).toBe(rule['content-security-policy']);

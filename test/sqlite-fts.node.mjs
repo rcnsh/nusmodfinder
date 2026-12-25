@@ -2,21 +2,24 @@
 import { DatabaseSync } from 'node:sqlite';
 
 /**
- * @param {string[]} words
- * @returns {string[]}
+ * @param {string[]} strings
+ * @returns {string[][]}
  */
-export function sqliteTerms(words) {
+export function ftsTerms(strings) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'porter unicode61');
            CREATE VIRTUAL TABLE v USING fts5vocab(t, 'instance');`);
   const insert = db.prepare('INSERT INTO t(rowid, x) VALUES (?, ?)');
-  words.forEach((w, i) => insert.run(i + 1, w));
-  /** @type {string[]} */
-  const out = words.map(() => '');
-  for (const r of db.prepare('SELECT doc, term FROM v ORDER BY doc, offset').all()) out[Number(r.doc) - 1] = String(r.term);
+  strings.forEach((s, i) => insert.run(i + 1, s));
+  /** @type {string[][]} */
+  const out = strings.map(() => []);
+  for (const r of db.prepare('SELECT doc, term FROM v ORDER BY doc, offset').all()) out[Number(r.doc) - 1].push(String(r.term));
   db.close();
   return out;
 }
+
+/** @param {string[]} words */
+export const sqliteTerms = (words) => ftsTerms(words).map((terms) => terms.at(-1) ?? '');
 
 /** @param {{ title: string, description?: string | null }[]} modules */
 export function ftsIndex(modules) {

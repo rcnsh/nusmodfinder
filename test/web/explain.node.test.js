@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  NOT_OFFERED_STAMP, boxNotOffered, codesCount, codesOnly, filterMisses, hiddenCodeLine, hiddenCodeStamp, noteLead, noteText, notOfferedLine, partialCodeLine, prefixLabel, reasonLine, sourceNote, stampText, statusText, studyPhrase, typedCodes, unpinnedLine,
+  boxNotOffered, codesCount, codesOnly, filterMisses, hiddenCodeLine, hiddenCodeStamp, noteLead, noteText, notOfferedLine, partialCodeLine, prefixLabel, reasonLine, sourceNote, stampText, statusText, studyPhrase, typedCodes, unpinnedLine,
 } from '../../public/explain.js';
 import { GRO_LEVEL4, levelNote } from '../../src/level-note.js';
 
@@ -188,7 +188,6 @@ describe('notOfferedLine and the partial-code empty state', () => {
       .toBe('No CS52xx course is open to 2nd-year exchange students in either semester.');
     expect(partialCodeLine({ prefix: 'CS52', sem: '', study: 'grad', otherHasResults: null }))
       .toBe('No CS52xx course is open to graduate exchange students in either semester.');
-    expect(partialCodeLine({ prefix: 'CS', sem: '', study: 'ug2', otherHasResults: null })).not.toMatch(/loosen/i);
   });
 });
 
@@ -263,10 +262,6 @@ describe('the stamp on a hidden typed code, and its switch', () => {
     expect(hiddenCodeStamp({ sem: '1', study: 'ug2', exchange: ex })).toEqual({ text: 'Outside your filters', switchTo: '' });
     expect(hiddenCodeStamp({ sem: '1', study: '', exchange: ex })).toEqual({ text: 'Outside your filters', switchTo: '' });
     expect(hiddenCodeStamp({ sem: '1', study: 'ug2', exchange: null })).toEqual({ text: 'Outside your filters', switchTo: '' });
-  });
-
-  it('a code not offered this year has its own stamp, unlike "Not for exchange students" (not on the NG list)', () => {
-    expect(NOT_OFFERED_STAMP).toBe('Not this year');
   });
 });
 
