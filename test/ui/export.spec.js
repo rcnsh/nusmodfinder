@@ -173,6 +173,25 @@ test.describe('Print or save as PDF', () => {
     await expect(page).toHaveTitle('NUS Mod Finder (unofficial)');
   });
 
+  test('a press while an older-year row is refetched waits for it, so the file holds one year', async ({ page }) => {
+    /** @type {(v?: unknown) => void} */
+    let release = () => {};
+    const held = new Promise((r) => { release = r; });
+    let asked = 0;
+    await page.route(/\/module\/(CS2030|CS2113)$/, async (route) => {
+      const response = await route.fetch();
+      const older = route.request().url().endsWith('CS2030') && ++asked === 1;
+      if (route.request().url().endsWith('CS2030') && !older) await held;
+      await route.fulfill({ response, json: { ...await response.json(), acad_year: older ? '2026-2027' : '2027-2028' } });
+    });
+    await page.goto('/?pick=CS2030.1&pick=CS2113.1&view=shortlist');
+    await expect.poll(() => asked).toBe(2);
+    await activate(page, button(page, 'Download CSV'));
+    await expect(page.locator('#slExportStatus')).toHaveText('Loading 1 of 2 courses');
+    release();
+    await expect(page.locator('#slExportStatus')).toHaveText('Ready: press again to download');
+  });
+
   test('a press before every row is in: the button keeps its name, its line says "Loading", then "Ready: press again"; the second press downloads, or prints', async ({ page }) => {
     await stubPrint(page);
     let downloads = 0;

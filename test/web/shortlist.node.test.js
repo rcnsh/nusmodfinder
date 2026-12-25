@@ -562,6 +562,7 @@ describe('an NUS student\'s list (nus)', () => {
     expect(at(r, 'ACC1701XA')).toMatchObject({ standing: 'counted', lines: [] });
     expect(at(run('pick=CS5562.1', {}, { nus: true }), 'CS5562')).toMatchObject({ standing: 'out', why: 'Not taught in Sem 1' });
     expect(r.sems[2].counted).toBe(8);
+    expect(totalLines('2', { ...r.sems[2], counted: 1 }, r)[0]).toBe('Sem 2: 1 unit picked');
     expect(totalLines('2', r.sems[2], r)).toEqual(['Sem 2: 8 units picked', 'About 20 hours a week at NUS\'s rate (2.5 hours a week per unit)']);
   });
 

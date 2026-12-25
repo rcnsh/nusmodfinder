@@ -131,6 +131,7 @@ describe('reading and comparing totals', () => {
   it('reads the view\'s card text; "at least" is read, and fails', () => {
     expect(readTotals(['8 units counted, if NUS accepts you into each', 'plus 4 units to confirm with NUS', 'plus 4 units only if invited', '8 units is about 20 hours a week'])).toEqual({ counted: 8, confirm: 4, invite: 4, atLeast: false });
     expect(readTotals(['at least 4.5 units counted, if NUS accepts you into each'])).toEqual({ counted: 4.5, confirm: 0, invite: 0, atLeast: true });
+    expect(readTotals(['1 unit counted, if NUS accepts you into each', 'plus 1 unit to confirm with NUS', 'plus 1 unit only if invited'])).toEqual({ counted: 1, confirm: 1, invite: 1, atLeast: false });
     expect(readTotals(['nothing here'])).toBeNull();
     const got = { 1: { ...ref[1], atLeast: false }, 2: { ...ref[2], atLeast: true } };
     expect(totalsProblems('the view', ref, got)).toEqual(['the view: Sem 2 says "at least" (a row not loaded)']);
@@ -145,6 +146,6 @@ describe('reading and comparing totals', () => {
 
   it('the view\'s and the CSV\'s wording stay what the readers read (the page\'s own sources)', () => {
     const view = readFileSync(new URL('../public/shortlist-view.js', import.meta.url), 'utf8');
-    for (const s of [' units counted, if NUS accepts you into each', ' units to confirm with NUS', ' units only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
+    for (const s of ['counted, if NUS accepts you into each', ' units to confirm with NUS', ' units only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
   });
 });

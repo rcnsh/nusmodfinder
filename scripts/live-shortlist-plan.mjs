@@ -184,13 +184,13 @@ export function makePlan(data, seed) {
  */
 export function readTotals(lines) {
   const text = lines.join('\n');
-  const head = /(?:^|\n)(?:Sem [12]: )?(at least )?(\d+(?:\.\d+)?) units (?:counted|picked)\b/.exec(text);
+  const head = /(?:^|\n)(?:Sem [12]: )?(at least )?(\d+(?:\.\d+)?) units? (?:counted|picked)\b/.exec(text);
   if (!head) return null;
   /** @param {RegExp} re */
   const plus = (re) => Number(re.exec(text)?.[1] ?? 0);
   return {
     counted: Number(head[2]), atLeast: Boolean(head[1]),
-    confirm: plus(/plus (\d+(?:\.\d+)?) units to confirm with NUS/), invite: plus(/plus (\d+(?:\.\d+)?) units only if invited/),
+    confirm: plus(/plus (\d+(?:\.\d+)?) units? to confirm with NUS/), invite: plus(/plus (\d+(?:\.\d+)?) units? only if invited/),
   };
 }
 

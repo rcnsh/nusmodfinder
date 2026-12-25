@@ -1,6 +1,7 @@
 // @ts-check
 import { semLabel } from './format.js';
 import { names } from './preclusion.js';
+import { unitsLabel } from './state.js';
 import { DEFAULT_ACAD_YEAR, nextYearLabel, yearLabel } from './year.js';
 
 /** @typedef {import('./list.js').List} List */
@@ -560,15 +561,15 @@ export function workOut({ list, sem, study: given, answers, rules, nus = false }
 export function totalLines(sem, t, { exchange, year, nus = false }) {
   const atLeast = t.pending ? 'at least ' : '';
   if (nus) {
-    const out = [`${semLabel(sem)}: ${atLeast}${t.counted} units picked`, `About ${t.hours} hours a week at NUS's rate (2.5 hours a week per unit)`];
+    const out = [`${semLabel(sem)}: ${atLeast}${unitsLabel(t.counted)} picked`, `About ${t.hours} hours a week at NUS's rate (2.5 hours a week per unit)`];
     if (t.overlap) out.push(`Picks with overlapping ${year} exams`);
     return out;
   }
-  const out = [`${semLabel(sem)}: ${atLeast}${t.counted} units picked, ${exchange ? 'if NUS accepts you into each' : 'exchange status not checked'}`];
-  if (t.confirm) out.push(`plus ${t.confirm} units to confirm with NUS`);
-  if (t.invite) out.push(`plus ${t.invite} units only if invited`);
+  const out = [`${semLabel(sem)}: ${atLeast}${unitsLabel(t.counted)} picked, ${exchange ? 'if NUS accepts you into each' : 'exchange status not checked'}`];
+  if (t.confirm) out.push(`plus ${unitsLabel(t.confirm)} to confirm with NUS`);
+  if (t.invite) out.push(`plus ${unitsLabel(t.invite)} only if invited`);
   out.push(`About ${t.hours} hours a week at NUS's rate (2.5 hours a week per unit)`, TOTAL_LINES.rate, TOTAL_LINES.weeks);
-  if (t.economics) out.push(`Includes ${t.economics} units of Economics courses. GRO: “${GRO_POPULAR}”`);
+  if (t.economics) out.push(`Includes ${unitsLabel(t.economics)} of Economics courses. GRO: “${GRO_POPULAR}”`);
   if (t.overlap) out.push(`Picks with overlapping ${year} exams: NUS approves at most one of each pair`);
   out.push(TOTAL_LINES.admitted, TOTAL_LINES.courseReg, TOTAL_LINES.maximum, TOTAL_LINES.maximumScope);
   return out;
@@ -577,7 +578,7 @@ export function totalLines(sem, t, { exchange, year, nus = false }) {
 /** @param {Result} r */
 export function summary(r) {
   const [first, second] = r.order;
-  return `${semLabel(first)} first: ${r.sems[first].picked} units picked; ${semLabel(second)}: ${r.sems[second].picked}`;
+  return `${semLabel(first)} first: ${unitsLabel(r.sems[first].picked)} picked; ${semLabel(second)}: ${r.sems[second].picked}`;
 }
 
 /** @param {Answer | undefined} answer */

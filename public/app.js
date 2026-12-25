@@ -871,6 +871,8 @@ const rowWanted = new Set();
 const rowQueue = [];
 /** @type {Set<string>} */
 const rowReloaded = new Set();
+/** @type {Set<string>} */
+const rowReloading = new Set();
 let rowsActive = 0;
 const ROWS_AT_ONCE = 4;
 /** @type {{ removed: import('./list.js').Removed, where: 'card' | 'view' } | null} */
@@ -898,7 +900,7 @@ const slView = createShortlistView(els.slView, {
     if (!r.ok) return;
     const res = worked();
     const sem = res.order.find((s) => res.entries.some((w) => w.sem === s && w.faculty === which)) ?? res.order[0];
-    say(`${which === 'biz' ? 'Business' : 'Law'} courses ${on ? 'counted' : 'not counted'}: ${semLabel(sem)}, ${picked(sem)} units picked`);
+    say(`${which === 'biz' ? 'Business' : 'Law'} courses ${on ? 'counted' : 'not counted'}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked`);
   },
   askStudy: (study) => {
     els.ng.checked = true;
@@ -970,7 +972,8 @@ function buttonLine() {
   const sems = /** @type {('1' | '2')[]} */ (['1', '2']).filter((s) => list.pick.some((e) => e.sem === s));
   if (!list.pick.length) return `${n} backup${n === 1 ? '' : 's'}, no primary picks yet`;
   if (!sems.length) return `${list.pick.length} pick${list.pick.length === 1 ? '' : 's'}, no semester yet`;
-  return `${sems.map((s) => `${semLabel(s)}: ${picked(s)}`).join(' · ')} units picked`;
+  const one = sems.length === 1 && picked(sems[0]) === 1;
+  return `${sems.map((s) => `${semLabel(s)}: ${picked(s)}`).join(' · ')} ${one ? 'unit' : 'units'} picked`;
 }
 
 /** @param {string} text */
@@ -999,6 +1002,7 @@ function queueStaleRows() {
   for (const code of staleRows(rowAnswers)) {
     if (rowReloaded.has(code) || !hasEntry(list, code)) continue;
     rowReloaded.add(code);
+    rowReloading.add(code);
     rowQueue.push(code);
   }
 }
@@ -1010,8 +1014,10 @@ function pumpRows() {
     modules.get(code, { reload: rowReloaded.has(code) }).then((outcome) => {
       rowsActive -= 1;
       rowWanted.delete(code);
+      rowReloading.delete(code);
       const answer = answerOf(outcome);
       if (answer.kind !== 'failed' || !rowAnswers.has(code)) rowAnswers.set(code, answer);
+      queueStaleRows();
       rowSettled.get(code)?.forEach((fn) => fn());
       rowSettled.delete(code);
       if (current.view) updateAsked();
@@ -1179,8 +1185,8 @@ function sayAdded(code) {
     if (editCount !== at) return;
     const loading = loadingIn(sem);
     say(how === 'in' || !loading
-      ? `${head}: ${semLabel(sem)}, ${picked(sem)} units picked so far`
-      : `${head}: ${semLabel(sem)}, ${picked(sem)} units so far, ${loading} course${loading === 1 ? '' : 's'} still loading`);
+      ? `${head}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked so far`
+      : `${head}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} so far, ${loading} course${loading === 1 ? '' : 's'} still loading`);
   });
 }
 
@@ -1199,7 +1205,7 @@ function removeFromView(code) {
   const next = left[at] ?? left[at - 1];
   const target = next ? slView.row(next.code)?.remove : entryCount(list) ? (which === 'pick' ? slView.pickHead : slView.altHead) : slView.title;
   if (target) focusOn(target);
-  say(`${code} removed${sem ? `: ${semLabel(sem)}, ${picked(sem)} units picked` : ''}. Undo is at the top of the list`);
+  say(`${code} removed${sem ? `: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked` : ''}. Undo is at the top of the list`);
 }
 
 function undoRemove() {
@@ -1250,7 +1256,8 @@ function copyLink() {
   }
 }
 
-const rowsSettled = () => [...list.pick, ...list.alt].every((e) => rowAnswers.has(e.code));
+const rowLoaded = (/** @type {string} */ code) => rowAnswers.has(code) && !rowReloading.has(code);
+const rowsSettled = () => [...list.pick, ...list.alt].every((e) => rowLoaded(e.code));
 const questionOpen = () => exportQuestion({ list, study: current.study, answers: rowAnswers, nus: !current.ng }).ask;
 
 /** @param {import('./shortlist.js').Result} [result] */
@@ -1275,7 +1282,7 @@ function renderPrint(result) {
 function exportLine() {
   if (!exportWaiting) return '';
   const all = [...list.pick, ...list.alt];
-  if (!rowsSettled()) return `Loading ${all.filter((e) => rowAnswers.has(e.code)).length} of ${all.length} courses`;
+  if (!rowsSettled()) return `Loading ${all.filter((e) => rowLoaded(e.code)).length} of ${all.length} courses`;
   return `Ready: press again to ${exportWaiting === 'csv' ? 'download' : 'print'}`;
 }
 function exportReady() {
