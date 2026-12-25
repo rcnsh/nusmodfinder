@@ -126,7 +126,6 @@ describe('d1RestClient', () => {
       { url: `${D1_API}/accounts/acct-id/d1/database/db-id/query`, sql: 'SELECT code FROM modules WHERE code = ?', params: ['CS1010S'], auth: `Bearer ${TOKEN}` },
     ]);
     expect(client.rowsRead).toBe(2);
-    expect(client.queries).toBe(2);
   });
 
   it('refuses a write before any request is sent or the token is asked for', async () => {

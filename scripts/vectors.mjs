@@ -221,12 +221,7 @@ async function standby(argv, log, deps = {}) {
   const unguard = record.guardExit();
   /** @param {number} code @param {import('./run-record.mjs').Outcome} outcome @param {string | null} message */
   const done = (code, outcome, message) => { unguard(); record.finish(outcome, { exitCode: code, message }); return code; };
-  /** @type {import('./deploy.mjs').Exec} */
-  const countedExec = (cmd, args, opts) => {
-    if (cmd === 'npx' && args[0] === 'wrangler') record.request(`wrangler ${args.slice(1, 3).join(' ')}`);
-    return run(cmd, args, opts);
-  };
-  const listIds = listIdsRaw ?? (() => listVectorIds(DEFAULT_INDEX, countedExec));
+  const listIds = listIdsRaw ?? (() => listVectorIds(DEFAULT_INDEX, record.countingExec(run)));
   try {
     const { entry, bundle } = await loadBundle();
     const deletesPath = values.deletes ?? D1_ONLY_DELETES_PATH;

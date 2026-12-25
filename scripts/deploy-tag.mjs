@@ -75,11 +75,10 @@ export async function listTraceTags(exec) {
 export const newestTag = (tags) => [...tags].sort((a, b) => String(tagTime(b.name)).localeCompare(String(tagTime(a.name))))[0] ?? null;
 
 /**
- * @param {{ exec: Exec, versionId: string, fetch?: boolean }} o
+ * @param {{ exec: Exec, versionId: string }} o
  * @returns {Promise<{ name: string, commit: string, fields: Record<string, string> } | null>}
  */
-export async function findVersionTag({ exec, versionId, fetch = true }) {
-  if (fetch) await fetchTraceTags(exec);
+export async function findVersionTag({ exec, versionId }) {
   const id8 = versionId.slice(0, 8);
   const hits = (await listTraceTags(exec)).filter((t) => t.name.endsWith(`-${id8}`))
     .sort((a, b) => (a.name.startsWith('deploy/') === b.name.startsWith('deploy/') ? String(tagTime(b.name)).localeCompare(String(tagTime(a.name))) : a.name.startsWith('deploy/') ? -1 : 1));

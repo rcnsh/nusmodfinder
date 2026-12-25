@@ -1,9 +1,12 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PINNED_MODULE_INFO_SHA256, PINNED_RELEASE } from '../scripts/pinned-corpus.mjs';
 
 const read = (/** @type {string} */ p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/ci.yml');
+const pinnedCorpus = read('.github/actions/pinned-corpus/action.yml');
+const USES_PINNED = /^ {8}uses: \.\/\.github\/actions\/pinned-corpus$/m;
 
 /** @param {string} name */
 function job(name) {
@@ -45,7 +48,7 @@ describe('the ui CI job', () => {
 
 describe('the workflow is valid YAML', () => {
   it('no unquoted one-line run, name or if value holds ": " or " #"', () => {
-    const bad = workflow.split('\n').map((line, i) => ({ line, n: i + 1 }))
+    const bad = [workflow, pinnedCorpus].join('\n').split('\n').map((line, i) => ({ line, n: i + 1 }))
       .filter(({ line }) => {
         const m = line.match(/^\s*(?:- )?(?:run|name|if): (.+)$/);
         if (!m || /^['"|>]/.test(m[1])) return false;
@@ -126,7 +129,7 @@ describe('the rollover job', () => {
   it('reads the rollover output and runs the rehearsal over the pinned corpus, sha-checked', () => {
     expect(rollover).toMatch(/RUN: \$\{\{ needs\.changes\.outputs\.rollover != 'false' \}\}/);
     expect(rollover).toMatch(/run: node scripts\/rollover\.mjs\n/);
-    expect(rollover).toMatch(/sha256sum -c -/);
+    expect(rollover).toMatch(USES_PINNED);
     expect(rollover).toMatch(/path: \.data\/emb\n/);
     const minutes = Number(rollover.match(/timeout-minutes: (\d+)/)?.[1]);
     expect(minutes).toBeGreaterThan(0);
@@ -139,13 +142,24 @@ describe('the rollover job', () => {
   });
 });
 
+describe('the pinned-corpus action', () => {
+  it('names the pinned release and checks the sha256 whether or not the cache hit', () => {
+    expect(pinnedCorpus).toContain(`default: ${PINNED_RELEASE}\n`);
+    expect(pinnedCorpus).toContain(`default: ${PINNED_MODULE_INFO_SHA256}\n`);
+    const verify = pinnedCorpus.split(/\n {4}- /).find((s) => /sha256sum -c -/.test(s));
+    expect(verify).toBeDefined();
+    expect(verify).not.toMatch(/^\s*if:/m);
+    expect(job('eval-gate')).toMatch(USES_PINNED);
+  });
+});
+
 describe('the oracle job runs on the live year', () => {
   const oracle = job('oracle');
   const full = job('full-corpus');
 
   it('restores `current` from its release asset, with no pinned corpus, and the production bundle', () => {
     expect(oracle).toMatch(/npm run corpus -- restore/);
-    expect(oracle).not.toMatch(/PINNED_RELEASE|data-2026-2027-20260904|MODULE_INFO/);
+    expect(oracle).not.toMatch(/pinned-corpus/);
     expect(oracle).toMatch(/vectors\.mjs fetch --corpus production/);
     expect(oracle).not.toMatch(/fetch --corpus pinned/);
   });
@@ -164,7 +178,7 @@ describe('the oracle job runs on the live year', () => {
   });
 
   it('full-corpus keeps the pinned corpus and bundle (the eval\'s)', () => {
-    expect(full).toMatch(/PINNED_RELEASE: data-2026-2027-20260904/);
+    expect(full).toMatch(USES_PINNED);
     expect(full).toMatch(/vectors\.mjs fetch --corpus pinned/);
   });
 

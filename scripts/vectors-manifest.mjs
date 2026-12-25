@@ -80,13 +80,13 @@ export async function loadCheckedBundle(entry, path = localPath(entry)) {
 
 /**
  * @param {'pinned' | 'production'} corpus
- * @param {{ log?: (line: string) => void, download?: (e: ManifestEntry) => void }} [deps]
+ * @param {{ log?: (line: string) => void }} [deps]
  */
-export async function fetchBundle(corpus, { log = console.log, download = ghDownload } = {}) {
+export async function fetchBundle(corpus, { log = console.log } = {}) {
   const entry = (await readVectorsManifest()).bundles[corpus];
   if (!entry?.asset || !entry.release) throw new Error(`data/vectors.json has no ${corpus} bundle; build it first (node scripts/vectors.mjs build --corpus ${corpus})`);
   const bin = localPath(entry);
-  if (!existsSync(bin)) download(entry);
+  if (!existsSync(bin)) ghDownload(entry);
   const { bundle } = await loadCheckedBundle(entry, bin);
   const shim = await writeShim(bin);
   log(`${corpus}: ${relative(ROOT, bin)} ok (${bundle.count} rows, sha256 ${entry.sha256.slice(0, 12)}); alias target ${relative(ROOT, shim)}`);

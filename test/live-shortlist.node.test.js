@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { csvTotals, draw404, GAP_MS, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
+import { csvTotals, draw404, GAP_MS, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, sendProblems, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
 import { toCsv } from '../public/csv.js';
 import { totalLines } from '../public/shortlist.js';
 import { oracleShown } from './oracle/oracle.mjs';
@@ -97,6 +97,16 @@ describe('the 404 codes and the calls', () => {
   it('12 calls: /facets, the 8 entries\' /module, the 3 404s\', each once', () => {
     expect(plan.calls).toEqual(['/facets', ...plan.entries.map((e) => `/module/${e.code}`), ...plan.missing.map((m) => `/module/${m.code}`)]);
     expect(new Set(plan.calls).size).toBe(12);
+  });
+});
+
+describe('what was sent', () => {
+  const sent = (/** @type {[string, number | null][]} */ ...calls) => sendProblems({ network: calls.map(([path, status]) => ({ path, status })), unplanned: [], planned: 2 });
+
+  it('a 429 waited out and re-sent passes; a path sent again after an answer, or left at 429, fails', () => {
+    expect(sent(['/facets', 429], ['/facets', 200], ['/module/CS2040', 200], ['/app.js', 200])).toEqual({ problems: [], api: 2, files: 1, waited: 1 });
+    expect(sent(['/facets', 200], ['/module/CS2040', 200], ['/app.js', 200], ['/app.js', 200]).problems).toEqual(['sent twice: /app.js ×2']);
+    expect(sent(['/facets', 200], ['/module/CS2040', 200], ['/app.js', 429], ['/app.js', 429]).problems).toEqual(['still 429: /app.js']);
   });
 });
 

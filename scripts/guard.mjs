@@ -8,7 +8,6 @@ import { rowsKey } from '../src/vector-bundle.js';
  * @typedef {import('../src/admin-hashes.js').AdminHashes} AdminHashes
  * @typedef {{
  *   hashes: AdminHashes & { modules: Record<string, import('../src/admin-hashes.js').ModuleHashes> },
- *   query: import('../src/admin-hashes.js').Query,
  *   bundle?: { entry: { rowsKey: string, count: number } }, committed?: string, catalogue?: { codes: string[] },
  * }} GuardContext
  * @typedef {{
@@ -23,7 +22,7 @@ import { rowsKey } from '../src/vector-bundle.js';
 /** @param {string | null} v */
 const short = (v) => (v === null ? 'unknown' : v.length > 16 ? `${v.slice(0, 12)}…` : v);
 
-export const NO_DRIFT = 'none';
+const NO_DRIFT = 'none';
 const DRIFT_SHOWN = 10;
 /** @param {string[] | null | undefined} drift */
 const driftValue = (drift) => (!Array.isArray(drift) ? null : drift.length === 0 ? NO_DRIFT
@@ -87,12 +86,12 @@ export const GUARD_CHECKS = [
 
 /**
  * @param {import('./d1-rest.mjs').D1Client} client
- * @returns {Promise<Pick<GuardContext, 'hashes' | 'query'>>}
+ * @returns {Promise<Pick<GuardContext, 'hashes'>>}
  */
 export async function readD1(client) {
   const hashes = await adminHashes(client.query, { embeddingModel: DEFAULT_MODEL });
   if (!hashes.modules) throw new Error(`D1's schema check failed, so its hashes can't be read: ${JSON.stringify(hashes.schema)}`);
-  return { hashes: /** @type {GuardContext['hashes']} */ (hashes), query: client.query };
+  return { hashes: /** @type {GuardContext['hashes']} */ (hashes) };
 }
 
 /**
@@ -122,16 +121,16 @@ export async function runGuard({ client, bundle, committed, catalogue, checks = 
 }
 
 /**
- * @param {{ client: import('./d1-rest.mjs').D1Client, fields: Record<string, string>, checks?: GuardCheck[] }} o
+ * @param {{ client: import('./d1-rest.mjs').D1Client, fields: Record<string, string> }} o
  * @returns {Promise<{ ok: boolean, results: CheckResult[], values: Record<string, string | null> }>}
  */
-export async function compareWithTag({ client, fields, checks = GUARD_CHECKS }) {
+export async function compareWithTag({ client, fields }) {
   const ctx = await readD1(client);
   /** @type {CheckResult[]} */
   const results = [];
   /** @type {Record<string, string | null>} */
   const values = {};
-  for (const c of checks.filter((x) => x.field || x.integrity)) {
+  for (const c of GUARD_CHECKS.filter((x) => x.field || x.integrity)) {
     const d1 = await c.d1(ctx);
     if (!c.field) { results.push(result(c, d1, await c.expected(ctx))); continue; }
     const field = c.field;

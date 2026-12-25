@@ -105,9 +105,9 @@ describe('the vocabulary-data and groups-data aliases', () => {
 
   it('vitest.config.mjs aliases the bare names, not the relative paths', () => {
     const config = read('vitest.config.mjs').toString();
-    expect(config).toContain("({ find: 'vocabulary-data', replacement: path })");
-    expect(config).toContain("({ find: 'groups-data', replacement: path })");
-    expect(config).toContain("({ find: 'ng-unscheduled-data', replacement: path })");
+    expect(config).toContain("alias('vocabulary-data', FIXTURE_VOCABULARY)");
+    expect(config).toContain("alias('groups-data', FIXTURE_GROUPS)");
+    expect(config).toContain("alias('ng-unscheduled-data', FIXTURE_NG_UNSCHEDULED)");
     expect(config).not.toContain('find: /^\\.\\.\\/data\\/');
   });
 

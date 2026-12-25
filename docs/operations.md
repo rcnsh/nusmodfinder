@@ -25,10 +25,11 @@ The schema lives only in `migrations/` (`0001_init.sql` onwards); there is no se
 database `nusmods-apac` was created empty and built with
 `npx wrangler d1 migrations apply nusmods-apac --remote`, so its `d1_migrations` table is complete
 for 0001–0006; 0007–0010 were applied with `scripts/remote-migration.mjs` (the body and its
-`d1_migrations` row in one file), 0008 before 0007. A local database needs no bootstrap:
+`d1_migrations` row in one file), 0008 before 0007. Build a local database with
 `npx wrangler d1 migrations apply nusmods-apac --local`.
 
-`npm run db:rebuild-check` rebuilds the schema three ways, locally, and diffs each (ADR 0001).
+`npm run db:rebuild-check` applies every migration to an empty local database and diffs the schema
+against the committed snapshot (ADR 0001).
 `node scripts/schema-snapshot.mjs --compare-remote <dir-or-file>` builds nothing: it diffs a saved
 production capture (the `wrangler d1 execute nusmods-apac --remote --command … --json` output of
 the pragma query, `sqlite_master`, `index_xinfo` and the `d1_migrations` names) against the
@@ -72,8 +73,8 @@ shows. Draft PRs run nothing.
 `main` commit whose CI run succeeded and which HEAD contains (`gh run list`, hence
 `actions: read`). `code` is any change outside `docs/` and the root `*.md` files; `ui` and `grid`
 are the paths those suites cover; `rollover` follows `code`. A manual run, an API error, no green
-run, an unreachable base, a failed diff, or a change to `ci.yml` or the script itself runs
-everything. A heavy job whose `changes` failed runs in full (a missing output is not `false`), and
+run, an unreachable base, a failed diff, or a change to `ci.yml`, its pinned-corpus action or the
+script itself runs everything. A heavy job whose `changes` failed runs in full (a missing output is not `false`), and
 every heavy job's check name always reports. Runs on `main` are grouped per sha, so none cancels
 another; a PR's new push cancels its superseded run. `test/ci-workflow.node.test.js` holds this
 shape.
@@ -307,7 +308,8 @@ line at the end. A 429 is waited out and re-sent twice at most. Against `npm run
 shortlist's 8 `/module` answers and 3 404 codes' (one `ng-listed`, one `catalogue-only`, `CS9999`
 as `unknown`), one call in flight. Then Chromium and WebKit load the page, their `/module` and
 `/facets` calls served from that memory (any other API call is refused and fails the run), so the
-page's 10 s timeout never fires and nothing is sent twice. The page's files come from the network
+page's 10 s timeout never fires and nothing is sent twice, but for a 429, which is waited out and
+re-sent twice at most (a path still answering 429 then fails the run). The page's files come from the network
 through the same queue, once each. The shortlist is drawn with seed 6 from the
 production-normalised modules: 6 picks and 2 backups over Sem 1 and Sem 2 at `ug2`, with a
 counted, a to-confirm, a Business ("only if invited") and a closed entry, no two in one group.
@@ -462,8 +464,10 @@ needs no secret but the run's `GITHUB_TOKEN`.
     start hours late, so one save a week loses the cache before the next weekly check and leaves its
     `drift:pending` row with "no earlier copy was cached to compare with".
   - **`drift:pending`:** one issue, kept updated while they differ, with a row per check: courses
-    added, removed and changed against the copy the check before saw, the D1 columns that changed,
-    and catalogue-only counts. The check closes it once production's data version matches. The
+    added, removed and changed against the copy the last recorded check saw, the D1 columns that
+    changed, and catalogue-only counts. That copy (`<year>-recorded.json` in the cache) moves only
+    once the issue is written, so a change fetched by a run that then fails is in the next run's
+    row. The check closes it once production's data version matches. The
     issue links the corpus-only refresh in `docs/year-refresh/README.md`.
   - **`drift:next-year`:** opened once when next year's list appears. The check never closes it.
   - **`drift:failure`:** its own failure (a NUSMods shape change, an HTTP error, or a failed step

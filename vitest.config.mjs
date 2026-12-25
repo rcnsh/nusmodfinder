@@ -21,7 +21,7 @@ async function fullCorpus() {
   if (!required && !existsSync(MODULE_INFO_PATH)) return null;
   try {
     const c = await loadPinnedCorpus();
-    return asFullCorpus({ ...c, moduleInfoSha256: c.moduleInfoSha256 });
+    return asFullCorpus(c);
   } catch (err) {
     if (required) throw err;
     console.warn(`full corpus unavailable, test/full will skip: ${/** @type {Error} */ (err).message}`);
@@ -89,21 +89,12 @@ async function fullBundle() {
 }
 
 const FIXTURE_VOCABULARY = fileURLToPath(new URL('./test/fixtures/vocabulary.json', import.meta.url));
-
-/** @param {string} path */
-const vocabularyAlias = (path) => ({ find: 'vocabulary-data', replacement: path });
 const FIXTURE_GROUPS = fileURLToPath(new URL('./test/fixtures/groups.json', import.meta.url));
-/** @param {string} path */
-const groupsAlias = (path) => ({ find: 'groups-data', replacement: path });
 const FIXTURE_CARDS = fileURLToPath(new URL('./test/fixtures/cards.json', import.meta.url));
-/** @param {string} path */
-const cardsAlias = (path) => ({ find: 'cards-data', replacement: path });
 const FIXTURE_KEYWORD_INDEX = fileURLToPath(new URL('./test/fixtures/keyword-index.js', import.meta.url));
-/** @param {string} path */
-const keywordIndexAlias = (path) => ({ find: 'keyword-index-data', replacement: path });
 const FIXTURE_NG_UNSCHEDULED = fileURLToPath(new URL('./test/fixtures/ng-unscheduled.json', import.meta.url));
-/** @param {string} path */
-const ngUnscheduledAlias = (path) => ({ find: 'ng-unscheduled-data', replacement: path });
+/** @param {string} find @param {string} path */
+const alias = (find, path) => ({ find, replacement: path });
 /**
  * @param {'pinned' | 'production'} corpus
  * @param {string} [catalogueOnly]
@@ -143,7 +134,7 @@ export default defineConfig(async () => {
       projects: [
         {
           plugins: [workerd()],
-          resolve: { alias: [{ find: 'vectors-bundle', replacement: FIXTURE_BUNDLE }, vocabularyAlias(FIXTURE_VOCABULARY), groupsAlias(FIXTURE_GROUPS), cardsAlias(FIXTURE_CARDS), keywordIndexAlias(FIXTURE_KEYWORD_INDEX), ngUnscheduledAlias(FIXTURE_NG_UNSCHEDULED), ...catalogueAliases('pinned')] },
+          resolve: { alias: [{ find: 'vectors-bundle', replacement: FIXTURE_BUNDLE }, alias('vocabulary-data', FIXTURE_VOCABULARY), alias('groups-data', FIXTURE_GROUPS), alias('cards-data', FIXTURE_CARDS), alias('keyword-index-data', FIXTURE_KEYWORD_INDEX), alias('ng-unscheduled-data', FIXTURE_NG_UNSCHEDULED), ...catalogueAliases('pinned')] },
           test: {
             name: 'workers',
             include: ['test/**/!(*.node).test.js'],
@@ -152,7 +143,7 @@ export default defineConfig(async () => {
         },
         {
           plugins: [workerd()],
-          resolve: { alias: [{ find: 'vectors-bundle', replacement: full.alias }, vocabularyAlias(fullVocabulary), groupsAlias(fullGroups), cardsAlias(fullCards), keywordIndexAlias(fullKeywordIndex), ngUnscheduledAlias(fullNgUnscheduled), ...catalogueAliases('pinned', fullCatalogueOnly)] },
+          resolve: { alias: [{ find: 'vectors-bundle', replacement: full.alias }, alias('vocabulary-data', fullVocabulary), alias('groups-data', fullGroups), alias('cards-data', fullCards), alias('keyword-index-data', fullKeywordIndex), alias('ng-unscheduled-data', fullNgUnscheduled), ...catalogueAliases('pinned', fullCatalogueOnly)] },
           test: {
             name: 'full',
             include: ['test/full/**/!(*.node).test.js'],
@@ -164,11 +155,11 @@ export default defineConfig(async () => {
           resolve: {
             alias: [
               { find: 'vectors-bundle', replacement: production?.bundle ?? FIXTURE_BUNDLE },
-              vocabularyAlias(production ? prod('./data/vocabulary.json') : FIXTURE_VOCABULARY),
-              groupsAlias(production ? prod('./data/groups.json') : FIXTURE_GROUPS),
-              cardsAlias(production ? prod('./data/cards.json') : FIXTURE_CARDS),
-              keywordIndexAlias(production ? prod('./data/keyword-index.js') : FIXTURE_KEYWORD_INDEX),
-              ngUnscheduledAlias(production ? prod('./data/ng-unscheduled.json') : FIXTURE_NG_UNSCHEDULED),
+              alias('vocabulary-data', production ? prod('./data/vocabulary.json') : FIXTURE_VOCABULARY),
+              alias('groups-data', production ? prod('./data/groups.json') : FIXTURE_GROUPS),
+              alias('cards-data', production ? prod('./data/cards.json') : FIXTURE_CARDS),
+              alias('keyword-index-data', production ? prod('./data/keyword-index.js') : FIXTURE_KEYWORD_INDEX),
+              alias('ng-unscheduled-data', production ? prod('./data/ng-unscheduled.json') : FIXTURE_NG_UNSCHEDULED),
               ...catalogueAliases('production', PRODUCTION_CATALOGUE_ONLY),
             ],
           },

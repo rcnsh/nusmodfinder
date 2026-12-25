@@ -4,31 +4,18 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { facetsPayload, loadNgCourses } from './lib.mjs';
+import { RESERVED_PORTS, freePort } from './remote-session.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONFIG = join(ROOT, 'test/wrangler.ui.jsonc');
 const WRANGLER = join(ROOT, 'node_modules/wrangler/bin/wrangler.js');
 const DATABASE = 'nusmods';
-export const RESERVED_PORTS = Object.freeze([8787, 8799]);
 const BATCH = 100;
 const READY_TIMEOUT_MS = 90_000;
-
-export function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address();
-      srv.close(() => (addr && typeof addr === 'object' ? resolve(addr.port) : reject(new Error('no port'))));
-    });
-  });
-}
 
 /**
  * @param {string[]} args

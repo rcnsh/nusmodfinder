@@ -15,14 +15,14 @@ const USAGE = `usage:
 /** @param {string[]} paths */
 function jsFiles(paths) {
   const out = execFileSync('git', ['ls-files', '--', ...(paths.length ? paths : ['.'])], { encoding: 'utf8' });
-  return out.split('\n').filter((f) => /\.(m?js|cjs)$/.test(f) && !f.endsWith('.d.ts'));
+  return out.split('\n').filter((f) => /\.(m?js|cjs)$/.test(f));
 }
 
 /**
  * @param {string} src
  * @returns {Comment[]}
  */
-export function commentsOf(src) {
+function commentsOf(src) {
   /** @type {Comment[]} */
   const found = [];
   parse(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, allowReturnOutsideFunction: true, onComment: (block, value, start, end) => found.push({ block, value, start, end }) });
@@ -91,7 +91,7 @@ function list(paths) {
  * @param {string} src
  * @returns {{ comments: number, lines: number }}
  */
-export function shed(src) {
+function shed(src) {
   const all = commentsOf(src);
   const gone = all.filter((c) => !allowed(c));
   const after = removeComments(src, gone);

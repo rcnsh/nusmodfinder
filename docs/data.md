@@ -49,7 +49,7 @@ writes a run record. Commit `data/corpus.json` after it. The eval's pinned snaps
 eval, the Worker tests and the full-corpus tests read. `catalogueKey` (`src/rowhash.js`) is the
 sha256 of the sorted catalogue codes; `/admin/hashes` and `verify --pre-deploy` report D1's, from
 its `catalogue_only` codes, and the deploy guard and `verify --pre-deploy` refuse one that is not
-the bundled file's (`scripts/catalogue-check.mjs`).
+the bundled file's (`scripts/guard.mjs`, `scripts/verify-core.mjs`).
 
 ### Course reviews
 

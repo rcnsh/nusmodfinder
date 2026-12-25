@@ -25,15 +25,11 @@ export default [
   },
   {
     files: ['scripts/**/*.mjs', 'workers/**/*.mjs', 'eval/**/*.mjs', '*.mjs', 'test/**/*.node.test.js', 'test/**/*.node.mjs', 'test/ui/**/*.spec.js', 'test/ui/**/*.mjs'],
-    languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
+    languageOptions: { ecmaVersion: 2025, sourceType: 'module', globals: { ...globals.node } },
   },
   {
     files: ['test/ui/**/*.spec.js', 'test/ui/**/*.mjs', 'scripts/live-check.mjs', 'scripts/live-shortlist.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
-  },
-  {
-    files: ['workers/**/*.mjs'],
-    languageOptions: { ecmaVersion: 2025 },
   },
   {
     files: ['public/**/*.js'],

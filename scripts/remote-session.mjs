@@ -6,9 +6,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RESERVED_PORTS } from './ui-server.mjs';
 
-export { RESERVED_PORTS };
+export const RESERVED_PORTS = Object.freeze([8787, 8799]);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const RETRY_CODE = '10021';
 export const RETRY_LIMIT_MS = 30 * 60_000;
@@ -52,7 +51,8 @@ const tryBind = (port) => new Promise((resolve) => {
 
 export async function freePort() {
   for (;;) {
-    const port = /** @type {number} */ (await tryBind(0));
+    const port = await tryBind(0);
+    if (port === null) throw new Error('no free port on 127.0.0.1');
     if (!RESERVED_PORTS.includes(port)) return port;
   }
 }
@@ -191,9 +191,9 @@ export async function withRemoteSession(fn, o = {}) {
         ]).finally(() => { clearTimeout(timer); ctl.abort(); });
         if (ok) { result = 'answered'; break; }
         if (has10021()) { result = RETRY_CODE; break; }
-        if (c.exitCode !== null) {
+        if (c.exitCode !== null || c.signalCode !== null) {
           await closed;
-          result = has10021() ? RETRY_CODE : `exited (${c.exitCode}) before answering`;
+          result = has10021() ? RETRY_CODE : `exited (${c.exitCode ?? c.signalCode}) before answering`;
           break;
         }
         if (Date.now() > deadline) { result = `did not answer /health within ${healthTimeoutMs / 1000}s`; break; }

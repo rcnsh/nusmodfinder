@@ -27,7 +27,7 @@ function localRest() {
 
 /** @param {any} hashes */
 async function guardValues(hashes) {
-  const ctx = { hashes, query: async () => ({ results: [] }) };
+  const ctx = { hashes };
   return Object.fromEntries(await Promise.all(GUARD_CHECKS.map(async (c) => [c.name, await c.d1(/** @type {any} */ (ctx))])));
 }
 

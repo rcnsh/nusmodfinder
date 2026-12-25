@@ -58,6 +58,9 @@ way to touch production by accident.
   skip by steps on `scripts/ci-changes.mjs`'s outputs, so a failed `changes` job (a missing output,
   which is not `'false'`) runs them in full instead of skipping them. The UI job's Playwright image
   tag moves with the locked `@playwright/test`, or every UI test fails to launch.
+- `eval-gate`, `full-corpus` and `rollover` get the pinned corpus from one composite action
+  (`.github/actions/pinned-corpus`), which checks its sha256 on a cache hit too; the action is in
+  `ci-changes.mjs`'s `SELF`, so a change to it runs every job.
 - `changedFiles` (`scripts/ci-changes.mjs`) diffs with `--no-renames`, so a moved file counts at
   its old and new path; with rename detection, moving a file out of a suite's paths would list only
   the new path and skip the suite that lost it.
@@ -74,7 +77,7 @@ way to touch production by accident.
 - `fetchTraceTags` (`scripts/deploy-tag.mjs`) fetches `deploy/*` and `rollback/*` with `--force`,
   so a tag moved on origin replaces the local copy; rollback and `/health` read the commit from
   these tags.
-- `deploy()`'s exec wrapper (`scripts/deploy.mjs`) records every `npx wrangler` call as a
+- `RunRecord.countingExec` (`scripts/run-record.mjs`) records every `npx wrangler` call as a
   Cloudflare request except `wrangler check` and `wrangler auth`, which never reach the API, so the
   run record lists exactly the remote calls. `summarize` swallows a failed write to
   `GITHUB_STEP_SUMMARY`: by then the version may be live, and a convenience must not turn a
@@ -128,8 +131,11 @@ way to touch production by accident.
   independent oracle (`test/oracle/oracle.mjs`) and the stored bit, never from the live `/module`
   answer, so an answer that lost its reasons can't pass by being explained the same wrong way on
   both sides.
-- `createSite`'s `route()` (`scripts/live-check.mjs`) ignores a failed `route.fulfill`/`abort`: the page may have
-  moved on (a superseded search) while the request waited its turn.
+- `createSite` (`scripts/live-site.mjs`) serves both live checks. live-check spaces only the starts
+  and puts API calls ahead of files; with `fetchFirst`, live-shortlist sends one request at a time,
+  shares a call in flight, remembers 404s and refuses an API call it has not fetched first.
+- Its `route()` ignores a failed `route.fulfill`/`abort`: the page may have moved on (a superseded
+  search) while the request waited its turn.
 
 **The drift check** (`scripts/drift.mjs`)
 - `quietNote` compares the last commit's time plus 45 days (`QUIET_WARN_DAYS`) with now by the

@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ALLOWED_VARS, MAX_STARTUP_MS, STARTUP_PROFILE, deploy, wranglerVars } from '../scripts/deploy.mjs';
+import { MAX_STARTUP_MS, deploy, wranglerVars } from '../scripts/deploy.mjs';
 import { productionD1 } from '../scripts/d1-read.mjs';
 import { GUARD_CHECKS } from '../scripts/guard.mjs';
+import { ALLOWED_VARS, STARTUP_PROFILE } from '../scripts/preflight.mjs';
 import {
   CATALOGUE, CATALOGUE_KEY, D1_MODULES, DV, KEY, d1Row, NOW, PREVIOUS, RUNS_API, SHA, SHIM, SHORT, STATUS_KEY, TAG, TOKEN, VERSION,
   bundleOf, catalogueOf, fakeD1, fakeExec, ghRun, runsBody,
@@ -40,7 +41,7 @@ async function runDeploy(exec, o = {}) {
     committedDataVersion: async () => o.committed ?? DV,
     catalogue: o.catalogue ?? catalogueOf(),
     vars: async () => o.vars ?? { DENSE_BACKEND: 'bundle' },
-    runsDir, now: () => NOW, env: o.env ?? {}, moduleExists: () => false,
+    runsDir, now: () => NOW, env: o.env ?? {}, loadModule: async () => ({ preflight: async () => ({ ok: true, message: 'ok' }) }),
     signals: o.signals ?? new EventEmitter(), exit: (c) => { exits.push(c); },
     ...(o.guardChecks ? { guardChecks: o.guardChecks } : {}),
   });

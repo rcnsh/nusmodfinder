@@ -8,18 +8,15 @@ import { productionD1 } from './d1-read.mjs';
 import { createAndPushTag, pushCommand, tagArgs, tagName } from './deploy-tag.mjs';
 import { readBundledCatalogue } from './catalogue-check.mjs';
 import { GUARD_CHECKS, runGuard } from './guard.mjs';
-import { ALLOWED_VARS, STARTUP_PROFILE, runPreflight } from './preflight.mjs';
+import { runPreflight } from './preflight.mjs';
 import { parseJsonc } from './jsonc.mjs';
-import { startRun } from './run-record.mjs';
-
-export { ALLOWED_VARS, STARTUP_PROFILE };
+import { SIGNAL_EXIT, startRun } from './run-record.mjs';
 
 const MAX_MESSAGE = 100;
 export const MAX_STARTUP_MS = 200;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DATA_VERSION_PATH = join(ROOT, 'src/data-version.json');
 const WORKER_NAME = 'nusmodfinder';
-const SIGNAL_CODES = /** @type {const} */ ({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 });
 
 /**
  * @param {string} [path]
@@ -78,7 +75,7 @@ async function productionBundle() {
  *   committedDataVersion?: () => Promise<string>, vars?: () => Promise<Record<string, unknown>>, runsDir?: string,
  *   now?: () => Date, env?: Record<string, string | undefined>, signals?: Signals, exit?: (code: number) => void,
  *   guardChecks?: import('./guard.mjs').GuardCheck[], catalogue?: () => Promise<{ codes: string[] }>,
- *   moduleExists?: (rel: string) => boolean, loadModule?: (rel: string) => Promise<any>,
+ *   loadModule?: (rel: string) => Promise<any>,
  * }} DeployDeps
  * @typedef {{ uploaded: boolean, promoted: boolean, signalled: { signal: string, code: number } | null, lastError: string | null }} Stage
  */
@@ -110,8 +107,7 @@ export async function deploy(deps = {}) {
   const log = deps.log ?? console.log;
   const error = (/** @type {string} */ m) => { stage.lastError = m.split('\n')[0]; errorOut(m); };
   const unguard = record.guardExit(/** @type {any} */ (signals), { signals: false });
-  const handlers = /** @type {[keyof typeof SIGNAL_CODES, () => void][]} */ (Object.keys(SIGNAL_CODES).map((sig) => [sig, () => {
-    const code = SIGNAL_CODES[/** @type {keyof typeof SIGNAL_CODES} */ (sig)];
+  const handlers = /** @type {[string, () => void][]} */ (Object.entries(SIGNAL_EXIT).map(([sig, code]) => [sig, () => {
     if (stage.signalled) return;
     stage.signalled = { signal: sig, code };
     if (!stage.promoted) {
@@ -122,11 +118,7 @@ export async function deploy(deps = {}) {
     errorOut(`deploy: ${sig} after the promote: finishing the tag and the run record before exiting.`);
   }]));
   for (const [sig, h] of handlers) signals.on(sig, h);
-  /** @type {Exec} */
-  const exec = (cmd, a, opts) => {
-    if (cmd === 'npx' && a[0] === 'wrangler' && a[1] !== 'check' && a[1] !== 'auth') record.request(`wrangler ${a.slice(1, 3).join(' ')}`);
-    return (deps.exec ?? run)(cmd, a, opts);
-  };
+  const exec = record.countingExec(deps.exec ?? run);
   const env = deps.env ?? process.env;
   try {
     const code = await deployRun({ ...deps, exec, log, error, env }, args, record, stage);
@@ -151,7 +143,7 @@ export async function deploy(deps = {}) {
 function summarize(env, record) {
   if (!env.GITHUB_STEP_SUMMARY || !record.finished) return;
   const d = record.data;
-  const finished = record.result ?? { outcome: '?', exitCode: null, message: null };
+  const finished = /** @type {NonNullable<typeof record.result>} */ (record.result);
   const v = d.versions;
   const preflight = /** @type {{ name: string, status: string }[] | undefined} */ (d.details.preflight);
   const rows = [
@@ -165,7 +157,7 @@ function summarize(env, record) {
     ['startup', v.startupMs === undefined ? '' : `${v.startupMs} ms`],
     ['D1 rows read', d.read.map((r) => `${r.actual ?? '?'} (${r.what})`).join('; ')],
     ['preflight', (preflight ?? []).map((c) => `${c.name} ${c.status}`).join(', ')],
-    ['run record', record.path ? relative(ROOT, record.path) : ''],
+    ['run record', relative(ROOT, /** @type {string} */ (record.path))],
   ].filter(([, val]) => val);
   const text = [`### ${d.script}: ${finished.outcome}`, '', '| | |', '|---|---|', ...rows.map(([k, val]) => `| ${k} | ${String(val).replaceAll('|', '\\|')} |`), ''].join('\n');
   try { appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); } catch {}
@@ -191,7 +183,7 @@ async function deployRun(deps, args, record, stage) {
     bundle: deps.bundle ?? productionBundle,
     committedDataVersion: deps.committedDataVersion ?? (async () => String(JSON.parse(await readFile(DATA_VERSION_PATH, 'utf8')).version)),
     vars: deps.vars ?? wranglerVars,
-    ...(deps.moduleExists ? { moduleExists: deps.moduleExists } : {}), ...(deps.loadModule ? { loadModule: deps.loadModule } : {}),
+    ...(deps.loadModule ? { loadModule: deps.loadModule } : {}),
   });
   record.detail('preflight', pre.results);
   if (!pre.ok) {

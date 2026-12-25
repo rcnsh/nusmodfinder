@@ -5,7 +5,7 @@ import { askYes } from './ask.mjs';
 import { productionD1 } from './d1-read.mjs';
 import { run } from './deploy.mjs';
 import { createAndPushTag, fetchTraceTags, findVersionTag, pushCommand, tagName } from './deploy-tag.mjs';
-import { GUARD_CHECKS, compareWithTag } from './guard.mjs';
+import { compareWithTag } from './guard.mjs';
 import { startRun } from './run-record.mjs';
 
 const WORKER_NAME = 'nusmodfinder';
@@ -29,12 +29,12 @@ function parseArgs(argv) {
 
 /**
  * @param {{ argv?: string[], exec?: Exec, log?: (m: string) => void, error?: (m: string) => void, runsDir?: string, now?: () => Date,
- *   d1?: () => Promise<import('./d1-rest.mjs').D1Client>, checks?: import('./guard.mjs').GuardCheck[], confirm?: (q: string) => Promise<boolean> }} [o]
+ *   d1?: () => Promise<import('./d1-rest.mjs').D1Client>, confirm?: (q: string) => Promise<boolean> }} [o]
  * @returns {Promise<number>}
  */
 export async function rollback({
   argv = process.argv.slice(2), exec: rawExec = run, log = console.log, error = console.error, runsDir, now = () => new Date(),
-  d1, checks = GUARD_CHECKS, confirm = askYes,
+  d1, confirm = askYes,
 } = {}) {
   const args = parseArgs(argv);
   if (args.missingTo || args.unknown.length) {
@@ -43,11 +43,7 @@ export async function rollback({
   }
   const record = startRun('rollback', { target: WORKER_NAME, args: argv, dir: runsDir, now });
   const unguard = record.guardExit();
-  /** @type {Exec} */
-  const exec = (cmd, a, opts) => {
-    if (cmd === 'npx' && a[0] === 'wrangler' && a[1] !== 'auth') record.request(`wrangler ${a.slice(1, 3).join(' ')}`);
-    return rawExec(cmd, a, opts);
-  };
+  const exec = record.countingExec(rawExec);
   /** @param {import('./run-record.mjs').Outcome} outcome @param {number} code @param {string} message */
   const stop = (outcome, code, message) => { error(`rollback: ${message}`); record.finish(outcome, { exitCode: code, message: message.split('\n')[0] }); return code; };
   try {
@@ -78,7 +74,7 @@ export async function rollback({
     log(`rollback: live ${live}; target ${target}`);
 
     if (!(await fetchTraceTags(exec))) log('rollback: note: could not fetch the deploy tags from origin; using the local ones.');
-    const tag = await findVersionTag({ exec, versionId: target, fetch: false });
+    const tag = await findVersionTag({ exec, versionId: target });
     if (tag && tag.fields.versionId && tag.fields.versionId !== target) return stop('refused', 1, `the tag ${tag.name} names ${tag.fields.versionId}, not ${target}.`);
     if (tag) log(`rollback: target tag ${tag.name} on ${tag.commit.slice(0, 7)} (data version ${tag.fields.dataVersion ?? 'unrecorded'})`);
     const risk = 'the old code and bundle will serve against D1 rows they were not built for (an old bundle against new D1 rows): '
@@ -98,7 +94,7 @@ export async function rollback({
       let check;
       try {
         client = await (d1 ?? (() => productionD1({ exec })))();
-        check = await compareWithTag({ client, fields: tag.fields, checks });
+        check = await compareWithTag({ client, fields: tag.fields });
       } catch (err) {
         record.read('D1 rows (the data check, over the REST query)', { actual: client?.rowsRead ?? null });
         return stop('failed', 1, `could not read D1: ${/** @type {Error} */ (err).message}`);

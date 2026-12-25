@@ -21,8 +21,11 @@ describe('decide: which heavy jobs a diff needs', () => {
     ['the exchange oracle, which the UI suite imports', [`test/oracle/oracle-${DEFAULT_ACAD_YEAR}.node.mjs`], { code: true, ui: true, grid: false, rollover: true }],
     ['a src/ diff', ['src/search.js'], ALL],
     ['a test/full diff', ['test/full/lexical.test.js'], { code: true, ui: false, grid: true, rollover: true }],
+    ['the lexical grid\'s queries', ['test/fixtures/lexical-queries.json'], ALL],
+    ['a helper the lexical grid imports', ['test/helpers.js'], { code: true, ui: false, grid: true, rollover: true }],
     ['an eval/ diff', ['eval/lib/sets.mjs'], { code: true, ui: false, grid: false, rollover: true }],
     ['a change to the workflow itself', ['.github/workflows/ci.yml'], ALL],
+    ['a change to the workflow\'s pinned-corpus action', ['.github/actions/pinned-corpus/action.yml'], ALL],
     ['a change to this rule', ['scripts/ci-changes.mjs'], ALL],
     ['no change at all', [], NONE],
   ])('%s', (_name, files, want) => {

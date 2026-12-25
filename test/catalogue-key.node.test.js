@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import { catalogueKeyMismatch, catalogueMismatch, readBundledCatalogue } from '../scripts/catalogue-check.mjs';
+import { readBundledCatalogue } from '../scripts/catalogue-check.mjs';
 import { catalogueKey } from '../src/rowhash.js';
 
 describe('catalogueKey', () => {
@@ -14,25 +14,8 @@ describe('catalogueKey', () => {
   });
 });
 
-describe('the comparison with the bundled catalogue file', () => {
-  const bundled = { codes: ['AA0999', 'CS1010', 'GEQ1000'] };
-
-  it('passes D1 rows holding exactly the file\'s codes, in any order', async () => {
-    expect(await catalogueMismatch([{ code: 'GEQ1000' }, { code: 'AA0999' }, { code: 'CS1010' }], bundled)).toBeNull();
-    expect(await catalogueKeyMismatch(await catalogueKey(bundled.codes), bundled)).toBeNull();
-  });
-
-  it('refuses a missing code, an extra one, and a key from elsewhere, naming both keys', async () => {
-    const missing = await catalogueMismatch([{ code: 'AA0999' }, { code: 'CS1010' }], bundled);
-    expect(missing).toMatch(/catalogueKey/);
-    expect(missing).toContain(await catalogueKey(bundled.codes));
-    expect(missing).toMatch(/GEQ1000/);
-    expect(await catalogueMismatch([...bundled.codes, 'ZZ1000'].map((code) => ({ code })), bundled)).toMatch(/ZZ1000/);
-    expect(await catalogueKeyMismatch('000000000000', bundled)).toMatch(/000000000000/);
-    expect(await catalogueKeyMismatch(null, bundled)).toMatch(/no catalogueKey/);
-  });
-
-  it('reads the bundled file the Worker ships (wrangler.jsonc aliases catalogue-codes-data to it)', async () => {
+describe('the bundled catalogue file', () => {
+  it('is the one the Worker ships (wrangler.jsonc aliases catalogue-codes-data to it)', async () => {
     const file = await readBundledCatalogue();
     expect(file.codes.length).toBeGreaterThan(10_000);
     expect(file.path).toMatch(/data\/catalogue-codes\.json$/);

@@ -75,6 +75,9 @@ export function isLoopback(url) {
   }
 }
 
+/** @type {Record<string, number>} */
+export const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+
 export class RunRecord {
   /**
    * @param {string} script
@@ -99,9 +102,6 @@ export class RunRecord {
       exitCode: null, message: null,
     };
   }
-
-  /** @param {string} target */
-  setTarget(target) { this.data.target = target; return this; }
 
   /**
    * @param {string} what
@@ -135,6 +135,18 @@ export class RunRecord {
       try { this.request(new URL(url).pathname); } catch { this.request(url); }
       return fetchImpl(input, init);
     };
+  }
+
+  /**
+   * @template {(cmd: string, args: string[], opts?: { stream?: boolean }) => unknown} E
+   * @param {E} exec
+   * @returns {E}
+   */
+  countingExec(exec) {
+    return /** @type {E} */ ((cmd, args, opts) => {
+      if (cmd === 'npx' && args[0] === 'wrangler' && args[1] !== 'check' && args[1] !== 'auth') this.request(`wrangler ${args.slice(1, 3).join(' ')}`);
+      return exec(cmd, args, opts);
+    });
   }
 
   /**
@@ -190,7 +202,7 @@ export class RunRecord {
     };
     proc.on('exit', onExit);
     /** @type {[NodeJS.Signals, () => void][]} */
-    const handlers = signals ? /** @type {[NodeJS.Signals, number][]} */ ([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]).map(([sig, code]) => [sig, () => {
+    const handlers = signals ? /** @type {[NodeJS.Signals, number][]} */ (Object.entries(SIGNAL_EXIT)).map(([sig, code]) => [sig, () => {
       if (!this.finished) this.finish('interrupted', { exitCode: code, message: sig });
       proc.exit(code);
     }]) : [];
