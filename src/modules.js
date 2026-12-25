@@ -166,9 +166,6 @@ const yearLabel = (acadYear) => acadYear.replace(/^(\d{4})-\d{2}(\d{2})$/, '$1/$
 /** @param {number[]} sems */
 const semWords = (sems) => sems.map((s) => `Sem ${s}`).join(' and ');
 
-/** @param {unknown} err */
-const noSuchTable = (err) => /no such table/i.test(String(/** @type {any} */ (err)?.message ?? err));
-
 /**
  * @param {D1DatabaseSession} db
  * @param {string} code
@@ -205,7 +202,7 @@ async function notFound(db, code, trace) {
     row = await d1Timed(trace, 'd1', () =>
       db.prepare('SELECT title, description, acad_year FROM catalogue_only WHERE code = ?').bind(code).first());
   } catch (err) {
-    if (!noSuchTable(err)) return withHeaders(d1Failed('/module/:code', err), { 'cache-control': MODULE_CACHE.failed });
+    return withHeaders(d1Failed('/module/:code', err), { 'cache-control': MODULE_CACHE.failed });
   }
   if (row) {
     return answer({

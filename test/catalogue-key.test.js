@@ -4,13 +4,13 @@ import { runPreDeployVerify } from '../scripts/verify-core.mjs';
 import { catalogueKey } from '../src/rowhash.js';
 import { encodeBundle, parseBundle } from '../src/vector-bundle.js';
 import manifest from '../data/vectors.json';
-import { knownReason } from '../src/ng-reasons.js';
 import ngReasons from '../data/ng-reasons.json';
 import fixtureUnscheduled from './fixtures/ng-unscheduled.json';
 import { hashEmbed } from './fakes.js';
 import { adminCall, fixture, seed } from './helpers.js';
 import { adminApi } from './ingest-support.js';
 
+const knownReason = (/** @type {string} */ id) => Object.hasOwn(ngReasons.reasons, id);
 const CODES = ['ZZ1000', 'ZZ1001', 'ZZ1002'];
 const YEAR = fixture.modules[0].acadYear;
 

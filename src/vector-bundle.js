@@ -1,7 +1,7 @@
 // @ts-check
-import { INTENT } from './intents.js';
 import { ngBit } from './ng-bit.js';
 import { dataVersion, rowHash, sha256Hex } from './rowhash.js';
+import { lowerBound } from './vocabulary.js';
 
 export const BUNDLE_MAGIC = 'VNMVEC01';
 export const BUNDLE_SCHEMA = 'vnm-vectors/3';
@@ -23,7 +23,7 @@ const NULL_FACULTY = 0xffff;
  * @typedef {{ sem?: number, level?: number | number[], credits?: number | number[], faculty?: string, ng?: boolean,
  *   study?: import('./ng-bit.js').Study, exam?: 0, su?: 1, hoursBelow?: number, prereq?: 'none' }} FilterEcho
  * @typedef {[string, string]} CodeRange
- * @typedef {FilterEcho & { ranges?: CodeRange[], levelWindow?: { min: number, max: number | null }, ngIgnoreAllow?: true }} Constraints
+ * @typedef {FilterEcho & { ranges?: CodeRange[], levelWindow?: { min: number, max: number }, ngIgnoreAllow?: true }} Constraints
  */
 
 /**
@@ -188,19 +188,6 @@ export function decodeFilterRow(b, i) {
 }
 
 /**
- * @param {string[]} codes
- * @param {string} code
- */
-function lowerBound(codes, code) {
-  let lo = 0, hi = codes.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (codes[mid] < code) lo = mid + 1; else hi = mid;
-  }
-  return lo;
-}
-
-/**
  * @param {Bundle} b
  * @param {CodeRange[]} ranges
  * @returns {[number, number][]}
@@ -249,8 +236,7 @@ export function compileMask(b, echo) {
     tests.push(levels.length === 1 ? (i) => table[i * ROW_STRIDE + 1] === level : (i) => levels.includes(table[i * ROW_STRIDE + 1]));
   }
   if (echo.levelWindow) {
-    const { min } = echo.levelWindow;
-    const max = echo.levelWindow.max ?? NULL_LEVEL - 1;
+    const { min, max } = echo.levelWindow;
     tests.push((i) => { const l = table[i * ROW_STRIDE + 1]; return l !== NULL_LEVEL && l >= min && l <= max; });
   }
   if (echo.ng === true) tests.push((i) => (table[i * ROW_STRIDE + 2] & 1) === 1);
@@ -279,10 +265,7 @@ export function compileMask(b, echo) {
     const below = echo.hoursBelow;
     tests.push((i) => view.getFloat64(i * ROW_STRIDE + 24, true) < below);
   }
-  if (echo.prereq === 'none') {
-    const bits = INTENT.prereq === 'i' ? 1 : 3;
-    tests.push((i) => (table[i * ROW_STRIDE + 22] & bits) !== 0);
-  }
+  if (echo.prereq === 'none') tests.push((i) => (table[i * ROW_STRIDE + 22] & 3) !== 0);
   if (tests.length === 0) return null;
   return (i) => tests.every((t) => t(i));
 }

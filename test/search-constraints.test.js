@@ -1,6 +1,6 @@
 // @ts-check
 import { beforeAll, describe, expect, it } from 'vitest';
-import { INTENT, PARSE_PHRASES } from '../src/intents.js';
+import { PARSE_PHRASES } from '../src/intents.js';
 import { searchCacheKey } from '../src/search.js';
 import { BASE, adminCall, callJson, fixture, seed } from './helpers.js';
 
@@ -15,7 +15,7 @@ function satisfies(m, param, sem) {
   if (param === 'exam=0') return sem !== undefined ? !m.examSemesters.includes(sem) : m.examSemesters.length === 0;
   if (param === 'su=1') return m.su || m.gradingBasis === CSCU;
   if (param.startsWith('hoursBelow=')) return m.workloadHours !== null && m.workloadHours < Number(param.split('=')[1]);
-  if (param === 'prereq=none') return INTENT.prereq === 'i' ? m.prereqNone : m.prereqNone || m.prereqCohortOnly;
+  if (param === 'prereq=none') return m.prereqNone || m.prereqCohortOnly;
   throw new Error(param);
 }
 /**

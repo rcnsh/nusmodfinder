@@ -132,7 +132,7 @@ describe('npm run deploy', () => {
     ]);
     expect(out).toContain('startup 21 ms');
     expect(out).toContain(`version ${VERSION} (tag ${SHORT}) is live`);
-    expect(out).toMatch(new RegExp(`guard: 2 modules, ${6800 + 1 + 1 + CATALOGUE.length} D1 rows read`));
+    expect(out).toMatch(new RegExp(`guard: 2 modules, ${6800 + 1 + CATALOGUE.length} D1 rows read`));
     expect(out).toContain(`previous version ${PREVIOUS}`);
   });
 
@@ -263,7 +263,7 @@ describe('the guard over the D1 REST query', () => {
     const d1 = fakeD1({ rowsRead: 6812 });
     expect((await runDeploy(fakeExec().exec, { d1: async () => d1.client })).code).toBe(0);
     expect(d1.sent.every((s) => /^\s*SELECT/i.test(s.sql))).toBe(true);
-    expect(records()[0].read).toEqual([{ what: expect.stringMatching(/D1 rows.*REST/), estimate: 2 + CATALOGUE.length, actual: 6812 + 1 + 1 + CATALOGUE.length }]);
+    expect(records()[0].read).toEqual([{ what: expect.stringMatching(/D1 rows.*REST/), estimate: 2 + CATALOGUE.length, actual: 6812 + 1 + CATALOGUE.length }]);
   });
 
   it('in GitHub Actions, a D1 that differs from the bundle fails with the Mac runbook, and nothing is uploaded', async () => {
@@ -331,13 +331,9 @@ describe('the catalogueKey in the guard', () => {
     expect(records()[0]).toMatchObject({ outcome: 'refused' });
   });
 
-  it('refuses when the bundled file gained a code D1 lacks, and when D1 has no catalogue_only table', async () => {
+  it('refuses when the bundled file gained a code D1 lacks', async () => {
     const { exec } = fakeExec();
     expect((await runDeploy(exec, { catalogue: catalogueOf([...CATALOGUE, 'AI5206']) })).code).toBe(1);
-    const { exec: exec2 } = fakeExec();
-    const r = await runDeploy(exec2, { d1: () => fakeD1({ catalogue: null }).client });
-    expect(r.code).toBe(1);
-    expect(r.err).toMatch(/catalogueKey, over its catalogue_only codes, is unknown/);
   });
 });
 

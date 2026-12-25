@@ -218,9 +218,7 @@ export async function runIngest({
   if (catalogue) {
     const res = await api.get('/admin/catalogue');
     if (res.status !== 200 || res.body?.ok !== true || !res.body.rows || typeof res.body.rows !== 'object') {
-      return stop('refused', res.status === 200
-        ? 'D1 has no catalogue_only table: apply migration 0008 (migrations/0008_catalogue.sql) first. Nothing was written.'
-        : `GET /admin/catalogue -> HTTP ${res.status}: the Worker is older than this script (no catalogue routes). Nothing was written.`);
+      return stop('refused', `GET /admin/catalogue -> HTTP ${res.status}: the Worker is older than this script (no catalogue routes). Nothing was written.`);
     }
     catalogueStored = /** @type {Record<string, string>} */ (res.body.rows);
   }

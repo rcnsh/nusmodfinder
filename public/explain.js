@@ -187,12 +187,9 @@ export function hiddenCodeStamp({ sem, study, exchange }) {
 
 export const NOT_OFFERED_STAMP = 'Not this year';
 
-/**
- * @param {string} code
- * @param {string | null} [title]
- */
-export function notOfferedLine(code, title = null) {
-  return `${code}${title ? ` (${title})` : ''} isn't offered this academic year.`;
+/** @param {string} code */
+export function notOfferedLine(code) {
+  return `${code} isn't offered this academic year.`;
 }
 
 /**

@@ -1,10 +1,7 @@
 // @ts-check
 import { ftsMatch } from './fts-query.js';
-import { INTENT } from './intents.js';
 import { ngBit } from './ng-bit.js';
 import { filterValues } from './vector-bundle.js';
-
-export { ftsMatch, queryTokens } from './fts-query.js';
 
 /**
  * @typedef {import('./timing.js').Trace} Trace
@@ -105,13 +102,10 @@ export function filterSql(echo, driver) {
   }
   if (echo.su === 1) clauses.push(`(${plus}m.su = 1 OR ${plus}m.grading_basis = 'Completed Satisfactory/Unsatisfactory')`);
   if (echo.hoursBelow !== undefined) { clauses.push(`${plus}m.workload_hours < ?`); binds.push(echo.hoursBelow); }
-  if (echo.prereq === 'none') {
-    clauses.push(INTENT.prereq === 'i' ? `${plus}m.prereq_none = 1` : `(${plus}m.prereq_none = 1 OR ${plus}m.prereq_cohort_only = 1)`);
-  }
+  if (echo.prereq === 'none') clauses.push(`(${plus}m.prereq_none = 1 OR ${plus}m.prereq_cohort_only = 1)`);
   if (echo.levelWindow) {
-    clauses.push(`${plus}m.level >= ?`);
-    binds.push(echo.levelWindow.min);
-    if (echo.levelWindow.max !== null) { clauses.push(`${plus}m.level <= ?`); binds.push(echo.levelWindow.max); }
+    clauses.push(`${plus}m.level >= ?`, `${plus}m.level <= ?`);
+    binds.push(echo.levelWindow.min, echo.levelWindow.max);
   }
   if (echo.ranges) {
     if (echo.ranges.length === 0) clauses.push('0');
@@ -138,7 +132,7 @@ export function parseFilterCounts(facets) {
   return { sem, level, credits, faculty, ng };
 }
 
-/** @type {Promise<FilterCounts | null> | null} */
+/** @type {FilterCounts | null} */
 let filterCounts = null;
 
 export function resetFilterCounts() { filterCounts = null; }
@@ -148,20 +142,18 @@ export function resetFilterCounts() { filterCounts = null; }
  * @param {Trace} trace
  * @returns {Promise<FilterCounts | null>}
  */
-export function loadFilterCounts(db, trace) {
-  filterCounts ??= trace.time('fts', () => db.prepare('SELECT value FROM meta WHERE key = ?').bind('facets').all())
-    .then((res) => {
-      trace.d1Result(res);
-      const value = /** @type {{ value?: string } | undefined} */ (res.results[0])?.value;
-      const counts = value ? parseFilterCounts(JSON.parse(value)) : null;
-      if (!counts) filterCounts = null;
-      return counts;
-    })
-    .catch(() => {
-      filterCounts = null;
-      return null;
-    });
-  return filterCounts;
+export async function loadFilterCounts(db, trace) {
+  if (filterCounts) return filterCounts;
+  try {
+    const res = await trace.time('fts', () => db.prepare('SELECT value FROM meta WHERE key = ?').bind('facets').all());
+    trace.d1Result(res);
+    const value = /** @type {{ value?: string } | undefined} */ (res.results[0])?.value;
+    const counts = value ? parseFilterCounts(JSON.parse(value)) : null;
+    if (counts) filterCounts = counts;
+    return counts;
+  } catch {
+    return null;
+  }
 }
 
 /**

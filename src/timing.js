@@ -6,9 +6,8 @@ const now = () => performance.now();
 const fmt = (ms) => (Math.round(ms * 10) / 10).toString();
 
 export class Trace {
-  /** @param {number} [start] */
-  constructor(start = now()) {
-    this.start = start;
+  constructor() {
+    this.start = now();
     /** @type {Map<string, { dur?: number, desc?: string }>} */
     this.spans = new Map();
     this.d1 = {
@@ -39,12 +38,10 @@ export class Trace {
   /**
    * @param {string} name
    * @param {number} ms
-   * @param {string} [desc]
    */
-  add(name, ms, desc) {
+  add(name, ms) {
     const span = this.spans.get(name) ?? {};
     span.dur = (span.dur ?? 0) + ms;
-    if (desc !== undefined) span.desc = desc;
     this.spans.set(name, span);
   }
 

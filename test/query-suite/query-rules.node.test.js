@@ -1,5 +1,5 @@
 // @ts-check
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO } from '../../eval/lib/sets.mjs';
@@ -24,12 +24,8 @@ describe('the query-rule lists', () => {
     for (const f of files) expect(readJson(join(RULES, f)).schema, f).toMatch(/^vnm-p6-/);
   });
 
-  it('stopwords: current is src/fts-query.js\'s list, and v2 is current plus the catalogue words', () => {
+  it('stopwords: v2 is current plus the catalogue words', () => {
     const s = readJson(join(RULES, 'stopwords.json'));
-    const src = readFileSync(join(REPO, 'src/fts-query.js'), 'utf8');
-    const m = src.match(/const STOPWORDS = new Set\(\[([^\]]+)\]\)/);
-    const shipped = [...(/** @type {RegExpMatchArray} */ (m)[1].matchAll(/'([^']+)'/g))].map((x) => x[1]);
-    expect(s.current).toEqual(shipped);
     expect(s.v2Additions).toEqual(['class', 'course', 'courses', 'module', 'modules', 'nus', 'something', 'teach']);
     expect(s.v2).toEqual([...new Set([...s.current, ...s.v2Additions])].sort());
     for (const w of s.notStopwords) expect(s.v2).not.toContain(w);

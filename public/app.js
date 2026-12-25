@@ -355,11 +355,8 @@ function checkFrom(s) {
   writer.replace(pageUrl(current));
 }
 
-/**
- * @param {State} s
- * @param {string} [focusCode]
- */
-function syncDetail(s, focusCode = '') {
+/** @param {State} s */
+function syncDetail(s) {
   if (!shown) return;
   checkFrom(s);
   for (const [code, { button, region }] of shown.view.cards) {
@@ -373,7 +370,6 @@ function syncDetail(s, focusCode = '') {
       setChildren(region);
     }
   }
-  if (focusCode) shown.view.cards.get(focusCode)?.button.focus();
 }
 
 function announceAnswer() {

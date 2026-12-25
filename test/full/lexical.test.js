@@ -2,7 +2,8 @@
 import { applyD1Migrations, reset } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
-import { ftsMatch, lexicalSearch, resetFilterCounts } from '../../src/lexical.js';
+import { ftsMatch } from '../../src/fts-query.js';
+import { lexicalSearch, resetFilterCounts } from '../../src/lexical.js';
 import { bitOf } from '../../src/ng-bit.js';
 import { Trace } from '../../src/timing.js';
 import { createFakes } from '../fakes.js';

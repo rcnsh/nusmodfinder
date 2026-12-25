@@ -8,7 +8,6 @@ import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 import { dataVersion, fieldsFromRow, rowHash, sha256Hex, vectorizeMetadata } from '../src/rowhash.js';
 import { encodeBundle, float32ToBase64, parseBundle } from '../src/vector-bundle.js';
 import manifest from '../data/vectors.json';
-import { knownReason } from '../src/ng-reasons.js';
 import ngReasons from '../data/ng-reasons.json';
 import fixtureUnscheduled from './fixtures/ng-unscheduled.json';
 import { hashEmbed } from './fakes.js';
@@ -16,6 +15,7 @@ import { adminCall, fixture, seed } from './helpers.js';
 import { adminApi } from './ingest-support.js';
 import reference from '../docs/data.md?raw';
 
+const knownReason = (/** @type {string} */ id) => Object.hasOwn(ngReasons.reasons, id);
 const MODEL = '@cf/baai/bge-small-en-v1.5';
 const facetsBody = { ngList: { updatedAsAt: null, source: null, count: 0 } };
 

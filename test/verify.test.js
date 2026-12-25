@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runVerify } from '../scripts/verify-core.mjs';
-import { fixture, seed } from './helpers.js';
+import { adminCall, fixture, seed } from './helpers.js';
 import { adminApi } from './ingest-support.js';
 
 /** @type {import('./fakes.js').Fakes} */
@@ -65,5 +65,24 @@ describe('verify', () => {
     expect(r.ok).toBe(false);
     expect(r.rowHashDrift.map((d) => d.code)).toEqual([a.code]);
     expect(r.rowHashMissing).toEqual([b.code]);
+  });
+
+  it('names a row whose stored JSON is malformed as drift, in both modes', async () => {
+    const [{ code }] = fixture.modules;
+    const stored = await env.DB.prepare('SELECT row_hash FROM modules WHERE code = ?').bind(code).first('row_hash');
+    await env.DB.prepare("UPDATE modules SET semesters = '[1' WHERE code = ?").bind(code).run();
+    const drift = [{ code, stored, recomputed: null }];
+    expect(await verify({ sample: [code] })).toMatchObject({ ok: false, rowHashDrift: drift });
+    const res = await adminCall('/admin/verify', fakes, { preDeploy: true });
+    expect(res.status).toBe(200);
+    const body = /** @type {any} */ (await res.json());
+    expect(body.rowHash.drift).toEqual(drift);
+    expect(body.rows).toHaveLength(fixture.modules.length - 1);
+  });
+
+  it('refuses a negative sampleSize without reading a vector', async () => {
+    const before = fakes.vectorize.calls.length;
+    expect((await adminCall('/admin/verify', fakes, { sampleSize: -1 })).status).toBe(400);
+    expect(fakes.vectorize.calls).toHaveLength(before);
   });
 });

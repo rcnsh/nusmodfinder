@@ -129,27 +129,3 @@ export function semesterRepresentative(kept, others, rank, offered) {
   }
   return best ?? kept;
 }
-
-/**
- * @param {string[]} codes
- * @param {Map<string, string>} groupOf
- * @param {string[]} [already]
- * @returns {{ kept: string[], hidden: Map<string, string[]> }}
- */
-export function collapse(codes, groupOf, already = []) {
-  /** @type {Map<string, string>} */
-  const keptFor = new Map(already.map((c) => [groupKeyOf(groupOf, c), c]));
-  /** @type {string[]} */
-  const kept = [];
-  /** @type {Map<string, string[]>} */
-  const hidden = new Map();
-  for (const code of codes) {
-    const k = groupKeyOf(groupOf, code);
-    const first = keptFor.get(k);
-    if (first === undefined) { keptFor.set(k, code); kept.push(code); continue; }
-    if (first === code) continue;
-    const h = hidden.get(first);
-    if (h) h.push(code); else hidden.set(first, [code]);
-  }
-  return { kept, hidden };
-}
