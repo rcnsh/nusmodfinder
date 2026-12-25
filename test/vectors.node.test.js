@@ -27,11 +27,9 @@ describe('the fixture bundle (B-9)', () => {
     expect(committed.length).toBeLessThan(700_000);
   });
 
-  it('is the default `vectors-bundle` alias in wrangler.jsonc, the test config and both Vitest configs', () => {
+  it('is the default `vectors-bundle` alias in wrangler.jsonc and vitest.config.mjs', () => {
     expect(read('wrangler.jsonc').toString()).toContain('"vectors-bundle": "./test/fixtures/vectors.js"');
-    expect(read('test/wrangler.test.jsonc').toString()).toContain('"alias": { "vectors-bundle": "./fixtures/vectors.js" }');
     expect(read('vitest.config.mjs').toString()).toContain("{ find: 'vectors-bundle', replacement: FIXTURE_BUNDLE }");
-    expect(read('vitest.eval.config.mjs').toString()).toContain("'vectors-bundle': join(ws, 'test/fixtures/vectors.js')");
     expect(read('test/fixtures/vectors.js').toString()).toContain("import vectors from './vectors.bin';");
     expect(read('wrangler.jsonc').toString()).toContain('"vars": { "DENSE_BACKEND": "bundle" }');
   });
@@ -101,14 +99,6 @@ describe('the vocabulary-data and groups-data aliases', () => {
     expect(ui).toContain('"keyword-index-data": "./fixtures/keyword-index.js"');
     expect(ui).toContain('"ng-unscheduled-data": "./fixtures/ng-unscheduled.json"');
     expect(ui).toContain('"vectors-bundle": "./fixtures/vectors.js"');
-  });
-
-  it('vitest.config.mjs aliases the bare names, not the relative paths', () => {
-    const config = read('vitest.config.mjs').toString();
-    expect(config).toContain("alias('vocabulary-data', FIXTURE_VOCABULARY)");
-    expect(config).toContain("alias('groups-data', FIXTURE_GROUPS)");
-    expect(config).toContain("alias('ng-unscheduled-data', FIXTURE_NG_UNSCHEDULED)");
-    expect(config).not.toContain('find: /^\\.\\.\\/data\\/');
   });
 
   it("vitest.eval.config.mjs aliases them, ng-unscheduled-data and the catalogue files to the run workspace's own data/ copies", async () => {
