@@ -14,7 +14,7 @@ import { pinnedVocabularyPath } from './scripts/build-vocabulary.mjs';
 import { loadPinnedCorpus, MODULE_INFO_PATH } from './scripts/pinned-corpus.mjs';
 import { loadCheckedBundle, localPath, readVectorsManifest, writeShim } from './scripts/vectors-manifest.mjs';
 import {
-  cardsAlias,
+  alias,
   catalogueAliases,
   FIXTURE_BUNDLE,
   FIXTURE_CARDS,
@@ -22,11 +22,7 @@ import {
   FIXTURE_KEYWORD_INDEX,
   FIXTURE_NG_UNSCHEDULED,
   FIXTURE_VOCABULARY,
-  groupsAlias,
-  keywordIndexAlias,
-  ngUnscheduledAlias,
   PRODUCTION_CATALOGUE_ONLY,
-  vocabularyAlias,
   workerdPlugin,
 } from './vitest.shared.mjs';
 
@@ -36,7 +32,7 @@ async function fullCorpus() {
   if (!required && !existsSync(MODULE_INFO_PATH)) return null;
   try {
     const c = await loadPinnedCorpus();
-    return asFullCorpus({ ...c, moduleInfoSha256: c.moduleInfoSha256 });
+    return asFullCorpus(c);
   } catch (err) {
     if (required) throw err;
     console.warn(`full corpus unavailable, test/full will skip: ${/** @type {Error} */ (err).message}`);
@@ -54,7 +50,6 @@ function asFullCorpus(c) {
   return {
     acadYear: c.acadYear,
     moduleInfoSha256: c.moduleInfoSha256,
-    recordCount: c.records.length,
     offeredCodes: c.records.filter((r) => (r.semesterData ?? []).length > 0).map((r) => String(r.moduleCode)),
     modules: c.modules,
     skipped: c.skipped,
@@ -130,7 +125,7 @@ export default defineConfig(async () => {
       projects: [
         {
           plugins: [workerd()],
-          resolve: { alias: [{ find: 'vectors-bundle', replacement: full.alias }, vocabularyAlias(fullVocabulary), groupsAlias(fullGroups), cardsAlias(fullCards), keywordIndexAlias(fullKeywordIndex), ngUnscheduledAlias(fullNgUnscheduled), ...catalogueAliases('pinned', fullCatalogueOnly)] },
+          resolve: { alias: [{ find: 'vectors-bundle', replacement: full.alias }, alias('vocabulary-data', fullVocabulary), alias('groups-data', fullGroups), alias('cards-data', fullCards), alias('keyword-index-data', fullKeywordIndex), alias('ng-unscheduled-data', fullNgUnscheduled), ...catalogueAliases('pinned', fullCatalogueOnly)] },
           test: {
             name: 'full',
             include: ['test/full/**/!(*.node).test.js'],
@@ -150,11 +145,11 @@ export default defineConfig(async () => {
           resolve: {
             alias: [
               { find: 'vectors-bundle', replacement: production?.bundle ?? FIXTURE_BUNDLE },
-              vocabularyAlias(production ? prod('./data/vocabulary.json') : FIXTURE_VOCABULARY),
-              groupsAlias(production ? prod('./data/groups.json') : FIXTURE_GROUPS),
-              cardsAlias(production ? prod('./data/cards.json') : FIXTURE_CARDS),
-              keywordIndexAlias(production ? prod('./data/keyword-index.js') : FIXTURE_KEYWORD_INDEX),
-              ngUnscheduledAlias(production ? prod('./data/ng-unscheduled.json') : FIXTURE_NG_UNSCHEDULED),
+              alias('vocabulary-data', production ? prod('./data/vocabulary.json') : FIXTURE_VOCABULARY),
+              alias('groups-data', production ? prod('./data/groups.json') : FIXTURE_GROUPS),
+              alias('cards-data', production ? prod('./data/cards.json') : FIXTURE_CARDS),
+              alias('keyword-index-data', production ? prod('./data/keyword-index.js') : FIXTURE_KEYWORD_INDEX),
+              alias('ng-unscheduled-data', production ? prod('./data/ng-unscheduled.json') : FIXTURE_NG_UNSCHEDULED),
               ...catalogueAliases('production', PRODUCTION_CATALOGUE_ONLY),
             ],
           },

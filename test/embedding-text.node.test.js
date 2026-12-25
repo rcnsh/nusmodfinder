@@ -1,8 +1,6 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import {
-  EMBEDDING_TEXT_VARIANT, EMBEDDING_TEXT_VARIANTS, EMBEDDING_TEXT_VERSION, MAX_BLOB_CHARS, embeddingText, embeddingTextFor, levelLabel, levelOf,
-} from '../scripts/lib.mjs';
+import { EMBEDDING_TEXT_VERSION, MAX_BLOB_CHARS, embeddingText, levelLabel, levelOf, uncutEmbeddingText } from '../scripts/lib.mjs';
 
 /** @typedef {import('../scripts/lib.mjs').NusModsRecord} NusModsRecord */
 
@@ -41,78 +39,40 @@ describe('the embedding text\'s level labels', () => {
 
   it('N is the code\'s level digit, as levelOf reads it', () => {
     expect(levelOf('PLS8002A')).toBe(8);
-    expect(embeddingTextFor({ ...PLS8001, moduleCode: 'PLS8002A' }, 'v1')).toMatch(/^PLS8002A\. Cultivating Collaboration\. Level 8 \(graduate\)\. /);
+    expect(embeddingText({ ...PLS8001, moduleCode: 'PLS8002A' })).toMatch(/^PLS8002A\. Cultivating Collaboration\. Level 8 \(graduate\)\. /);
   });
 });
 
-describe('the embedding-text variant texts', () => {
-  it('the variants are the three field orders the eval screened', () => {
-    /** @type {Record<string, string>} */
-    const orders = {
-      v1: 'CODE. Title. Level N (label). Description. Department. Faculty.',
-      v2: 'CODE. Title. Level N (label). Description.',
-      v3: 'Title. Level N (label). Description. Department. Faculty.',
-    };
-    const spelled = { code: 'CODE', title: 'Title', level: 'Level N (label)', description: 'Description', department: 'Department', faculty: 'Faculty' };
-    for (const [v, fields] of Object.entries(EMBEDDING_TEXT_VARIANTS)) {
-      expect(fields.map((f) => `${spelled[f]}.`).join(' '), v).toBe(orders[v]);
-    }
-    expect(Object.keys(EMBEDDING_TEXT_VARIANTS)).toEqual(Object.keys(orders));
-  });
-
+describe('the embedding text', () => {
   it('level 5 (CS5242)', () => {
-    expect(embeddingTextFor(CS5242, 'v1')).toBe(`CS5242. Neural Networks and Deep Learning. Level 5 (graduate). ${D(CS5242)} Computer Science. Computing.`);
-    expect(embeddingTextFor(CS5242, 'v2')).toBe(`CS5242. Neural Networks and Deep Learning. Level 5 (graduate). ${D(CS5242)}`);
-    expect(embeddingTextFor(CS5242, 'v3')).toBe(`Neural Networks and Deep Learning. Level 5 (graduate). ${D(CS5242)} Computer Science. Computing.`);
-  });
-
-  it('level 8 (PLS8001)', () => {
-    expect(embeddingTextFor(PLS8001, 'v1')).toBe(`PLS8001. Cultivating Collaboration. Level 8 (graduate). ${D(PLS8001)} Psychology. Arts and Social Science.`);
-    expect(embeddingTextFor(PLS8001, 'v2')).toBe(`PLS8001. Cultivating Collaboration. Level 8 (graduate). ${D(PLS8001)}`);
-    expect(embeddingTextFor(PLS8001, 'v3')).toBe(`Cultivating Collaboration. Level 8 (graduate). ${D(PLS8001)} Psychology. Arts and Social Science.`);
+    expect(embeddingText(CS5242)).toBe(`CS5242. Neural Networks and Deep Learning. Level 5 (graduate). ${D(CS5242)} Computer Science. Computing.`);
   });
 
   it('a missing department is skipped, not left as an empty sentence (CS3244, level 3)', () => {
     const d = D(CS3244_NO_DEPARTMENT);
-    expect(embeddingTextFor(CS3244_NO_DEPARTMENT, 'v1')).toBe(`CS3244. Machine Learning. Level 3 (intermediate). ${d} Computing.`);
-    expect(embeddingTextFor(CS3244_NO_DEPARTMENT, 'v2')).toBe(`CS3244. Machine Learning. Level 3 (intermediate). ${d}`);
-    expect(embeddingTextFor(CS3244_NO_DEPARTMENT, 'v3')).toBe(`Machine Learning. Level 3 (intermediate). ${d} Computing.`);
-    expect(embeddingTextFor({ ...CS3244_NO_DEPARTMENT, department: '  ' }, 'v1')).toBe(embeddingTextFor(CS3244_NO_DEPARTMENT, 'v1'));
+    expect(embeddingText(CS3244_NO_DEPARTMENT)).toBe(`CS3244. Machine Learning. Level 3 (intermediate). ${d} Computing.`);
+    expect(embeddingText({ ...CS3244_NO_DEPARTMENT, department: '  ' })).toBe(embeddingText(CS3244_NO_DEPARTMENT));
   });
 
   it('a long description is cut at MAX_BLOB_CHARS, losing the fields after it (BMS5130)', () => {
     expect(MAX_BLOB_CHARS).toBe(1900);
     const d = D(BMS5130);
     expect(d.length).toBe(1929);
-    const v1 = embeddingTextFor(BMS5130, 'v1');
-    const v2 = embeddingTextFor(BMS5130, 'v2');
-    const v3 = embeddingTextFor(BMS5130, 'v3');
-    expect(v1).toBe(`BMS5130. AI, Ethics & Venture Creation. Level 5 (graduate). ${d}`.slice(0, 1900));
-    expect(v2).toBe(v1);
-    expect(v3).toBe(`AI, Ethics & Venture Creation. Level 5 (graduate). ${d}`.slice(0, 1900));
-    expect([v1.length, v3.length]).toEqual([1900, 1900]);
-    expect(v1.endsWith('so learn about the usage of AI to develo')).toBe(true);
-    expect(v3.endsWith('about the usage of AI to develop and suc')).toBe(true);
-    expect(v1).not.toContain('NUS Business School');
+    const uncut = `BMS5130. AI, Ethics & Venture Creation. Level 5 (graduate). ${d} BIZ Dean's Office. NUS Business School.`;
+    expect(uncutEmbeddingText(BMS5130)).toBe(uncut);
+    expect(embeddingText(BMS5130)).toBe(uncut.slice(0, 1900));
   });
 
   it('collapses whitespace inside and around fields, and adds no second full stop', () => {
     const r = { moduleCode: 'XX1001', title: ' Intro\n to  X ', department: 'Dept\tOf X', faculty: 'Science', description: '  First line.\n\nSecond?  ' };
-    expect(embeddingTextFor(r, 'v1')).toBe('XX1001. Intro to X. Level 1 (introductory). First line. Second? Dept Of X. Science.');
-    expect(embeddingTextFor({ ...r, description: 'No mark' }, 'v2')).toBe('XX1001. Intro to X. Level 1 (introductory). No mark.');
-    expect(embeddingTextFor({ ...r, title: 'What is a Planet?' }, 'v3')).toBe('What is a Planet? Level 1 (introductory). First line. Second? Dept Of X. Science.');
+    expect(embeddingText(r)).toBe('XX1001. Intro to X. Level 1 (introductory). First line. Second? Dept Of X. Science.');
   });
 
   it('a level with no label leaves the Level field out', () => {
-    expect(embeddingTextFor({ ...PLS8001, moduleCode: 'XX9001' }, 'v1')).toBe(`XX9001. Cultivating Collaboration. ${D(PLS8001)} Psychology. Arts and Social Science.`);
+    expect(embeddingText({ ...PLS8001, moduleCode: 'XX9001' })).toBe(`XX9001. Cultivating Collaboration. ${D(PLS8001)} Psychology. Arts and Social Science.`);
   });
 
-  it('refuses an unknown variant', () => {
-    expect(() => embeddingTextFor(CS5242, /** @type {any} */ ('v4'))).toThrow(/unknown embedding text variant "v4"/);
-  });
-
-  it('embeddingText builds the selected variant\'s text', () => {
-    for (const r of [CS5242, PLS8001, CS3244_NO_DEPARTMENT, BMS5130]) expect(embeddingText(r)).toBe(embeddingTextFor(r, EMBEDDING_TEXT_VARIANT));
+  it('is version 2', () => {
     expect(EMBEDDING_TEXT_VERSION).toBe(2);
   });
 });

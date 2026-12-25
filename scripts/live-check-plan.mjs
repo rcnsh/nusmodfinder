@@ -1,53 +1,54 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { shuffle } from '../eval/lib/stats.mjs';
 import { bitOf, STUDIES } from '../src/ng-bit.js';
 import { moduleWorkload } from '../src/workload.js';
 import { oracle } from '../test/oracle/oracle.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
+
+export { rng } from '../eval/lib/stats.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const PRODUCTION_URL = 'https://nusmodfinder.rcn.sh';
 export const GAP_MS = 4_000;
 const PER_STRATUM = 4;
 
+/** @param {string} path */
+export const isApi = (path) => path === '/search' || path === '/facets' || path === '/health' || path.startsWith('/module/') || path.startsWith('/admin');
+
+/**
+ * @param {string[]} argv
+ * @param {{ flag: string, seed: number, options?: string[] }} o
+ * @returns {{ url: string, local: boolean, corpus: 'production' | 'fixture', seed: number, flag: boolean, given: Record<string, string> }}
+ */
+export function parseLiveArgs(argv, { flag, seed: defaultSeed, options = [] }) {
+  /** @type {Record<string, string>} */
+  const given = {};
+  let flagged = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === flag) { flagged = true; continue; }
+    if (!['--url', '--log', '--corpus', '--seed', ...options].includes(a) || i + 1 >= argv.length) throw new Error(`unknown or incomplete argument: ${a}`);
+    given[a.slice(2)] = argv[++i];
+  }
+  const url = new URL(given.url ?? PRODUCTION_URL);
+  if (url.pathname !== '/' || url.search || url.hash) throw new Error('--url is the site\'s origin, with no path');
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  const corpus = given.corpus ?? (local ? 'fixture' : 'production');
+  if (corpus !== 'production' && corpus !== 'fixture') throw new Error('--corpus is production or fixture');
+  const seed = Number(given.seed ?? defaultSeed);
+  if (!Number.isInteger(seed)) throw new Error('--seed is an integer');
+  return { url: url.origin, local, corpus, seed, flag: flagged, given };
+}
+
 /**
  * @param {string[]} argv
  * @returns {{ url: string, log: string, corpus: 'production' | 'fixture', expectCommit: string, seed: number, dryRun: boolean }}
  */
 export function parseArgs(argv) {
-  /** @type {Record<string, string>} */
-  const opts = {};
-  let dryRun = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--dry-run') { dryRun = true; continue; }
-    if (!['--url', '--log', '--corpus', '--expect-commit', '--seed'].includes(a) || i + 1 >= argv.length) throw new Error(`unknown or incomplete argument: ${a}`);
-    opts[a.slice(2)] = argv[++i];
-  }
-  const url = new URL(opts.url ?? PRODUCTION_URL);
-  if (url.pathname !== '/' || url.search || url.hash) throw new Error('--url is the site\'s origin, with no path');
-  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  const corpus = opts.corpus ?? (local ? 'fixture' : 'production');
-  if (corpus !== 'production' && corpus !== 'fixture') throw new Error('--corpus is production or fixture');
-  const seed = Number(opts.seed ?? 5);
-  if (!Number.isInteger(seed)) throw new Error('--seed is an integer');
-  return {
-    url: url.origin, log: opts.log ?? '.data/live-check.jsonl', corpus,
-    expectCommit: opts['expect-commit'] ?? (local ? 'none' : ''), seed, dryRun,
-  };
-}
-
-/** @param {number} seed */
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const { url, local, corpus, seed, flag, given } = parseLiveArgs(argv, { flag: '--dry-run', seed: 5, options: ['--expect-commit'] });
+  return { url, log: given.log ?? '.data/live-check.jsonl', corpus, expectCommit: given['expect-commit'] ?? (local ? 'none' : ''), seed, dryRun: flag };
 }
 
 /**
@@ -58,12 +59,8 @@ export function rng(seed) {
  * @returns {T[]}
  */
 export function draw(list, n, r) {
-  const out = [...list].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out.slice(0, n);
+  const sorted = [...list].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  return shuffle(sorted, r).slice(0, n);
 }
 
 const NOT_LISTED = 'ng-list:not-listed';

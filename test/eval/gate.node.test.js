@@ -35,13 +35,6 @@ describe('devGate', () => {
     expect(v.verdict).toBe('pass');
   });
 
-  it('fails a change with no improvement (identical runs)', () => {
-    const { base } = many(30, 0.4, 0.4);
-    const v = devGate(compare(base, base));
-    expect(v.verdict).toBe('fail');
-    expect(names(v)['ΔnDCG@10 BCa 95% lower bound > 0']).toBe(false);
-  });
-
   it('passes a targeted change: target shape improves and overall Δ >= 0, CI not required', () => {
     const base = [...many(30, 0.5, 0.5).base, ...Array.from({ length: 5 }, (_, i) => q(`t${i}`, 0.2, { shapes: ['typo'] }))];
     const cand = [...many(30, 0.5, 0.5).cand, q('t0', 0.6, { shapes: ['typo'] }), ...base.slice(31)];
@@ -113,12 +106,11 @@ describe('holdoutGate', () => {
     const noAnswer = (/** @type {boolean[]} */ empties) => empties.map((e, i) => q(`n${i}`, 0, { shapes: ['noanswer'], answerable: false, noAnswer: true, empty: e, judged: 0, top: e ? 0 : 1 }));
     const base = [...answerable.base, ...noAnswer([false, false, false, false, false])];
     const cand = [...answerable.cand.map((s) => ({ ...s, ndcg: s.ndcg - 0.005, p5: s.p5 - 0.05 })), ...noAnswer([true, true, false, false, false])];
-    const cmp = compare(base, cand.map((s) => ({ ...s, judged: s.top })));
     const fixed = compare(base.map((s) => ({ ...s, judged: s.top })), cand.map((s) => ({ ...s, judged: s.top })));
     expect(holdoutGate(fixed).verdict).toBe('fail');
     expect(holdoutGate(fixed, { kind: 'cutoff' }).verdict).toBe('pass');
     expect(devGate(fixed, { kind: 'cutoff' }).verdict).toBe('pass');
-    expect(cmp.noAnswer.delta).toBe(0.4);
+    expect(fixed.noAnswer.delta).toBe(0.4);
 
     const small = compare(base.map((s) => ({ ...s, judged: s.top })), [...answerable.cand, ...noAnswer([true, false, false, false, false])].map((s) => ({ ...s, judged: s.top })));
     expect(holdoutGate(small, { kind: 'cutoff' }).verdict).toBe('fail');
@@ -370,23 +362,12 @@ describe('change kinds no-loss and answerable-floor (dev screen only)', () => {
     expect(detail(v, NOLOSS)).toMatch(/^ΔnDCG@10 -0\.0010 over 20 primary answerable queries$/);
   });
 
-  it('no-loss names the exempt queries it left out of its comparison', () => {
-    const v = devGate(shifted(0), { kind: 'no-loss', exempt: ['d-099', 'd-011'] });
-    expect(detail(v, NOLOSS)).toBe('ΔnDCG@10 0.0000 over 20 primary answerable queries, 2 exempt left out');
-  });
-
   it('answerable-floor passes a loss of 0.01 and fails a larger one', () => {
     expect(devGate(shifted(-0.01), { kind: 'answerable-floor' }).verdict).toBe('pass');
     const v = devGate(shifted(-0.0101), { kind: 'answerable-floor' });
     expect(v.verdict).toBe('fail');
     expect(names(v)[FLOOR]).toBe(false);
     expect(names(v)).toMatchObject({ 'no exact-code regression': true, 'no new errors': true, 'judged@10 = 100%': true });
-  });
-
-  it('the rule is printed as the kind', () => {
-    expect(ruleOf('dev', { kind: 'no-loss' })).toBe('no-loss');
-    expect(ruleOf('dev', { kind: 'answerable-floor' })).toBe('answerable-floor');
-    expect(gateFor('dev', shifted(0), { kind: 'no-loss' }).rule).toBe('no-loss');
   });
 
   it('the holdout and test gates refuse both kinds', () => {

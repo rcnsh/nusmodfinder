@@ -3,9 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  BOOTSTRAP_APPLIED, WRANGLER_MIGRATIONS_DDL, migrationFile, outputPath, remoteWrapper,
-} from '../scripts/remote-migration.mjs';
+import { migrationFile, outputPath, remoteWrapper } from '../scripts/remote-migration.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (/** @type {string} */ p) => readFileSync(join(ROOT, p), 'utf8');
@@ -13,26 +11,9 @@ const FILE = '0006_fts_external.sql';
 const BODY = read(`migrations/${FILE}`);
 
 describe('remote migration wrapper', () => {
-  it('with --bootstrap is exactly: wrangler DDL, 0001–0005 rows, the body, its own row', () => {
-    const sql = remoteWrapper({ file: FILE, body: BODY, bootstrap: true });
-    expect(sql).toBe([
-      'CREATE TABLE IF NOT EXISTS d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);',
-      "INSERT OR IGNORE INTO d1_migrations(name) VALUES ('0001_init.sql'), ('0002_fts.sql'), ('0003_ng.sql'), ('0004_meta.sql'), ('0005_rank.sql');",
-      BODY.trimEnd(),
-      "INSERT INTO d1_migrations(name) VALUES('0006_fts_external.sql');",
-      '',
-    ].join('\n'));
-  });
-
-  it('without --bootstrap is the body and its own row only', () => {
-    expect(remoteWrapper({ file: FILE, body: BODY, bootstrap: false }))
+  it('is the body and its own row only', () => {
+    expect(remoteWrapper({ file: FILE, body: BODY }))
       .toBe(`${BODY.trimEnd()}\nINSERT INTO d1_migrations(name) VALUES('0006_fts_external.sql');\n`);
-  });
-
-  it("uses wrangler's own d1_migrations DDL and the hand-applied set from ADR 0001", () => {
-    const adr = read('docs/decisions/0001-schema-migrations.md');
-    expect(adr).toContain(WRANGLER_MIGRATIONS_DDL);
-    expect(BOOTSTRAP_APPLIED).toEqual(readdirSync(join(ROOT, 'migrations')).filter((f) => f < '0006').sort());
   });
 
   it('names the output after the migration and refuses odd names and dirty bodies', () => {
@@ -40,18 +21,13 @@ describe('remote migration wrapper', () => {
     expect(migrationFile(FILE)).toBe(FILE);
     expect(outputPath(FILE)).toBe('/tmp/vnm-remote-0006_fts_external.sql');
     expect(() => migrationFile('../x.sql')).toThrow();
-    expect(() => remoteWrapper({ file: '0003_ng.sql', body: '', bootstrap: false })).toThrow(/hand-applied/);
-    expect(() => remoteWrapper({ file: FILE, body: "INSERT INTO d1_migrations(name) VALUES('x');", bootstrap: false }))
+    expect(() => remoteWrapper({ file: FILE, body: "INSERT INTO d1_migrations(name) VALUES('x');" }))
       .toThrow(/d1_migrations/);
   });
 });
 
 describe('migrations/0006_fts_external.sql', () => {
   const sql = BODY.replace(/--[^\n]*/g, '');
-
-  it('is clean: it records nothing in d1_migrations itself', () => {
-    expect(sql).not.toMatch(/d1_migrations/i);
-  });
 
   it('builds an external-content FTS table keyed on rowid with code UNINDEXED', () => {
     expect(sql.replace(/\s+/g, ' ')).toContain(
@@ -61,6 +37,14 @@ describe('migrations/0006_fts_external.sql', () => {
     expect(sql).not.toMatch(/DELETE\s+FROM\s+modules_fts/i);
   });
 });
+
+async function migrated() {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
+  db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
+  return db;
+}
 
 describe('INSERT OR REPLACE', () => {
   const REPLACES_MODULES = /\b(?:(?:INSERT|UPDATE)\s+OR\s+REPLACE(?:\s+INTO)?|REPLACE\s+INTO)\s+["`[]?(?:main\s*\.\s*)?["`[]?modules\b(?!_)/i;
@@ -76,10 +60,7 @@ describe('INSERT OR REPLACE', () => {
   });
 
   it('UPDATE OR REPLACE onto an existing code really corrupts the index (why it is banned)', async () => {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(':memory:');
-    for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
-    db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
+    const db = await migrated();
     db.exec("UPDATE OR REPLACE modules SET code = 'B2' WHERE code = 'A1'");
     expect(() => db.exec("INSERT INTO modules_fts(modules_fts, rank) VALUES('integrity-check', 1)")).toThrow();
   });
@@ -112,14 +93,6 @@ describe('modules.rowid is immutable', () => {
     'UPDATE OR REPLACE modules SET rowid = rowid + 140',
     "UPDATE OR IGNORE modules SET rowid = 150 WHERE code = 'A1'",
   ];
-
-  async function migrated() {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(':memory:');
-    for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
-    db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
-    return db;
-  }
 
   it.each(FORMS)('refuses %s', async (sql) => {
     const db = await migrated();

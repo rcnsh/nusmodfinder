@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { MODULE_INFO_PATH, PINNED_ACAD_YEAR, PINNED_MODULE_INFO_SHA256, PINNED_RELEASE, sha256 } from '../../scripts/pinned-corpus.mjs';
+import { PINNED_ACAD_YEAR, PINNED_MODULE_INFO_SHA256, PINNED_RELEASE, readPinnedModuleInfo, sha256 } from '../../scripts/pinned-corpus.mjs';
 import { REPO } from './sets.mjs';
 
 export const PINNED_NG_FILES = Object.freeze({
@@ -79,17 +79,11 @@ export function textSha(modules) {
  * @returns {Promise<Corpus>}
  */
 export async function loadPinnedWith(root) {
-  if (!existsSync(MODULE_INFO_PATH)) {
-    throw new Error(`pinned corpus missing at ${MODULE_INFO_PATH}. Get it from the release: `
-      + `gh release download ${PINNED_RELEASE} -p '${PINNED_ACAD_YEAR}-moduleInfo.json.gz' -D .data && gunzip .data/${PINNED_ACAD_YEAR}-moduleInfo.json.gz`);
-  }
-  const raw = await readFile(MODULE_INFO_PATH);
-  const actual = sha256(raw);
-  if (actual !== PINNED_MODULE_INFO_SHA256) throw new Error(`pinned corpus sha256 ${actual} != ${PINNED_MODULE_INFO_SHA256}`);
+  const raw = await readPinnedModuleInfo();
   const { modules, ngSha256, ngRestrictionsSha256 } = await pinnedModulesWith(root, JSON.parse(raw.toString('utf8')));
   return {
     modules,
-    info: { source: 'pinned', release: PINNED_RELEASE, moduleInfoSha256: actual, ngSha256, ngRestrictionsSha256, modules: modules.length, textSha256: textSha(modules) },
+    info: { source: 'pinned', release: PINNED_RELEASE, moduleInfoSha256: PINNED_MODULE_INFO_SHA256, ngSha256, ngRestrictionsSha256, modules: modules.length, textSha256: textSha(modules) },
   };
 }
 
@@ -111,4 +105,13 @@ export async function loadCorpusFile(path) {
       textSha256: textSha(c.modules),
     },
   };
+}
+
+/**
+ * @param {import('./sets.mjs').SetLayout} set
+ * @param {string} [root]
+ */
+export async function loadSetCorpus(set, root = REPO) {
+  const own = join(set.dir, 'corpus.json');
+  return existsSync(own) ? loadCorpusFile(own) : loadPinnedWith(root);
 }

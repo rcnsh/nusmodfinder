@@ -71,10 +71,9 @@ export function quadraticKappa(a, b) {
 /**
  * @param {number[]} a
  * @param {number[]} b
- * @param {number} [threshold]
  */
-export function binaryKappa(a, b, threshold = 1) {
-  const bin = (/** @type {number[]} */ xs) => xs.map((x) => (x >= threshold ? 1 : 0));
+export function binaryKappa(a, b) {
+  const bin = (/** @type {number[]} */ xs) => xs.map((x) => (x >= 1 ? 1 : 0));
   return cohenKappa(bin(a), bin(b), { categories: [0, 1], weight: (i, j) => (i === j ? 0 : 1) });
 }
 

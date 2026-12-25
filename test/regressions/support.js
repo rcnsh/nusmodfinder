@@ -26,12 +26,10 @@ export function recordingDb(log, options = {}) {
       return hang(sql) ? new Promise(() => {}) : run();
     };
     return /** @type {any} */ ({
-      inner: stmt,
       bind: (/** @type {unknown[]} */ ...args) => wrap(stmt.bind(...args), sql, args, session),
       first: (/** @type {any} */ col) => exec('first', () => stmt.first(col)),
       all: () => exec('all', () => stmt.all()),
       run: () => exec('run', () => stmt.run()),
-      raw: (/** @type {any} */ opts) => exec('raw', () => stmt.raw(opts)),
     });
   };
   /**
@@ -40,14 +38,11 @@ export function recordingDb(log, options = {}) {
    */
   const facade = (target, session) => ({
     prepare: (/** @type {string} */ sql) => wrap(target.prepare(sql), sql, [], session),
-    batch: (/** @type {any[]} */ stmts) => target.batch(stmts.map((s) => s.inner ?? s)),
   });
   return /** @type {any} */ ({
     ...facade(db, null),
-    exec: (/** @type {string} */ q) => db.exec(q),
     withSession: (/** @type {any} */ constraint) => ({
       ...facade(db.withSession(constraint), String(constraint ?? 'first-unconstrained')),
-      getBookmark: () => null,
     }),
   });
 }
@@ -74,11 +69,3 @@ export function syntheticModule(over) {
   const text = [m.title, m.department, m.faculty, m.description].filter(Boolean).join('. ');
   return { text, textHash: `hash-of:${text}`, ...m };
 }
-
-/** @param {{ code: string }[]} results */
-export const codes = (results) => results.map((r) => r.code);
-/**
- * @param {any[]} results
- * @returns {string[]}
- */
-export const shownCodes = (results) => results.flatMap((r) => [r.code, ...(r.variants ?? []).map((/** @type {{ code: string }} */ v) => v.code)]);

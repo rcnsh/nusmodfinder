@@ -1,6 +1,6 @@
 // @ts-check
 import file from '../data/ng-reasons.json';
-import { NG_SEMS, OFF_NG_LIST, STUDIES } from './ng-bit.js';
+import { NG_SEMS, OFF_NG_LIST, STUDIES, bitOf } from './ng-bit.js';
 import { levelNote } from './level-note.js';
 import { yearNote } from './year-note.js';
 
@@ -26,9 +26,6 @@ export function reasonsFor(ids) {
   });
 }
 
-/** @param {string} id */
-export const knownReason = (id) => Object.hasOwn(REASONS, id);
-
 export const NG_SOURCES = file.sources;
 
 /** @type {{ id: string, text: string, scope: { departments?: string[], faculties?: string[], levels?: number[] } }[]} */
@@ -43,9 +40,8 @@ export const NG_ACAD_YEAR = file.acadYear;
  */
 export function exchangeAt(row, bit) {
   /** @type {Record<string, string[]> | null} */
-  let stored = null;
+  const stored = row.ng_rules ? JSON.parse(row.ng_rules) : null;
   const index = Math.log2(bit);
-  try { stored = row.ng_rules ? JSON.parse(row.ng_rules) : null; } catch {}
   const ids = stored?.[String(index)] ?? (row.ng !== 1 ? [OFF_NG_LIST] : []);
   const shown = ((row.ng_allow ?? 0) & bit) !== 0;
   const reasons = reasonsFor(ids);
@@ -60,7 +56,5 @@ export function exchangeAt(row, bit) {
 
 /** @param {ExchangeRow} row */
 export function exchangeAll(row) {
-  return NG_SEMS.flatMap((sem, s) => STUDIES.map((study, t) => ({
-    sem, study, ...exchangeAt(row, 1 << (s * STUDIES.length + t)),
-  })));
+  return NG_SEMS.flatMap((sem) => STUDIES.map((study) => ({ sem, study, ...exchangeAt(row, bitOf(sem, study)) })));
 }

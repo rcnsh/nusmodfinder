@@ -1,5 +1,4 @@
 // @ts-check
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { summarise } from '../scripts/drift.mjs';
 import { corpusDataVersion } from '../scripts/corpus-manifest.mjs';
@@ -22,11 +21,5 @@ describe('the drift data version', () => {
     const { modules } = offeredModules(RECORDS, DEFAULT_ACAD_YEAR, ng);
     expect(s.dataVersion).toBe(await dataVersion(await Promise.all(modules.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) })))));
     expect(modules.find((m) => m.code === 'CS1010')?.ng).toBe(true);
-  });
-
-  it('reuses that function rather than hashing on its own', () => {
-    const src = readFileSync(new URL('../scripts/drift.mjs', import.meta.url), 'utf8');
-    expect(src).toMatch(/import \{[^}]*\bcorpusDataVersion\b[^}]*\} from '\.\/corpus-manifest\.mjs'/);
-    expect(src).not.toMatch(/createHash|subtle\.digest|\bdataVersion\(/);
   });
 });

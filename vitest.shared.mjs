@@ -3,23 +3,13 @@ import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { fileURLToPath } from 'node:url';
 
 export const FIXTURE_BUNDLE = fileURLToPath(new URL('./test/fixtures/vectors.js', import.meta.url));
-
 export const FIXTURE_VOCABULARY = fileURLToPath(new URL('./test/fixtures/vocabulary.json', import.meta.url));
-
-/** @param {string} path */
-export const vocabularyAlias = (path) => ({ find: 'vocabulary-data', replacement: path });
 export const FIXTURE_GROUPS = fileURLToPath(new URL('./test/fixtures/groups.json', import.meta.url));
-/** @param {string} path */
-export const groupsAlias = (path) => ({ find: 'groups-data', replacement: path });
 export const FIXTURE_CARDS = fileURLToPath(new URL('./test/fixtures/cards.json', import.meta.url));
-/** @param {string} path */
-export const cardsAlias = (path) => ({ find: 'cards-data', replacement: path });
 export const FIXTURE_KEYWORD_INDEX = fileURLToPath(new URL('./test/fixtures/keyword-index.js', import.meta.url));
-/** @param {string} path */
-export const keywordIndexAlias = (path) => ({ find: 'keyword-index-data', replacement: path });
 export const FIXTURE_NG_UNSCHEDULED = fileURLToPath(new URL('./test/fixtures/ng-unscheduled.json', import.meta.url));
-/** @param {string} path */
-export const ngUnscheduledAlias = (path) => ({ find: 'ng-unscheduled-data', replacement: path });
+/** @param {string} find @param {string} path */
+export const alias = (find, path) => ({ find, replacement: path });
 /**
  * @param {'pinned' | 'production'} corpus
  * @param {string} [catalogueOnly]

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planIngest } from '../../scripts/ingest-core.mjs';
 import {
-  DEFAULT_ACAD_YEAR, EMBEDDING_MODEL, EMBEDDING_TEXT_VARIANT, EMBEDDING_TEXT_VERSION, embeddingText, fetchAcadYearFile, hashOf, loadNgRestrictions, offeredModules,
+  DEFAULT_ACAD_YEAR, EMBEDDING_MODEL, EMBEDDING_TEXT_VERSION, embeddingText, fetchAcadYearFile, hashOf, loadNgRestrictions, offeredModules,
 } from '../../scripts/lib.mjs';
 import {
   NORMALISER_VERSION, ROW_COLUMNS, boundTuple, fieldsFromRow, rowHash, sha256Hex, vectorMetadata,
@@ -67,11 +67,11 @@ describe('row and text hashes', () => {
     const same = await withHash(one({}));
     const rowOnly = await withHash(one({ moduleCredit: '2' }));
     const textToo = await withHash(one({ title: 'Programming Methodology I' }));
-    const stored = { CS1010S: { textHash: same.textHash, rowHash: same.rowHash } };
+    const stored = { CS1010S: { textHash: same.textHash, rowHash: same.rowHash, ftsHash: 'f' } };
     expect(planIngest([same], stored, { force: false })).toMatchObject({ embed: [], rowOnly: [], unchanged: 1 });
     expect(planIngest([rowOnly], stored, { force: false })).toMatchObject({ embed: [], rowOnly: [rowOnly], unchanged: 0 });
     expect(planIngest([textToo], stored, { force: false })).toMatchObject({ embed: [textToo], rowOnly: [], unchanged: 0 });
-    const plan = planIngest([same], { XX9999: { textHash: 'x', rowHash: 'y' } }, { force: false });
+    const plan = planIngest([same], { XX9999: { textHash: 'x', rowHash: 'y', ftsHash: 'f' } }, { force: false });
     expect(plan).toMatchObject({ embed: [same], deletes: ['XX9999'] });
     expect(planIngest([same], stored, { force: true })).toMatchObject({ embed: [same], unchanged: 0 });
   });
@@ -119,12 +119,10 @@ describe('row and text hashes', () => {
       expect(got).toMatchObject({ data: { v: 9 } });
     });
 
-    it('the sidecar records the body sha256; --offline refuses a body that does not match it', async () => {
+    it('the sidecar records the body sha256', async () => {
       await prime(0, false);
       await fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl: nusmods('{"v":9}') });
       expect((await sidecar()).sha256).toBe(createHash('sha256').update('{"v":9}').digest('hex'));
-      await writeFile(new URL(`${Y}-${FILE}`, dir), '{"v":9');
-      await expect(fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl: nusmods('{}'), offline: true })).rejects.toThrow(/sha256/);
     });
 
     it('a sidecar without sha256 cannot vouch for its body: full GET', async () => {
@@ -164,16 +162,8 @@ describe('row and text hashes', () => {
       await prime(23 * HOUR);
       const fetchImpl = vi.fn(async () => { throw new Error('no network'); });
       expect(await fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl })).toMatchObject({ cached: true, revalidated: false });
-      await expect(fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl, maxAgeMs: HOUR })).rejects.toThrow(/--offline/);
+      await expect(fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl, maxAgeMs: HOUR })).rejects.toThrow(/Could not fetch .*no network/);
       expect(fetchImpl).toHaveBeenCalledTimes(1);
-    });
-
-    it('--offline uses the cache however old and never fetches; with no cache it fails', async () => {
-      await prime(1000 * HOUR, false);
-      const fetchImpl = vi.fn(async () => new Response('{}'));
-      expect(await fetchAcadYearFile(Y, FILE, { cacheDir: dir, fetchImpl, offline: true })).toMatchObject({ data: { v: 1 }, cached: true });
-      await expect(fetchAcadYearFile('1998-1999', FILE, { cacheDir: dir, fetchImpl, offline: true })).rejects.toThrow(/offline/);
-      expect(fetchImpl).not.toHaveBeenCalled();
     });
 
     it('an entry with no sidecar is stale: fetched unconditionally, then given one', async () => {
@@ -185,16 +175,13 @@ describe('row and text hashes', () => {
       expect(await sidecar()).toMatchObject({ etag: '"v3"' });
     });
   });
-
-  afterEach(() => { vi.unstubAllGlobals(); });
 });
 
 /** @param {NormalisedModule} m */
 const withHash = async (m) => ({ ...m, rowHash: await rowHash(m) });
 
 describe('embedded text', () => {
-  it('the embedded text is the selected variant, with the code\'s level and its label', () => {
-    expect(EMBEDDING_TEXT_VARIANT).toBe('v1');
+  it('the embedded text has the code\'s level and its label', () => {
     expect(embeddingText(record)).toBe(
       'CS1010S. Programming Methodology. Level 1 (introductory). This course introduces the fundamental concepts of problem solving by computing. Computer Science. Computing.');
   });

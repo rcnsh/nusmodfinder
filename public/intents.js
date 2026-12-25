@@ -19,9 +19,9 @@ export function intentChips(interpreted, ignore = []) {
     if (ignore.includes(intent)) continue;
     const v = i[intent];
     if (intent === 'exam' && v === 0) out.push({ intent, label: 'No final exam' });
-    if (intent === 'su' && (v?.value ?? v) === 1) out.push({ intent, label: 'Can be taken S/U' });
+    if (intent === 'su' && v?.value === 1) out.push({ intent, label: 'Can be taken S/U' });
     if (intent === 'hoursBelow' && Number.isInteger(v) && v > 0) out.push({ intent, label: `Under ${v} h a week` });
-    if (intent === 'prereq' && (v?.value ?? v) === 'none') out.push({ intent, label: 'No prerequisites' });
+    if (intent === 'prereq' && v?.value === 'none') out.push({ intent, label: 'No prerequisites' });
   }
   return out;
 }

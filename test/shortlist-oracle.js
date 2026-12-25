@@ -2,6 +2,7 @@
 import { createModuleClient } from '../public/api.js';
 import { emptyList } from '../public/list.js';
 import { answerOf, workOut } from '../public/shortlist.js';
+import { unscheduled } from '../src/ng-unscheduled.js';
 import { oracleShown } from './oracle/oracle.mjs';
 
 const STUDIES = /** @type {const} */ (['ug1', 'ug2', 'ug3', 'ug4', 'grad']);
@@ -11,6 +12,12 @@ const TAKES_PART = ['counted', 'confirm', 'invite'];
  * @typedef {{ code: string, title: string, department: string | null, faculty: string | null, level: number | null,
  *   semesters: number[], ng: boolean, ngSemesters: number[], prerequisite?: string | null }} OracleModule
  */
+
+/** @returns {OracleModule[]} */
+export const classlessModules = () => [...unscheduled().values()].map((u) => ({
+  code: u.code, title: u.title, department: u.department, faculty: u.faculty, level: u.level,
+  semesters: [], ng: true, ngSemesters: u.ngSemesters, prerequisite: u.prerequisite,
+}));
 
 /**
  * @param {OracleModule[]} modules

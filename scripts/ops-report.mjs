@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { d1Config, resolveAccountId, resolveToken } from './d1-read.mjs';
 import { run as runCommand } from './deploy.mjs';
+import { previousMonth } from './months.mjs';
 import { startRun } from './run-record.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -18,7 +19,7 @@ export const ANALYTICS_RETENTION_DAYS = 31;
 export const MIN_COMPARED_SHARE = 0.25;
 const DAY_MS = 86_400_000;
 
-export const ALLOWANCES = Object.freeze({
+const ALLOWANCES = Object.freeze({
   workerRequests: 10_000_000,
   workerCpuMs: 30_000_000,
   d1RowsRead: 25_000_000_000,
@@ -31,7 +32,7 @@ export const USAGE_QUERY = `query Usage($accountTag: string!, $from: Time!, $to:
     accounts(filter: { accountTag: $accountTag }) {
       workersAccount: workersInvocationsAdaptive(limit: 10000, filter: { datetime_geq: $from, datetime_leq: $to }) {
         dimensions { scriptName }
-        sum { requests errors cpuTimeUs }
+        sum { requests cpuTimeUs }
       }
       worker: workersInvocationsAdaptive(limit: 10, filter: { datetime_geq: $from, datetime_leq: $to, scriptName: $script }) {
         dimensions { scriptName }
@@ -59,7 +60,7 @@ export const DATASETS = /** @type {const} */ (['workersAccount', 'worker', 'work
 /**
  * @typedef {{ missing: string }} Missing
  * @typedef {{
- *   workersAccount: { requests: number, errors: number, cpuMs: number } | Missing,
+ *   workersAccount: { requests: number, cpuMs: number } | Missing,
  *   worker: { requests: number, errors: number, cpuMs: number, p50Ms: number | null, p99Ms: number | null } | Missing,
  *   workerStatus: { status: number, requests: number }[] | Missing,
  *   d1: { rowsRead: number, rowsWritten: number, db: { rowsRead: number, rowsWritten: number } } | Missing,
@@ -116,12 +117,6 @@ const monthEnd = (month) => {
   return Date.UTC(y, m, 1);
 };
 
-/** @param {string} month */
-export function previousMonth(month) {
-  const [y, m] = month.split('-').map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
-}
-
 /** @param {Date} now */
 export const currentMonth = (now) => `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}`;
 
@@ -170,7 +165,6 @@ export function parseUsage(res, { databaseId, token }) {
   return {
     workersAccount: isMissing(wa) ? /** @type {Missing} */ (wa) : {
       requests: total(/** @type {any[]} */ (wa), (r) => num(r.sum?.requests)),
-      errors: total(/** @type {any[]} */ (wa), (r) => num(r.sum?.errors)),
       cpuMs: total(/** @type {any[]} */ (wa), (r) => num(r.sum?.cpuTimeUs)) / 1000,
     },
     worker: isMissing(w) ? /** @type {Missing} */ (w) : (() => {

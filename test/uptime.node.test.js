@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MODULE_CODE_RE } from '../scripts/lib.mjs';
-import { CODE_RE } from '../scripts/uptime-check.mjs';
 import {
-  GAP_MS, PERIOD_MS, QUERIES, RETRY_MS, SCHEDULE, TRIES, moduleCodes, queryIndex, siteUrl, uptime,
-} from '../scripts/uptime.mjs';
+  CODE_RE, GAP_MS, PERIOD_MS, QUERIES, RETRY_MS, SCHEDULE, TRIES, moduleCodes, queryIndex,
+} from '../scripts/uptime-check.mjs';
+import { siteUrl, uptime } from '../scripts/uptime.mjs';
 import { run as workerRun } from '../workers/uptime/index.mjs';
 
 const BASE = 'https://site.example';

@@ -33,10 +33,12 @@ describe('transcription-diff', () => {
     expect(normaliseRuleQuote('Courses — “Level 4000”')).toBe('courses level 4000');
   });
 
-  it('two transcriptions of the same list agree on their facts but for the documented differences', () => {
-    const d = diffTranscriptions(A, B);
-    expect(d.shared).toBeGreaterThan(0);
-    expect(d.sizeA).toBeGreaterThan(0);
+  it('diffTranscriptions names the facts only one side has, and the titles that differ beyond case and punctuation', () => {
+    const rule = (/** @type {string} */ id, /** @type {string} */ code, /** @type {string} */ title) => /** @type {any} */ ({ id, section: 'A', department: null, page: 1, kind: 'closed', students: 'all', scope: { codes: [{ code, title }] } });
+    expect(diffTranscriptions([rule('a1', 'AA1', 'Art & Craft'), rule('a2', 'AA2', 'Old'), rule('a3', 'AA3', 'X')], [rule('b1', 'AA1', 'art, craft'), rule('b2', 'AA2', 'New'), rule('b4', 'AA4', 'Y')])).toEqual({
+      shared: 2, sizeA: 3, sizeB: 3, titleDiffs: [{ code: 'AA2', a: ['Old'], b: ['New'] }],
+      onlyA: [{ fact: 'code:AA3 | closed | all | L-', rules: ['a3@p1'] }], onlyB: [{ fact: 'code:AA4 | closed | all | L-', rules: ['b4@p1'] }],
+    });
   });
 
   it('the CLI prints the id map', () => {

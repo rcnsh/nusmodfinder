@@ -10,10 +10,8 @@ const baseURL = external ?? `http://127.0.0.1:${process.env.VNM_UI_PORT}`;
 
 export default defineConfig({
   testDir: 'test/ui',
-  testMatch: '*.spec.js',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  retries: 0,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [

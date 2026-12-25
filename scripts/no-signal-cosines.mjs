@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
-import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODEL, base64ToF32, embeddingKey, readCache } from '../eval/lib/embeddings.mjs';
+import { searchParams } from '../eval/lib/sets.mjs';
 import { STOPWORDS_IN_FORCE } from '../src/fts-query.js';
 import { noSignalCandidates } from '../src/no-signal.js';
 import { buildIntentContext, canonicalQuery, parseQuery } from '../src/query-intent.js';
@@ -13,7 +14,6 @@ import { loadPinnedCorpus } from './pinned-corpus.mjs';
 import { loadCheckedBundle, readVectorsManifest } from './vectors-manifest.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const OUT = join(ROOT, '.data/no-signal-cosines.json');
 const read = (/** @type {string} */ rel) => JSON.parse(readFileSync(join(ROOT, rel), 'utf8'));
 
 const entry = (await readVectorsManifest()).bundles.pinned;
@@ -34,26 +34,21 @@ const ctx = buildIntentContext({
 /** @type {Record<string, string>} */
 const entries = {};
 for (const rel of ['test/query-suite/embeddings.json', 'eval/dev/embeddings.json']) {
-  const cache = read(rel);
-  if (cache.model !== '@cf/baai/bge-small-en-v1.5' || cache.dims !== 384) throw new Error(`${rel}: unexpected model`);
-  Object.assign(entries, cache.entries);
+  Object.assign(entries, (await readCache(join(ROOT, rel), null, rel)).entries);
 }
 /** @param {string} text */
 function vectorOf(text) {
-  const b64 = entries[createHash('sha256').update(`@cf/baai/bge-small-en-v1.5\n${text}`).digest('hex')];
+  const b64 = entries[embeddingKey(MODEL, text)];
   if (!b64) throw new Error(`no committed embedding for ${JSON.stringify(text)}`);
-  const buf = Buffer.from(b64, 'base64');
-  return new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  return base64ToF32(b64);
 }
 
-/**
- * @param {{ id: string, text: string, filters?: Record<string, unknown> }} item
- */
+/** @param {import('../eval/lib/metrics.mjs').EvalQuery} item */
 function measure(item) {
   const q = canonicalQuery(item.text.trim());
   const parsed = parseQuery(q, ctx);
-  const [top] = exactSearch(bundle, vectorOf(q), /** @type {any} */ (item.filters ?? {}), 1);
-  return { id: item.id, text: item.text, noSignal: parsed.noSignal, top: top ? top.score : null };
+  const [top] = exactSearch(bundle, vectorOf(q), /** @type {any} */ ({ ...item.filters, study: searchParams(item).study }), 1);
+  return { id: item.id, noSignal: parsed.noSignal, top: top.score };
 }
 
 const gibberish = read('eval/dev/gibberish.json');
@@ -64,29 +59,18 @@ const untagged = read('eval/dev/queries.json').queries.filter((/** @type {any} *
 const dev = untagged.map(measure);
 
 const candidates = noSignalCandidates(derivation.map((/** @type {any} */ m) => m.top));
-/** @param {{ noSignal: boolean, top: number | null }} m @param {number} tau */
-const fires = (m, tau) => m.noSignal && m.top !== null && m.top < tau;
+/** @param {{ noSignal: boolean, top: number }} m @param {number} tau */
+const fires = (m, tau) => m.noSignal && m.top < tau;
 const predicted = candidates.map((tau) => ({
   tau,
   gateFires: gate.filter((/** @type {any} */ m) => fires(m, tau)).length,
-  gateShare: gate.filter((/** @type {any} */ m) => fires(m, tau)).length / gate.length,
   derivationFires: derivation.filter((/** @type {any} */ m) => fires(m, tau)).length,
   devEmptied: dev.filter((/** @type {any} */ m) => fires(m, tau)).map((/** @type {any} */ m) => m.id),
 }));
 
-const out = {
-  schema: 'vnm-3g1-cosines/1',
-  corpus: { bundle: 'pinned', dataVersion: entry.dataVersion, count: bundle.codes.length },
-  gibberish: { version: gibberish.version, seed: gibberish.split.seed },
-  rule: 'top-1 exact cosine of the canonical q as typed, with the query\'s filters; candidates: derivation half, nearest-rank p90 and p95 and max, + 1e-6, distinct',
-  candidates,
-  predicted,
-  derivation, gate, dev,
-};
 const sorted = (/** @type {any[]} */ xs) => xs.map((m) => m.top).sort((a, b) => a - b).map((x) => x.toFixed(3)).join(' ');
 console.log(`derivation (${derivation.length}): ${sorted(derivation)}`);
 console.log(`gate (${gate.length}): ${sorted(gate)}`);
 console.log(`dev untagged (${dev.length}), noSignal ${dev.filter((/** @type {any} */ m) => m.noSignal).length}: lowest ${sorted(dev).split(' ').slice(0, 8).join(' ')}`);
 console.log(`noSignal: derivation ${derivation.filter((/** @type {any} */ m) => m.noSignal).length}/${derivation.length}, gate ${gate.filter((/** @type {any} */ m) => m.noSignal).length}/${gate.length}`);
 for (const p of predicted) console.log(`τ ${p.tau.toFixed(6)}: gate ${p.gateFires}/${gate.length}, derivation ${p.derivationFires}/${derivation.length}, dev emptied [${p.devEmptied.join(' ')}]`);
-if (process.argv.includes('--write')) writeFileSync(OUT, `${JSON.stringify(out, null, 2)}\n`);

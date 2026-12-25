@@ -79,7 +79,6 @@ def extract(pages, target):
     dropped = []
     updated = None
     semester = None  # the current section's semester, None while outside a kept one
-    in_section = False
     for text in pages:
         if updated is None:
             m = re.search(r'Updated as at (\d{1,2} \w{3} \d{4})', text)
@@ -88,7 +87,6 @@ def extract(pages, target):
         for line in text.split('\n'):
             section = SECTION_RE.search(line)
             if section:
-                in_section = True
                 sem = int(section.group(1))
                 first, second = int(section.group(2)), int(section.group(3))
                 month_year = int(section.group(5)) if section.group(5) else None
@@ -99,7 +97,7 @@ def extract(pages, target):
                     semester = None
                     dropped.append(section.group(0).strip())
                 continue
-            if not in_section or semester is None:
+            if semester is None:
                 continue
             # The repeated navigation header names both semesters; skip it so it
             # cannot be mistaken for data.
@@ -179,7 +177,7 @@ def main(argv=None) -> int:
         'acadYear': args.year,
         'semesters': {str(s): sorted(c) for s, c in sorted(kept.items())},
     }
-    all_codes = sorted(set().union(*kept.values())) if kept else []
+    all_codes = sorted(set().union(*kept.values()))
     out['allCodes'] = all_codes
 
     dest = Path(args.out) if args.out else ROOT / 'data' / f'ng-courses-{args.year}.json'

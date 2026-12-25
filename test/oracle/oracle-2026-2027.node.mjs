@@ -1,6 +1,6 @@
 import { levelNoteOf, yearNoteOf } from './oracle-shared.node.mjs';
 
-export { levelNoteOf, prereqYears, yearNoteOf } from './oracle-shared.node.mjs';
+export { levelNoteOf, yearNoteOf } from './oracle-shared.node.mjs';
 
 const RANK = { open: 0, note: 1, closed: 2 };
 
@@ -144,10 +144,6 @@ const LLB_COMPULSORY = set(
   'LC2010A LC2010B LC2010C LC2010E LC2010F LC2010H LC2004 LC2012 ' +
   'LC3001A LC2017');
 
-export function oracle(m, ctx) {
-  return explain(m, ctx).result;
-}
-
 export function explain(m, ctx) {
   if (!m.ng) return { result: 'closed', closed: ['R1: not on the NG list'], notes: [] };
   const ngSems = [...new Set((m.ngSemesters || []).filter((s) => s === 1 || s === 2))];
@@ -168,10 +164,6 @@ export function explainShown(m, ctx) {
   if (e.result === 'closed') return e;
   const added = [yearNoteOf(m, ctx.study), levelNoteOf(m, ctx.study)].filter(Boolean);
   return added.length ? { result: 'note', closed: [], notes: [...e.notes, ...added] } : e;
-}
-
-export function oracleShown(m, ctx) {
-  return explainShown(m, ctx).result;
 }
 
 function evalSemester(m, sem, study) {

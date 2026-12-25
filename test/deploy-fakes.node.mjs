@@ -1,5 +1,5 @@
 // @ts-check
-import { CATALOGUE_ROWS_SQL, CATALOGUE_TABLE_SQL, HASHES_SQL, REQUIRED_TRIGGERS } from '../src/admin-hashes.js';
+import { CATALOGUE_ROWS_SQL, HASHES_SQL, REQUIRED_TRIGGERS } from '../src/admin-hashes.js';
 import { boundTuple, catalogueKey, catalogueRowHash, dataVersion, ROW_COLUMNS, rowHash } from '../src/rowhash.js';
 import { rowsKey } from '../src/vector-bundle.js';
 import { d1RestClient } from '../scripts/d1-rest.mjs';
@@ -34,34 +34,34 @@ export const D1_MODULES = Object.freeze([
   await d1Row({ code: 'CS2040', title: 'Data Structures and Algorithms', description: 'd2', textHash: 't2' }),
 ]);
 export const DV = await dataVersion(D1_MODULES.map((m) => ({ code: m.code, rowHash: m.row_hash })));
-export const KEY = await rowsKey(D1_MODULES.map((m) => ({ code: m.code, textHash: m.text_hash })));
+const KEY = await rowsKey(D1_MODULES.map((m) => ({ code: m.code, textHash: m.text_hash })));
 export const CATALOGUE = /** @type {const} */ (['AA0999', 'GEQ1000']);
 export const CATALOGUE_KEY = await catalogueKey([...CATALOGUE]);
 /** @param {readonly string[]} [codes] */
 export const catalogueOf = (codes = CATALOGUE) => async () => ({ codes: [...codes] });
 
-/** @param {Partial<{ corpus: string, sha256: string, dataVersion: string, rowsKey: string }>} [o] */
+/** @param {Partial<{ corpus: string, sha256: string }>} [o] */
 export const bundleOf = (o = {}) => async () => {
   const corpus = o.corpus ?? 'production';
   return /** @type {import('../scripts/deploy.mjs').DeployBundle} */ (/** @type {unknown} */ ({
-    entry: { corpus, count: 2, dataVersion: o.dataVersion ?? DV, rowsKey: o.rowsKey ?? KEY, sha256: o.sha256 ?? 'prod-sha' },
-    header: { corpus, dataVersion: o.dataVersion ?? DV, rowsKey: o.rowsKey ?? KEY },
+    entry: { corpus, count: 2, dataVersion: DV, rowsKey: KEY, sha256: o.sha256 ?? 'prod-sha' },
+    header: { corpus, dataVersion: DV, rowsKey: KEY },
     sha256: o.sha256 ?? 'prod-sha', shim: SHIM, others: ['fixture-sha', 'pinned-sha'],
   }));
 };
 
 /**
  * @param {string} name
- * @param {Partial<{ id: number, status: string, conclusion: string | null, head_sha: string, run_number: number }>} [o]
+ * @param {Partial<{ status: string, conclusion: string | null, head_sha: string }>} [o]
  */
 export const ghRun = (name, o = {}) => ({
-  id: o.id ?? 101, name, event: 'push', head_sha: o.head_sha ?? SHA, head_branch: 'main',
+  id: 101, name, event: 'push', head_sha: o.head_sha ?? SHA, head_branch: 'main',
   status: o.status ?? 'completed', conclusion: o.conclusion === undefined ? 'success' : o.conclusion,
-  run_number: o.run_number ?? 1, created_at: '2026-11-12T10:00:00Z', html_url: `https://github.com/o/r/actions/runs/${o.id ?? 0}`,
+  run_number: 1, created_at: '2026-11-12T10:00:00Z', html_url: 'https://github.com/o/r/actions/runs/101',
 });
 /** @param {object[]} runs */
 export const runsBody = (runs) => JSON.stringify({ total_count: runs.length, workflow_runs: runs });
-export const GREEN = runsBody([ghRun('CI')]);
+const GREEN = runsBody([ghRun('CI')]);
 
 export const RUNS_API = `gh api repos/{owner}/{repo}/actions/runs?head_sha=${SHA}&event=push&per_page=100`;
 export const TAG_FETCH = 'git fetch --quiet --force origin +refs/tags/deploy/*:refs/tags/deploy/* +refs/tags/rollback/*:refs/tags/rollback/*';
@@ -123,11 +123,10 @@ export const HEALTHY_SCHEMA = {
 
 /**
  * @param {{ modules?: readonly Record<string, unknown>[], rowsRead?: number, extra?: Record<string, Record<string, unknown>[]>,
- *   status?: number, token?: string, catalogue?: readonly string[] | null }} [o]
+ *   status?: number, catalogue?: readonly string[] }} [o]
  */
 export function fakeD1(o = {}) {
-  const { modules = D1_MODULES, rowsRead = 6800, extra = {}, status = 200, token = TOKEN } = o;
-  const catalogue = o.catalogue === undefined ? CATALOGUE : o.catalogue;
+  const { modules = D1_MODULES, rowsRead = 6800, extra = {}, status = 200, catalogue = CATALOGUE } = o;
   /** @type {{ url: string, sql: string, params: unknown[], auth: string | null }[]} */
   const sent = [];
   /** @type {typeof fetch} */
@@ -140,8 +139,7 @@ export function fakeD1(o = {}) {
     let read = 1;
     if (/FROM meta WHERE key = 'schema'/.test(body.sql)) results = [HEALTHY_SCHEMA];
     else if (body.sql === HASHES_SQL) { results = [...modules]; read = rowsRead; }
-    else if (body.sql === CATALOGUE_TABLE_SQL) results = catalogue ? [{ name: 'catalogue_only' }] : [];
-    else if (body.sql === CATALOGUE_ROWS_SQL && catalogue) {
+    else if (body.sql === CATALOGUE_ROWS_SQL) {
       results = await Promise.all(catalogue.map(async (code) => {
         const row = { code, title: `Title of ${code}`, description: null, acad_year: '2026-2027' };
         return { ...row, row_hash: await catalogueRowHash({ code, title: row.title, description: null, acadYear: row.acad_year }) };
@@ -152,6 +150,6 @@ export function fakeD1(o = {}) {
     else return Response.json({ success: false, errors: [{ code: 7500, message: `no such query in the fake: ${body.sql}` }], result: null }, { status: 400 });
     return Response.json({ success: true, errors: [], messages: [], result: [{ results, success: true, meta: { rows_read: read, rows_written: 0 } }] });
   };
-  const client = d1RestClient({ accountId: 'acct-id', databaseId: 'db-id', token: async () => token, fetchImpl });
+  const client = d1RestClient({ accountId: 'acct-id', databaseId: 'db-id', token: async () => TOKEN, fetchImpl });
   return { client, sent, fetchImpl };
 }

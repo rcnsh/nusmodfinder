@@ -3,7 +3,6 @@ node_modules/
 .wrangler/
 .dev.vars
 *.log
-wrangler.r7.jsonc
 .eval-work/
 eval/*.lock
 eval/*.lock.break

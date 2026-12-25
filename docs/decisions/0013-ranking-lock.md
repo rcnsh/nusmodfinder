@@ -32,11 +32,12 @@ change is allowed.
 - A ranker change in `src/`, `data/`, `migrations/` or the runner takes the slow path in CI.
 
 ## In the code
-- **Variant selectors are constants.** `EMBEDDING_TEXT_VARIANT` (`scripts/lib.mjs`),
-  `STOPWORDS_VARIANT` (`src/fts-query.js`) and `TYPO_VARIANT` (`src/typo.js`) are each the only
+- **Variant selectors are constants.** `STOPWORDS_VARIANT` (`src/fts-query.js`) and `TYPO_VARIANT` (`src/typo.js`) are each the only
   difference between their variants' refs, so the ranker tree hash and the lock's `inputsHash`
   name the variant the eval scored. Selecting a variant anywhere else, or by request parameter,
-  changes the ranking without moving the hash. The query parser's code-join guard reads the same
+  changes the ranking without moving the hash. The embedding text has one form, `embeddingText`
+  (`scripts/lib.mjs`); the other two screened are at the tags `embedding-text-v2` and
+  `embedding-text-v3`. The query parser's code-join guard reads the same
   stopword list in force (`STOPWORDS_IN_FORCE`, through `src/intent-data.js`).
 - **`eval/lib/ranking-lock.mjs` loads with Node and git only.** `acorn` is imported lazily by the
   closure check, so `eval:lock -- --check` takes its fast path before `npm ci`; a static import

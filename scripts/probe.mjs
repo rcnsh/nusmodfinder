@@ -1,10 +1,7 @@
 import {
-  DEFAULT_ACAD_YEAR, EMBEDDING_MODEL, EMBEDDING_DIMS, MODULE_CODE_RE,
-  fetchAcadYearFile, assertExpectedShape, offeredModules, embeddingText,
+  DEFAULT_ACAD_YEAR, EMBEDDING_MODEL, EMBEDDING_DIMS, MAX_BLOB_CHARS, MODULE_CODE_RE,
+  fetchAcadYearFile, assertExpectedShape, offeredModules, uncutEmbeddingText,
 } from './lib.mjs';
-
-const FREE_STORED_DIMS = 5_000_000;
-const FREE_QUERIED_DIMS = 30_000_000;
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -60,22 +57,9 @@ line(`- levels seen: ${[...new Set(modules.map((m) => m.level))].sort().join(', 
 line(`- credits range: ${Math.min(...modules.map((m) => m.credits))} – ${Math.max(...modules.map((m) => m.credits))}`);
 line();
 
-const rawLens = info.data.filter((r) => r.description).map((r) => embeddingText(r).length);
-const truncated = modules.filter((m) => m.text.length >= 1900).length;
+const offered = new Set(modules.map((m) => m.code));
+const uncutLengths = info.data.filter((r) => offered.has(r.moduleCode)).map((r) => uncutEmbeddingText(r).length);
 line('## Embedding blob');
 line(`- model: ${EMBEDDING_MODEL} at ${EMBEDDING_DIMS} dims, 512 max input tokens`);
-line(`- blob chars max across corpus: ${Math.max(...rawLens)}`);
-line(`- blobs truncated to the 1900-char cap: ${truncated}`);
-line();
-
-const stored = modules.length * EMBEDDING_DIMS;
-const queryBudget = Math.floor(FREE_QUERIED_DIMS / EMBEDDING_DIMS) - modules.length;
-line('## Free-plan budget (Vectorize)');
-line(`- stored dimensions: ${modules.length} x ${EMBEDDING_DIMS} = ${stored.toLocaleString()} of ${FREE_STORED_DIMS.toLocaleString()} (${((stored / FREE_STORED_DIMS) * 100).toFixed(1)}%)`);
-line(`- queried dimensions billed as (queries + stored) x dims; free cap ${FREE_QUERIED_DIMS.toLocaleString()}/month`);
-line(`- searches available per month: ~${queryBudget.toLocaleString()}`);
-line();
-line(`## Verdict: ${stored <= FREE_STORED_DIMS ? 'GO' : 'NO-GO'}`);
-if (stored > FREE_STORED_DIMS) {
-  line(`- corpus must shrink to <= ${Math.floor(FREE_STORED_DIMS / EMBEDDING_DIMS).toLocaleString()} vectors at ${EMBEDDING_DIMS} dims`);
-}
+line(`- blob chars max before the ${MAX_BLOB_CHARS}-char cap: ${Math.max(...uncutLengths)}`);
+line(`- blobs over the cap: ${uncutLengths.filter((n) => n > MAX_BLOB_CHARS).length}`);

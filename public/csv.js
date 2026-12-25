@@ -1,4 +1,5 @@
 // @ts-check
+import { unitsLabel } from './state.js';
 
 /** @typedef {import('./export.js').Doc} Doc */
 
@@ -29,7 +30,7 @@ export function csvRows(doc) {
     for (const t of doc.form.tables) {
       const label = `NUS's application form, ${t.caption.replace(/ on NUS's form.*$/, '')}`;
       rows.push(line(label, t.caption));
-      for (const r of t.rows) rows.push(line(label, `${r.number}: ${r.code}, ${r.list}, ${r.units} units${r.note ? `${r.mark ? ':' : '.'} ${r.note}` : ''}`));
+      for (const r of t.rows) rows.push(line(label, `${r.number}: ${r.code}, ${r.list}, ${unitsLabel(r.units)}${r.note ? `${r.mark ? ':' : '.'} ${r.note}` : ''}`));
       if (t.note) rows.push(line(label, t.note));
     }
     for (const a of doc.form.applicants) rows.push(line('For applicants', a));

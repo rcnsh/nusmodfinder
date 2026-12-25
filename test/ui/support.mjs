@@ -41,7 +41,6 @@ export const matchFor = (q) => `match “${q}”`;
 
 /** @param {import('@playwright/test').Page} page */
 export async function settled(page) {
-  const { expect } = await import('@playwright/test');
   await expect(page.locator('#setupSources td').nth(1)).not.toHaveText('…');
   await expect(page.locator('#status')).not.toHaveText('Searching…');
   await expect(page.locator('#results .detail-loading')).toHaveCount(0);
@@ -96,4 +95,38 @@ export async function openFaculty(page) {
   const box = page.locator('#faculty');
   if (await box.getAttribute('aria-expanded') !== 'true') await box.click();
   await expect(box).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** @param {import('@playwright/test').Page} page @param {string} code */
+export const toggle = (page, code) => page.locator(`#results button.card-toggle[data-code="${code}"]`);
+
+/** @param {import('@playwright/test').Page} page @param {string} code */
+export const card = (page, code) => page.locator('#results > li.card').filter({ has: page.locator(`button.card-toggle[data-code="${code}"]`) });
+
+/** @param {import('@playwright/test').Page} page @param {string} code */
+export async function region(page, code) {
+  return page.locator(`#${await toggle(page, code).getAttribute('aria-controls')}`);
+}
+
+/** @param {string} qs */
+export const at = (qs) => `/?${qs}`;
+
+export const SL_VIEW = 'sem=1&ng=1&study=ug2&pick=CS2113.1&pick=GE2101.1&pick=PC3270.1&pick=ACC1701XA.1&alt=CS3244.1&alt=EE4407.1&view=shortlist';
+export const SL_FULL_YEAR = 'sem=2&ng=1&study=ug2&pick=CS2030.1&pick=CS3244.2&pick=GE2101.1&pick=HY1101E&pick=ACC1701XA.1&pick=EN3264.1&pick=PS3251.2&pick=MA3220.1&pick=ST2137.2&pick=GES1034.1&pick=LSM2212.1&alt=CS2113.1&alt=CM3267.1&alt=PC3232.1&alt=GESS1007.1&alt=PC4262.1&alt=TS2239.2&view=shortlist';
+
+/** @param {import('@playwright/test').Page} page */
+export async function rowsIn(page) {
+  await expect(page.locator('#slView')).toBeVisible();
+  await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
+}
+
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {string | import('@playwright/test').Locator} target
+ */
+export async function activate(page, target) {
+  const el = typeof target === 'string' ? page.getByRole('button', { name: target, exact: true }) : target;
+  await el.focus();
+  const role = await el.evaluate((x) => (x instanceof HTMLInputElement ? x.type : 'button'));
+  await page.keyboard.press(role === 'checkbox' || role === 'radio' ? 'Space' : 'Enter');
 }

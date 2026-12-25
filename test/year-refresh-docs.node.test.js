@@ -44,8 +44,8 @@ function commands(text) {
  * @param {string} flag
  */
 const takes = (file, flag) => {
-  const src = read(file);
-  return [`'${flag}'`, `"${flag}"`, `--${flag}`, `${flag}:`, `'${flag}':`].some((s) => src.includes(s));
+  const src = read(file) + (read(file).includes('builderMain(') ? read('scripts/builder.mjs') : '');
+  return [`'${flag}'`, `"${flag}"`, `--${flag}`, `${flag}:`].some((s) => src.includes(s));
 };
 
 describe('docs/year-refresh/', () => {
@@ -62,6 +62,7 @@ describe('docs/year-refresh/', () => {
         n++;
         if (c.problem) { bad.push(`${doc}: ${c.cmd}: ${c.problem}`); continue; }
         if (!c.file) continue;
+        if (/vectors\.mjs build --corpus production/.test(c.cmd) && !c.flags.includes('expect-count')) bad.push(`${doc}: ${c.cmd}: refuses without --expect-count`);
         for (const f of c.flags) if (!takes(c.file, f)) bad.push(`${doc}: ${c.cmd}: ${c.file} takes no --${f}`);
       }
     }
@@ -72,9 +73,10 @@ describe('docs/year-refresh/', () => {
   it('gives the year switch\'s write budget and every step the plan names', () => {
     const runbook = read(`${DIR}/README.md`);
     for (const s of ['npm run year -- next', 'npm run sources -- publish', 'npm run year -- check --full', 'npm run deploy -- --preflight', 'npm run d1:bookmark',
-      'npm run remote -- ingest --d1-only --allow-year-change --write-budget 80000', 'npm run remote -- verify --pre-deploy', 'npm run deploy', 'npm run smoke',
+      'npm run remote -- ingest --d1-only --allow-year-change --write-budget 80000', 'npm run remote -- verify --pre-deploy',
       'npm run remote -- vectors standby', 'npm run d1:restore', 'npm run rollback', 'npm run smoke -- --expect', 'npm run corpus -- fetch', 'npm run corpus -- publish',
       'npm run sources -- restore']) expect(runbook, s).toContain(s);
+    for (const s of [/^\s*npm run deploy$/m, /^\s*npm run smoke$/m]) expect(runbook).toMatch(s);
   });
 
   it('names one secret, the sources key\'s backup, and the key path is never the holdout key\'s', () => {

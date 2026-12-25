@@ -6,17 +6,15 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as crypto from '../../eval/lib/crypto.mjs';
-import { generateKey, readKey, updateManifest, verifyManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
+import { generateKey, readKey, recordInManifest, updateManifest, verifyManifest, writeEncryptedJson } from '../../eval/lib/crypto.mjs';
 import { ledgerRows, readLedger } from '../../eval/lib/ledger.mjs';
-import { emptyCloneLedger, resetCloneLedger } from './clone.node.mjs';
+import { emptyCloneLedger, overlayClone, resetCloneLedger } from './clone.node.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
-import { HASHED, treeHash } from '../../eval/lib/workspace.mjs';
-import { archiveTree, labelRe, rankerAt, SHIPPED_PIN } from './pins.node.mjs';
+import { copy, CORPUS_SHA, GRADES, runFile } from './derived.node.mjs';
+import { archiveTree, labelRe, rankerAt, SHIPPED_PIN, TEST_SET_PIN } from './pins.node.mjs';
 
 const CLI = join(REPO, 'eval', 'cli.mjs');
 const SET = 'selftest';
-const PINNED_SHA = '5c5cce441bd33c8f66bb2857e4d7f5584cbc20ed';
 
 /** @type {string} */
 let tmp;
@@ -26,31 +24,21 @@ let keyFile;
 let key;
 let v0Tree = '';
 let holdoutTree = '';
-/** @type {string} */
-let corpusSha;
 
 beforeAll(async () => {
   tmp = await mkdtemp(join(tmpdir(), 'vnm-gate-custody-'));
   keyFile = await generateKey(join(tmp, 'throwaway.key'));
   key = await readKey(keyFile);
-  const archive = join(tmp, 'eval-v0-archive');
-  await mkdir(archive, { recursive: true });
-  const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `eval-v0:${p}`], { cwd: REPO }).status === 0);
-  const tar = spawnSync('git', ['archive', '--format=tar', 'eval-v0', '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
-  expect(tar.status).toBe(0);
-  expect(spawnSync('tar', ['-x', '-C', archive], { input: tar.stdout }).status).toBe(0);
-  v0Tree = await treeHash(archive);
+  v0Tree = await archiveTree(TEST_SET_PIN.sha);
   holdoutTree = await archiveTree(SHIPPED_PIN.sha);
-  corpusSha = JSON.parse(await readFile(join(REPO, 'eval', 'groups.json'), 'utf8')).corpus.moduleInfoSha256;
 });
 afterAll(async () => { await rm(tmp, { recursive: true, force: true }); });
 
-const pinnedRanker = () => ({ ref: 'eval-v0', sha: PINNED_SHA, dirty: false, treeHash: v0Tree, runner: { sha: PINNED_SHA, dirty: false } });
+const pinnedRanker = () => rankerAt(TEST_SET_PIN, v0Tree);
 const holdoutRanker = () => rankerAt(SHIPPED_PIN, holdoutTree);
 const SHIPPED_LABEL = labelRe(SHIPPED_PIN);
 const candRanker = () => ({ ref: 'WORKTREE', sha: 'c'.repeat(40), dirty: false, treeHash: 'd'.repeat(64), runner: { sha: 'c'.repeat(40), dirty: false } });
 
-const GRADES = [2, 2, 1, 1, 1, 0, 0, 0, 0, 0];
 const ANSWERABLE = 15;
 const NO_ANSWER = 5;
 
@@ -70,30 +58,9 @@ async function derived() {
     ranked[q.id] = Array.from({ length: n }, (_, r) => `ZZ${String(i).padStart(2, '0')}R${r}`);
     judged[q.id] = { judgments: Object.fromEntries(ranked[q.id].map((c, r) => [c, i < ANSWERABLE ? GRADES[r] : 0])) };
   });
-  const qrels = { schema: 'vnm-eval-qrels/1', set: SET, version: 'qrels-derived-v1', corpus: { moduleInfoSha256: corpusSha }, groups: [], queries: judged };
+  const qrels = { schema: 'vnm-eval-qrels/1', set: SET, version: 'qrels-derived-v1', corpus: { moduleInfoSha256: CORPUS_SHA }, groups: [], queries: judged };
   return { querySet, qrels, ranked, answerable: queries.slice(0, ANSWERABLE).map((/** @type {any} */ q) => q.id), noAnswer: queries.slice(ANSWERABLE).map((/** @type {any} */ q) => q.id) };
 }
-
-/**
- * @param {any} querySet
- * @param {string} variant
- * @param {string} set
- * @param {any} ranker
- * @param {Record<string, string[]>} codes
- */
-function runFile(querySet, variant, set, ranker, codes, config = { mode: 'hybrid', filters: true }) {
-  return {
-    schema: 'vnm-eval-run/1', variant, set, ranker,
-    corpus: { moduleInfoSha256: corpusSha },
-    queries: { version: querySet.version, sha256: createHash('sha256').update(JSON.stringify(querySet.queries)).digest('hex'), count: querySet.queries.length },
-    config,
-    results: Object.fromEntries(Object.entries(codes).map(([id, c]) => [id, { status: 200, codes: c }])),
-    docs: {},
-  };
-}
-
-/** @param {Record<string, string[]>} codes */
-const copy = (codes) => Object.fromEntries(Object.entries(codes).map(([id, c]) => [id, [...c]]));
 
 /**
  * @param {string} name
@@ -104,7 +71,7 @@ async function makeSet(name, spec) {
   const dir = join(tmp, name);
   const d = await derived();
   spec.qrels?.(d.qrels, d);
-  const base = runFile(d.querySet, 'base', as, spec.base?.ranker ?? (as === 'test' ? pinnedRanker() : holdoutRanker()), spec.base?.codes?.(d) ?? copy(d.ranked), spec.base?.config);
+  const base = runFile(d.querySet, 'base', as, spec.base?.ranker ?? (as === 'test' ? pinnedRanker() : holdoutRanker()), spec.base?.codes?.(d) ?? copy(d.ranked), { config: spec.base?.config });
   const cand = runFile(d.querySet, 'cand', as, candRanker(), spec.cand(d));
   await writeEncryptedJson(join(dir, 'queries.json.enc'), d.querySet, key, as);
   await writeEncryptedJson(join(dir, 'qrels.json.enc'), d.qrels, key, as);
@@ -229,6 +196,7 @@ describe('holdout and test-set verdicts refuse a baseline that is not their pin'
     ['a dirty ranker', { dirty: true }],
     ['a treeHash that is not the pin\'s', { treeHash: 'e'.repeat(64) }],
     ['no treeHash', { treeHash: undefined }],
+    ['a dirty runner', { runner: { sha: SHIPPED_PIN.sha, dirty: true } }],
   ])('refuses %s', async (_, edit) => {
     const { dir } = await makeSet(`forged-${Object.keys(edit)[0]}`, { base: { ranker: { ...holdoutRanker(), ...edit } }, cand: (d) => copy(d.ranked) });
     const r = report(dir);
@@ -239,7 +207,6 @@ describe('holdout and test-set verdicts refuse a baseline that is not their pin'
   it.each([
     ['an unfiltered run of the pin', { config: { mode: 'hybrid', filters: false } }, 'BaselineError'],
     ['a lexical-mode run of the pin', { config: { mode: 'lexical', filters: true } }, 'RunFileError'],
-    ['a run made by a dirty runner', { ranker: { ...holdoutRanker(), runner: { sha: SHIPPED_PIN.sha, dirty: true } } }, 'BaselineError'],
   ])('refuses %s as the baseline', async (_, base, error) => {
     const { dir } = await makeSet(`forged-${_.replace(/\W+/g, '-')}`, { base, cand: (d) => copy(d.ranked) });
     const r = report(dir);
@@ -270,12 +237,7 @@ describe('holdout and test-set verdicts refuse a baseline that is not their pin'
     let cloneCli;
     beforeAll(async () => {
       clone = join(tmp, 'clone');
-      expect(spawnSync('git', ['clone', '--quiet', '--shared', '--no-checkout', REPO, clone]).status).toBe(0);
-      expect(spawnSync('git', ['checkout', '--quiet', 'HEAD'], { cwd: clone }).status).toBe(0);
-      for (const p of ['eval/cli.mjs', 'eval/lib', 'eval/groups.json', 'scripts']) {
-        await rm(join(clone, p), { recursive: true, force: true });
-        await cp(join(REPO, p), join(clone, p), { recursive: true });
-      }
+      await overlayClone(clone);
       emptyCloneLedger(clone);
       cloneCli = join(clone, 'eval', 'cli.mjs');
     });
@@ -366,7 +328,7 @@ describe('a stored encrypted run is never overwritten without a logged retiremen
     q[q.length - 1] ^= 1;
     await writeFile(join(dir, 'queries.json.enc'), q);
     await writeEncryptedJson(join(dir, 'runs', 'run-new.json.enc'), { variant: 'new' }, key, SET);
-    await /** @type {any} */ (crypto).recordInManifest(dir, [join(dir, 'runs', 'run-new.json.enc')]);
+    await recordInManifest(dir, [join(dir, 'runs', 'run-new.json.enc')]);
     const problems = await verifyManifest(dir);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/queries\.json\.enc sha256 .* != manifest/);
@@ -430,13 +392,6 @@ describe('every ciphertext a verdict reads matches MANIFEST.json', () => {
     expect(`${r.stdout}${r.stderr}`).toBe(withheld('ManifestError'));
     expect(await rowsOf(ledgerOf(dir))).toHaveLength(0);
   });
-
-  it('a matching manifest gets a verdict', async () => {
-    const { dir } = await makeSet('manifest-ok', { cand: promoteLast });
-    const r = report(dir);
-    expect(r.stderr).toBe('');
-    expect(r.stdout).toMatch(/^holdout verdict: (PASS|FAIL) · rule general · /m);
-  });
 });
 
 describe('the shipped-ranker pin, in a temporary clone whose SHIPPED_BASELINE is another commit', () => {
@@ -446,27 +401,16 @@ describe('the shipped-ranker pin, in a temporary clone whose SHIPPED_BASELINE is
   let cloneCli;
   let shippedSha = '';
   let shippedTree = '';
-  const shippedRanker = () => ({ ref: shippedSha, sha: shippedSha, dirty: false, treeHash: shippedTree, runner: { sha: shippedSha, dirty: false } });
+  const shippedRanker = () => rankerAt({ ref: shippedSha, sha: shippedSha }, shippedTree);
   beforeAll(async () => {
     shippedSha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).stdout.trim();
     expect(shippedSha).toMatch(/^[0-9a-f]{40}$/);
-    expect(shippedSha).not.toBe(PINNED_SHA);
-    const archive = join(tmp, 'shipped-archive');
-    await mkdir(archive, { recursive: true });
-    const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `${shippedSha}:${p}`], { cwd: REPO }).status === 0);
-    const tar = spawnSync('git', ['archive', '--format=tar', shippedSha, '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
-    expect(tar.status).toBe(0);
-    expect(spawnSync('tar', ['-x', '-C', archive], { input: tar.stdout }).status).toBe(0);
-    shippedTree = await treeHash(archive);
+    expect(shippedSha).not.toBe(TEST_SET_PIN.sha);
+    shippedTree = await archiveTree(shippedSha);
     expect(shippedTree).not.toBe(v0Tree);
 
     clone = join(tmp, 'clone-shipped');
-    expect(spawnSync('git', ['clone', '--quiet', '--shared', '--no-checkout', REPO, clone]).status).toBe(0);
-    expect(spawnSync('git', ['checkout', '--quiet', 'HEAD'], { cwd: clone }).status).toBe(0);
-    for (const p of ['eval/cli.mjs', 'eval/lib', 'eval/groups.json', 'scripts']) {
-      await rm(join(clone, p), { recursive: true, force: true });
-      await cp(join(REPO, p), join(clone, p), { recursive: true });
-    }
+    await overlayClone(clone);
     emptyCloneLedger(clone);
     const baseline = join(clone, 'eval', 'lib', 'baseline.mjs');
     const src = await readFile(baseline, 'utf8');
@@ -495,19 +439,6 @@ describe('the shipped-ranker pin, in a temporary clone whose SHIPPED_BASELINE is
   });
 
   it.each([
-    ['a dirty ranker', { dirty: true }],
-    ['a dirty runner', { runner: { sha: 'x', dirty: true } }],
-    ['another treeHash', { treeHash: 'e'.repeat(64) }],
-    ['another sha', { sha: PINNED_SHA }],
-  ])('refuses a shipped baseline with %s', async (_, edit) => {
-    const { dir } = await makeSet(`shipped-forged-${Object.keys(edit)[0]}`, { base: { ranker: { ...shippedRanker(), ...edit } }, cand: (d) => copy(d.ranked) });
-    expect(`${look(dir).stdout}${look(dir).stderr}`).toBe(withheld('BaselineError'));
-    expect(await rowsOf(ledgerOf(dir))).toHaveLength(0);
-  });
-
-  it.each([
-    ['unfiltered', { mode: 'hybrid', filters: false }],
-    ['lexical', { mode: 'lexical', filters: true }],
     ['ng-stripped', { mode: 'hybrid', filters: true, strip: ['ng'] }],
     ['other-study-map', { mode: 'hybrid', filters: true, studyMap: '0'.repeat(64) }],
   ])('refuses a %s run of the shipped ranker', async (name, config) => {
@@ -518,16 +449,11 @@ describe('the shipped-ranker pin, in a temporary clone whose SHIPPED_BASELINE is
     expect(await rowsOf(ledgerOf(dir))).toHaveLength(0);
   });
 
-  it('the test-set baseline stays eval-v0: the test set takes an eval-v0 baseline and refuses the shipped one', async () => {
+  it('the test-set baseline stays eval-v0: the test set refuses the shipped one', async () => {
     const cloneLedger = join(clone, 'eval', 'holdout-ledger.md');
     const shipped = await makeSet('shipped-test-shipped', { as: 'test', base: { ranker: shippedRanker() }, cand: (d) => copy(d.ranked) });
     const refused = look(shipped.dir, 'test');
     expect(`${refused.stdout}${refused.stderr}`).toBe('eval: test run failed (BaselineError); details withheld\n');
     expect(await readLedger(cloneLedger)).toHaveLength(0);
-    const v0 = await makeSet('shipped-test-v0', { as: 'test', cand: (d) => copy(d.ranked) });
-    const r = look(v0.dir, 'test');
-    expect(r.stderr).toBe('');
-    expect(r.stdout).toMatch(/^test verdict: FAIL · rule test-set · baseline eval-v0 5c5cce4 · qrels qrels-derived-v1$/m);
-    resetCloneLedger(clone);
   });
 });

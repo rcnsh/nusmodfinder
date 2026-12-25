@@ -95,28 +95,18 @@ test('the first screen\'s questions left unanswered are said in the live region 
   await expect(page.getByRole('radio', { name: /^Sem 1/ })).toBeFocused();
 });
 
-test('a detail that fails to load is said in the live region', async ({ page }) => {
-  await page.route('**/module/CS3244', (route) => route.fulfill({ status: 502, json: { error: 'upstream_failure' } }));
-  await page.goto('/?q=CS3244');
-  await page.locator('#results button[data-code="CS3244"]').click();
-  await expect(live(page)).toHaveText('The details of CS3244 could not be loaded. The search service could not reach its course data. Try again in a moment.');
-});
-
 test('the same sentence again is said again: the region clears, then repeats it', async ({ page }) => {
+  await recordLive(page);
   await page.goto('/?q=CS2104&sem=1&ng=1&study=ug2');
   await settled(page);
   const said = await live(page).textContent();
   expect(said).toMatch(/^\d+ courses shown: CS2104, then \d+ other matches\.$/);
-  await live(page).evaluate((el) => {
-    /** @type {any} */ (globalThis).liveLog = [];
-    new MutationObserver(() => /** @type {any} */ (globalThis).liveLog.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
-  });
+  const before = (await liveLog(page)).length;
   await pill(page, 'level', '2').check();
   await expect.poll(() => query(page)).toBe('q=CS2104&sem=1&level=2&ng=1&study=ug2');
   await expect(live(page)).toHaveText(/** @type {string} */ (said));
   await pill(page, 'level', '').check();
-  await expect.poll(() => page.evaluate(() => /** @type {any} */ (globalThis).liveLog.length)).toBe(4);
-  expect(await page.evaluate(() => /** @type {any} */ (globalThis).liveLog)).toEqual(['', said, '', said]);
+  await expect.poll(async () => (await liveLog(page)).slice(before)).toEqual(['', said, '', said]);
 });
 
 test('the list is aria-busy while a search runs, and not after', async ({ page }) => {
@@ -284,16 +274,14 @@ test('a failed detail is said once, even when /facets answers after it and the d
 });
 
 test('pressing Search again on the answer already shown says it again', async ({ page }) => {
+  await recordLive(page);
   await page.goto('/?q=networks');
   await settled(page);
   const said = /** @type {string} */ (await live(page).textContent());
   expect(said).toMatch(/^\d+ courses match “networks”\.$/);
-  await live(page).evaluate((el) => {
-    /** @type {any} */ (globalThis).liveLog = [];
-    new MutationObserver(() => /** @type {any} */ (globalThis).liveLog.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
-  });
+  const before = (await liveLog(page)).length;
   await page.locator('#go').click();
-  await expect.poll(() => liveLog(page)).toEqual(['', said]);
+  await expect.poll(async () => (await liveLog(page)).slice(before)).toEqual(['', said]);
 });
 
 test('a link with q and picks says the count, never the rows\' progress', async ({ page }) => {

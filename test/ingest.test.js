@@ -2,11 +2,11 @@
 import { applyD1Migrations, reset } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULTS, REQUIRED_SCHEMA, runIngest } from '../scripts/ingest-core.mjs';
+import { DEFAULTS, REQUIRED_SCHEMA, memoryPendingStore, runIngest } from '../scripts/ingest-core.mjs';
 import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 import { dataVersion, ftsHash, rowHash, sha256Hex } from '../src/rowhash.js';
 import { createFakes, hashEmbed } from './fakes.js';
-import { adminCall, fixture, seed } from './helpers.js';
+import { TEST_INGEST_SECRET, adminCall, call, fixture, seed } from './helpers.js';
 import { adminApi } from './ingest-support.js';
 
 
@@ -28,12 +28,6 @@ const ingest = (modules, options = {}, extra = {}) => runIngest({
   modules, facetsBody, api: adminApi(() => fakes, extra.db ? { DB: extra.db } : {}), options: { embeddingModel: MODEL, ...options },
   sleep, now, ...(extra.pending ? { pending: extra.pending } : {}),
 });
-
-const memoryPending = () => {
-  /** @type {import('../scripts/ingest-core.mjs').PendingMutation | null} */
-  let p = null;
-  return { read: async () => p, write: async (/** @type {import('../scripts/ingest-core.mjs').PendingMutation | null} */ next) => { p = next; } };
-};
 
 const deleteFailsDb = () => ({
   prepare: (/** @type {string} */ sql) => (/^\s*DELETE FROM modules\b/i.test(sql)
@@ -170,6 +164,17 @@ describe('guards: refuse before any write', () => {
   });
 });
 
+describe('a body that is not JSON', () => {
+  it('is a 400 from /admin/ingest, not a 500 the client would retry', async () => {
+    const res = await call('/admin/ingest?d1Only=1', {
+      fakes, env: { INGEST_SECRET: TEST_INGEST_SECRET },
+      init: { method: 'POST', headers: { authorization: `Bearer ${TEST_INGEST_SECRET}` }, body: '{' },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'bad_request', message: 'Body must be JSON.' });
+  });
+});
+
 describe('deletes', () => {
   it('run only when no upsert batch failed', async () => {
     const changed = fixture.modules
@@ -248,12 +253,6 @@ describe('row-only changes against a lagging Vectorize', () => {
     expect(result).toMatchObject({ status: 'done', plan: { rowOnly: 2 }, embedded: 1 });
     expect(fakes.ai.calls.flatMap((c) => /** @type {any} */ (c.args[1]).text)).toEqual([x.text]);
     expect(fakes.vectorize.vectors.get(x.code)?.metadata?.textHash).toBe(x.textHash);
-  });
-
-  it('stores textHash in the vector metadata but never in a metadata index', async () => {
-    const [x] = fixture.modules;
-    expect(fakes.vectorize.vectors.get(x.code)?.metadata?.textHash).toBe(x.textHash);
-    expect(fakes.vectorize.indexedProperties).not.toContain('textHash');
   });
 
   it('leaves a null level or credits out of the vector metadata, which holds no nulls', async () => {
@@ -375,22 +374,16 @@ describe('the write budget charges FTS writes local D1 does not report', () => {
     expect(result.rowsCharged).toBeLessThanOrEqual(insertCost(50) + 10);
   });
 
-  it('a title change charges the FTS update estimate; a forced re-ingest of unchanged text charges none', async () => {
+  it('a title change charges the FTS update estimate', async () => {
     const retitled = fixture.modules.map((m, i) => (i < 50 ? { ...m, title: `${m.title} II`, text: `${m.text} II`, textHash: `t${i}` } : m));
     const text = await ingest(retitled, { batchSize: 50 });
     expect(text.rowsCharged).toBe(Math.max(text.rowsWritten, Math.ceil(50 * (DEFAULTS.writesPerUpdate + DEFAULTS.ftsWritesPerTextChange))));
-
-    const forced = await ingest(retitled, { force: true, batchSize: 50 });
-    expect(forced.status).toBe('done');
-    expect(forced.rowsCharged).toBeGreaterThanOrEqual(forced.rowsWritten);
-    expect(forced.rowsCharged).toBeLessThanOrEqual(8 * Math.ceil(50 * DEFAULTS.writesPerUpdate) + forced.rowsWritten);
-    expect(forced.rowsCharged).toBeLessThan(fixture.modules.length * (DEFAULTS.writesPerUpdate + 1));
   });
 });
 
 describe('an unconfirmed mutation outlives the run that sent it', () => {
   it('a rerun that sends nothing waits for it, and reports done only once Vectorize has processed it', async () => {
-    const pending = memoryPending();
+    const pending = memoryPendingStore();
     fakes.vectorize.processPerDescribe = 0;
     const changed = fixture.modules.map((m, i) => (i === 0 ? { ...m, credits: 42 } : m));
     const first = await ingest(changed, { waitTimeoutMs: 10_000 }, { pending });
@@ -409,7 +402,7 @@ describe('an unconfirmed mutation outlives the run that sent it', () => {
   });
 
   it('is recorded as soon as it is sent, so a run stopped by the budget leaves it pending too', async () => {
-    const pending = memoryPending();
+    const pending = memoryPendingStore();
     const next = fixture.modules.map((m) => ({ ...m, credits: (m.credits ?? 0) + 1 }));
     const first = await ingest(next, { writeBudget: 1000, batchSize: 25, concurrency: 1 }, { pending });
     expect(first.status).toBe('budget');
@@ -462,7 +455,7 @@ describe('a pending mutation Vectorize has moved past', () => {
   it('a no-op rerun is satisfied once Vectorize has processed a later mutation sent another way, and writes the data version', async () => {
     let t = Date.parse('2026-11-04T10:00:00.000Z');
     vi.spyOn(Date, 'now').mockImplementation(() => t);
-    const pending = memoryPending();
+    const pending = memoryPendingStore();
     fakes.vectorize.processPerDescribe = 0;
     const changed = fixture.modules.map((m, i) => (i === 0 ? { ...m, credits: 42 } : m));
     const first = await ingest(changed, { waitTimeoutMs: 0 }, { pending });

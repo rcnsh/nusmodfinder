@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import * as evalGroups from '../eval/lib/groups.mjs';
 import { REPO } from '../eval/lib/sets.mjs';
 import { build } from '../scripts/build-groups.mjs';
-import { GROUPS_FILE_SCHEMA, GROUPS_VERSION, buildGroups, buildGroupsFile, collapse, groupKeyOf, parseGroupsFile, semesterRepresentative } from '../src/groups.js';
+import { GROUPS_FILE_SCHEMA, GROUPS_VERSION, buildGroups, buildGroupsFile, groupKeyOf, parseGroupsFile, semesterRepresentative } from '../src/groups.js';
 
 /** @param {string} rel */
 const readJson = (rel) => JSON.parse(readFileSync(join(REPO, rel), 'utf8'));
@@ -20,12 +20,6 @@ describe('the rule', () => {
 });
 
 describe('the module file', () => {
-  it('records groups-v1, the corpus and its data version, and the groups', async () => {
-    const f = buildGroupsFile(fixture.modules, { corpus: 'fixture', dataVersion: 'dv' });
-    expect(f).toMatchObject({ schema: GROUPS_FILE_SCHEMA, version: 'groups-v1', corpus: 'fixture', dataVersion: 'dv' });
-    expect(f.groups).toEqual(buildGroups(fixture.modules).groups);
-  });
-
   it('parses to a code -> group key map; a singleton has none', () => {
     const groupOf = parseGroupsFile(buildGroupsFile(fixture.modules, { corpus: 'fixture', dataVersion: 'dv' }));
     expect(groupOf.get('TR3202I')).toBeDefined();
@@ -39,27 +33,6 @@ describe('the module file', () => {
 
   it('test/fixtures/groups.json is what scripts/build-groups.mjs builds from the fixture corpus', async () => {
     expect(readFileSync(join(REPO, 'test/fixtures/groups.json'), 'utf8')).toBe(await build('fixture'));
-  });
-});
-
-describe('collapse', () => {
-  const groupOf = new Map([['A1', 'g'], ['A2', 'g'], ['A3', 'g'], ['B1', 'h'], ['B2', 'h']]);
-
-  it('keeps each group\'s first member in order and drops the rest: the group-first projection', () => {
-    const { kept, hidden } = collapse(['A2', 'C1', 'A1', 'B2', 'D1', 'B1', 'A3'], groupOf);
-    expect(kept).toEqual(['A2', 'C1', 'B2', 'D1']);
-    expect(hidden).toEqual(new Map([['A2', ['A1', 'A3']], ['B2', ['B1']]]));
-  });
-
-  it('counts already-kept codes (pins) as their group\'s first member', () => {
-    const { kept, hidden } = collapse(['A1', 'C1', 'A3'], groupOf, ['A2']);
-    expect(kept).toEqual(['C1']);
-    expect(hidden).toEqual(new Map([['A2', ['A1', 'A3']]]));
-  });
-
-  it('is the identity on a list with no two members of one group', () => {
-    expect(collapse(['A1', 'B1', 'C1'], groupOf).kept).toEqual(['A1', 'B1', 'C1']);
-    expect(collapse(['A1', 'B1'], new Map()).kept).toEqual(['A1', 'B1']);
   });
 });
 

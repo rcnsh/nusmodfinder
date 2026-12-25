@@ -36,12 +36,12 @@ The selector imports it as `./oracle-<year>.node.mjs` (never import it directly 
 `test/oracle-selector.node.test.js` fails on that):
 
 - `explain(m, { sem, study })` → `{ result: 'open' | 'note' | 'closed', closed: string[], notes:
-  string[] }`, and `oracle(m, ctx)` its `result`. `sem` is `1`, `2` or `'any'`; `study` is
+  string[] }`. `sem` is `1`, `2` or `'any'`; `study` is
   `ug1`–`ug4` or `grad`. `m` is a normalised module: `code`, `title`, `department`, `faculty`,
   `level`, `semesters`, `ng`, `ngSemesters`.
-- `explainShown` and `oracleShown`: `explain` plus the year-of-study note and GRO's level 4000
+- `explainShown`: `explain` plus the year-of-study note and GRO's level 4000
   note, from `test/oracle/oracle-shared.node.mjs` (those readings don't depend on a year's PDFs).
-- `prereqYears`, `yearNoteOf`, `levelNoteOf`: re-exported from the shared module.
+- `yearNoteOf`, `levelNoteOf`: re-exported from the shared module.
 
 ## The unpublished semester, for the next fresh author
 

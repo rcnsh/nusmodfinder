@@ -15,7 +15,7 @@ const PAGE = `<!doctype html><html><head><title>Courses</title><style>p { color:
 <div>MUH2201 <em>Western</em> Music&#39;s History (4 Units)&nbsp;</div>
 </body></html>`;
 
-describe.skipIf(Boolean(process.env.CI))('yst-text (on the Mac)', () => {
+describe('yst-text', () => {
   /** @type {string} */
   let dir;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'vnm-yst-')); });

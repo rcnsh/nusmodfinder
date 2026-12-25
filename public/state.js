@@ -3,8 +3,6 @@
 import { hasHidden } from './format.js';
 import { emptyList, isCode, listPairs } from './list.js';
 
-export { isCode };
-
 /**
  * @typedef {{
  *   q: string, sem: string, level: string, credits: string, faculty: string,
@@ -27,8 +25,8 @@ export const levelLabel = (v) => `Level ${v}000`;
 /** @type {readonly Option[]} */
 export const LEVELS = Object.freeze(['1', '2', '3', '4', '5', '6', '8'].map((v) => ({ value: v, label: levelLabel(v) })));
 
-/** @param {string} v */
-export const unitsLabel = (v) => `${v} unit${v === '1' ? '' : 's'}`;
+/** @param {string | number} v */
+export const unitsLabel = (v) => `${v} unit${String(v) === '1' ? '' : 's'}`;
 
 export const CREDITS = Object.freeze(['2', '4', '5', '6', '8', '12']);
 

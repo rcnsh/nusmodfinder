@@ -210,7 +210,7 @@ describe('CI: npm run corpus -- check', () => {
   });
 });
 
-describe('the deploy preflight\'s "corpus manifest" check (an optional check, scripts/corpus.mjs preflight)', () => {
+describe('the deploy preflight\'s "corpus manifest" check (scripts/corpus.mjs preflight)', () => {
   async function setup(/** @type {{ version?: string, codes?: string[], stale?: string[] }} */ o = {}) {
     const manifestPath = await manifest();
     const prod = join(dir, 'prod');
@@ -254,12 +254,6 @@ describe('the deploy preflight\'s "corpus manifest" check (an optional check, sc
   it('fails, saying so, when current can\'t be restored', async () => {
     const r = await corpusPreflight({ log: () => {}, restore: async () => { throw new Error('gh: release not found'); }, check: async () => { throw new Error('unreached'); } });
     expect(r).toEqual({ ok: false, message: 'could not restore current (npm run corpus -- restore): gh: release not found' });
-  });
-
-  it('is what scripts/preflight.mjs loads for its "corpus manifest" check', async () => {
-    const { OPTIONAL_CHECKS } = await import('../scripts/preflight.mjs');
-    expect(OPTIONAL_CHECKS.find((c) => c.name === 'corpus manifest')?.module).toBe('scripts/corpus.mjs');
-    expect(typeof (await import('../scripts/corpus.mjs')).preflight).toBe('function');
   });
 });
 

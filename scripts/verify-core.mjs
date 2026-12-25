@@ -6,7 +6,7 @@ import { base64ToFloat32, decodeFilterRow, rowsKey } from '../src/vector-bundle.
  * @typedef {{
  *   ok: boolean, d1Rows: number, vectors: number,
  *   missingVectors: string[], extraVectors: string[],
- *   rowHashDrift: { code: string, stored: string, recomputed: string }[], rowHashMissing: string[],
+ *   rowHashDrift: { code: string, stored: string | null, recomputed: string | null }[], rowHashMissing: string[],
  *   sampleChecked: number, sampleMissingVectors: string[],
  *   metadataDrift: { code: string, expected: unknown, actual: unknown }[],
  *   valueDrift: string[], valuesChecked: number,
@@ -63,7 +63,7 @@ export async function runVerify({ api, listVectorIds, sampleSize = 100, sample, 
  *   catalogueKey: { d1: string | null, file: string },
  *   missingInBundle: string[], extraInBundle: string[],
  *   fieldDrift: { code: string, d1: unknown, bundle: unknown }[],
- *   rowHashDrift: { code: string, stored: string, recomputed: string }[], rowHashMissing: string[],
+ *   rowHashDrift: { code: string, stored: string | null, recomputed: string | null }[], rowHashMissing: string[],
  *   unknownReasons: { code: string, id: string }[], rowsRead: number,
  *   acadYear: { d1: string | null, ngReasons: string, ngUnscheduled: string },
  *   unscheduled: { missing: string[], withRow: string[], notNg: string[] },
@@ -154,18 +154,19 @@ export async function runPreDeployVerify({ api, bundle, manifest, committedDataV
   return report;
 }
 
+/** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
+const line = (label, list, show = String) =>
+  `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
+
 /** @param {PreDeployReport} r */
 export function formatPreDeployReport(r) {
   const agree = (/** @type {Record<string, unknown>} */ o) => (new Set(Object.values(o)).size === 1 ? 'agree' : 'DIFFER');
-  /** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
-  const line = (label, list, show = String) =>
-    `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
   return [
     `D1 rows            ${r.d1Rows}`,
     `bundle rows        ${r.bundleRows}`,
     `rowsKey            ${agree(r.rowsKey)}  ${Object.entries(r.rowsKey).map(([k, v]) => `${k} ${v.slice(0, 12)}`).join(', ')}`,
     `data version       ${agree(r.dataVersion)}  ${Object.entries(r.dataVersion).map(([k, v]) => `${k} ${v}`).join(', ')}`,
-    `catalogueKey       ${r.catalogueKey.d1 !== null && agree(r.catalogueKey) === 'agree' ? 'agree' : 'DIFFER'}  d1 ${r.catalogueKey.d1 ?? 'none (no catalogue_only, or a Worker without the catalogueKey check)'}, file ${r.catalogueKey.file}`,
+    `catalogueKey       ${r.catalogueKey.d1 !== null && agree(r.catalogueKey) === 'agree' ? 'agree' : 'DIFFER'}  d1 ${r.catalogueKey.d1 ?? 'none (a Worker without the catalogueKey check)'}, file ${r.catalogueKey.file}`,
     line('missing in bundle', r.missingInBundle),
     line('extra in bundle', r.extraInBundle),
     line('field drift', r.fieldDrift, (d) => d.code),
@@ -176,16 +177,13 @@ export function formatPreDeployReport(r) {
     line('NG, no row, no file', r.unscheduled.missing),
     line('file code with row', r.unscheduled.withRow),
     line('file code not NG', r.unscheduled.notNg),
-    `D1 rows read       ${r.rowsRead} (log it in remote-ops.md)`,
+    `D1 rows read       ${r.rowsRead}`,
     r.ok ? 'OK: D1, the manifest and the bundle agree; the deploy may proceed' : 'DRIFT: do not deploy (runbook step 5)',
   ];
 }
 
 /** @param {VerifyReport} r */
 export function formatReport(r) {
-  /** @param {string} label @param {unknown[]} list @param {(x: any) => string} [show] */
-  const line = (label, list, show = String) =>
-    `${label.padEnd(20)}${list.length}${list.length ? `  ${list.slice(0, 10).map(show).join(', ')}${list.length > 10 ? ', …' : ''}` : ''}`;
   return [
     `D1 rows            ${r.d1Rows}`,
     `vectors            ${r.vectors}`,

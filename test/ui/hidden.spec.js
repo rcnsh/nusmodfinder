@@ -89,13 +89,12 @@ test('only the first three typed codes pin: a 4th that is neither shown nor expl
   await expect(page.locator('#status .unpinned')).toHaveText('The results put at most three of the codes you type at the top: the first three that NUS offers this year. CS2104 is not in these results: search for it on its own.');
 });
 
-test('only the first three typed codes pin, on the fixture: the 4th is either a card or named', async ({ page }) => {
+test('only the first three typed codes pin, on the fixture: a 4th that is a card is not named', async ({ page }) => {
   await page.goto('/?q=CS2030+CS1010+CS2113+CS2104&ng=1&study=ug2&sem=1');
   const note = page.locator('#status .unpinned');
   await expect(note).toContainText('The results put at most three of the codes you type at the top: the first three that NUS offers this year.');
-  const shown = await page.locator('#results button[data-code="CS2104"]').count();
-  if (shown) await expect(note).not.toContainText('CS2104');
-  else await expect(note).toContainText('CS2104 is not in these results');
+  await expect(page.locator('#results button.card-toggle[data-code="CS2104"]')).toHaveCount(1);
+  await expect(note).not.toContainText('CS2104');
 });
 
 test('three typed codes or fewer: no pin note', async ({ page }) => {

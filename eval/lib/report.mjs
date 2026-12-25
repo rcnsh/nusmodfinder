@@ -5,7 +5,7 @@ export const fmt = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 /** @param {number} x */
 const pct = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '—');
 /** @param {number} x */
-const signed = (x) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(3)}` : '—');
+export const signed = (x) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(3)}` : '—');
 
 export const UNSCORED_NOTE = 'untagged, no grade-≥1 document; in neither set';
 
@@ -77,8 +77,6 @@ export function shapeTable(baseShapes, candShapes, cmp) {
 export function verdictBlock(v) {
   return [`gate (${v.set}): ${v.verdict.toUpperCase()}${v.rule ? ` · rule ${v.rule}` : ''}`, ...v.checks.map((c) => `  [${c.pass ? 'pass' : 'FAIL'}] ${c.name} — ${c.detail}`)].join('\n');
 }
-
-export const COMPLIANCE_UNSCORED_NOTE = 'no grade-≥1 document, or none left once the constraints filter the qrels; in neither set';
 
 /**
  * @param {import('./gate.mjs').Verdict} v

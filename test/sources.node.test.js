@@ -1,5 +1,5 @@
 // @ts-check
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -112,6 +112,16 @@ describe('publish and restore', () => {
     expect(existsSync(join(dir, 'releases', releaseName(Y, m.revisions.at(-1).date)))).toBe(false);
   });
 
+  it('publish takes a document marked `unarchived`, whatever is still to confirm, and leaves it out of the archive', async () => {
+    const m = readJson(root, `data/ng-sources-${Y}.json`);
+    const d = m.revisions.at(-1).documents[0];
+    Object.assign(d, { confirm: ['file', 'sha256'], unarchived: 'NUS withdrew it' });
+    writeFileSync(join(root, `data/ng-sources-${Y}.json`), `${JSON.stringify(m)}\n`);
+    await publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: runs, log: () => {} });
+    const out = await restore({ root, key: keyFile, download: releases.download, log: () => {} });
+    try { expect(out.files).not.toContain(d.file); } finally { rmSync(out.dir, { recursive: true, force: true }); }
+  });
+
   it('publish refuses a document whose sha256 isn\'t the manifest\'s, or one missing from the dir', async () => {
     writeFileSync(join(docs, 'ng-courses.pdf'), 'changed');
     await expect(publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: runs, log: () => {} })).rejects.toThrow(/ng-courses\.pdf: sha256/);
@@ -182,25 +192,15 @@ describe('manifest file names are plain base names', () => {
   it('a manifest file name with ../ is refused by year check, publish and restore', async () => {
     rename('../escaped.png');
     writeFileSync(join(dir, 'from', 'escaped.png'), files['law-compulsory-llb-courses.png']);
-    const ci = yearCheck({ root });
+    expect(yearCheck({ root }).problems.join('\n')).toContain('../escaped.png');
     const key = throwawayKey(join(dir, 'test.key'));
     const releases = fakeReleases(join(dir, 'releases'));
-    let published = true;
-    try {
-      await publish({ from, root, key, upload: releases.upload, runsDir: join(dir, 'runs'), log: () => {} });
-    } catch (err) {
-      published = false;
-      expect(String(/** @type {Error} */ (err).message)).toMatch(/\.\.\/escaped\.png.*not a plain file name/);
-    }
-    const out = join(dir, 'restore', 'out');
-    mkdirSync(out, { recursive: true });
-    if (published) await restore({ root, key, out, download: releases.download, log: () => {} }).catch(() => {});
-    const escaped = join(dir, 'restore', 'escaped.png');
-    expect({
-      ciNamesIt: ci.problems.some((p) => p.includes('../escaped.png')),
-      published,
-      wroteOutside: existsSync(escaped) && readFileSync(escaped).equals(files['law-compulsory-llb-courses.png']),
-    }).toEqual({ ciNamesIt: true, published: false, wroteOutside: false });
+    await expect(publish({ from, root, key, upload: releases.upload, runsDir: join(dir, 'runs'), log: () => {} })).rejects.toThrow(/\.\.\/escaped\.png.*not a plain file name/);
+    const m = readJson(root, `data/ng-sources-${Y}.json`);
+    latestOf(m).archive.sha256 = 'ab'.repeat(32);
+    writeJson(root, `data/ng-sources-${Y}.json`, m);
+    await expect(restore({ root, key, out: join(dir, 'restore'), download: releases.download, log: () => {} })).rejects.toThrow(/\.\.\/escaped\.png.*nothing restored/);
+    expect(existsSync(join(dir, 'restore'))).toBe(false);
   });
 
   it('every shape of path is refused: slashes, backslashes, .., an absolute path, a NUL; and a `text` name too', () => {

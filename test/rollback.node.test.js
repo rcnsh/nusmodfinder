@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GUARD_CHECKS } from '../scripts/guard.mjs';
 import { rollback } from '../scripts/rollback.mjs';
 import { CATALOGUE_KEY, DV, NOW, TAG_FETCH, TAG_LIST, fakeD1 } from './deploy-fakes.node.mjs';
 
@@ -58,7 +57,7 @@ const records = () => readdirSync(runsDir).sort().map((f) => JSON.parse(readFile
 
 /**
  * @param {import('../scripts/deploy.mjs').Exec} exec
- * @param {{ argv?: string[], d1?: ReturnType<typeof fakeD1>, checks?: import('../scripts/guard.mjs').GuardCheck[] }} [o]
+ * @param {{ argv?: string[], d1?: ReturnType<typeof fakeD1> }} [o]
  */
 async function run(exec, o = {}) {
   /** @type {string[]} */
@@ -67,7 +66,7 @@ async function run(exec, o = {}) {
   let sessions = 0;
   const code = await rollback({
     argv: ['--yes', ...(o.argv ?? [])], exec, log: (m) => out.push(m), error: (m) => out.push(m), runsDir, now: () => NOW,
-    d1: async () => { sessions++; return d1.client; }, ...(o.checks ? { checks: o.checks } : {}),
+    d1: async () => { sessions++; return d1.client; },
   });
   return { code, out: out.join('\n'), d1, sessions };
 }
@@ -89,7 +88,7 @@ describe('npm run rollback', () => {
     expect(out).toContain(`npm run smoke -- --expect ${PREV_COMMIT}`);
     expect(records()).toEqual([expect.objectContaining({
       script: 'rollback', outcome: 'ok', versions: expect.objectContaining({ versionId: PREV, previousVersionId: LIVE, dataVersion: DV, catalogueKey: CATALOGUE_KEY }),
-      read: [expect.objectContaining({ what: expect.stringMatching(/D1 rows/), actual: 6800 + 1 + 1 + 2 })],
+      read: [expect.objectContaining({ what: expect.stringMatching(/D1 rows/), actual: 6800 + 1 + 2 })],
     })]);
   });
 
@@ -114,12 +113,11 @@ describe('npm run rollback', () => {
     const { exec: exec2, calls: calls2 } = fakeExec({ 'git for-each-ref --format=%(contents) refs/tags/deploy/20261111T235933Z-b0834844': { stdout: tagText(PREV, 'aaaaaaaaaaaa') } });
     const forced = await run(exec2, { argv: ['--accept-data-mismatch'] });
     expect(forced.code).toBe(0);
-    expect(forced.out).toMatch(/old bundle against new D1 rows|mismatch/i);
+    expect(forced.out).toMatch(/old bundle against new D1 rows/i);
     expect(rolledBack(calls2)).toBeDefined();
   });
 
   it('refuses a catalogueKey mismatch, or a tag missing a field a check names (the catalogueKey check)', async () => {
-    expect(GUARD_CHECKS.map((c) => c.field).filter(Boolean)).toEqual(['dataVersion', 'catalogueKey']);
     const TAG = 'git for-each-ref --format=%(contents) refs/tags/deploy/20261111T235933Z-b0834844';
     const mismatch = fakeExec({ [TAG]: { stdout: tagText(PREV, DV, { catalogueKey: 'cat-then0000' }) } });
     const r1 = await run(mismatch.exec);
@@ -136,9 +134,6 @@ describe('npm run rollback', () => {
     const r3 = await run(missing.exec);
     expect(r3.code).toBe(1);
     expect(r3.out).toMatch(/has no catalogueKey/);
-
-    const same = fakeExec();
-    expect((await run(same.exec)).code).toBe(0);
   });
 
   it('refuses a target with no tag, unless --accept-data-mismatch (then no rollback tag)', async () => {

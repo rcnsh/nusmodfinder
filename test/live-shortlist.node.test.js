@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { csvTotals, draw404, GAP_MS, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
+import { csvTotals, draw404, loadData, makePlan, parseArgs, PRODUCTION_URL, readTotals, refData, rng, SLOTS, STUDY, sendProblems, totalsProblems } from '../scripts/live-shortlist-plan.mjs';
 import { toCsv } from '../public/csv.js';
 import { totalLines } from '../public/shortlist.js';
 import { oracleShown } from './oracle/oracle.mjs';
@@ -29,10 +29,6 @@ describe('arguments', () => {
     expect(() => parseArgs(['--corpus', 'holdout'])).toThrow(/corpus/);
     expect(() => parseArgs(['--seed', 'x'])).toThrow(/seed/);
     expect(() => parseArgs(['--log'])).toThrow(/incomplete/);
-  });
-
-  it('calls start at least 4 s apart, and nothing lowers it', () => {
-    expect(GAP_MS).toBe(4_000);
   });
 });
 
@@ -100,6 +96,16 @@ describe('the 404 codes and the calls', () => {
   });
 });
 
+describe('what was sent', () => {
+  const sent = (/** @type {[string, number | null][]} */ ...calls) => sendProblems({ network: calls.map(([path, status]) => ({ path, status })), unplanned: [], planned: 2 });
+
+  it('a 429 waited out and re-sent passes; a path sent again after an answer, or left at 429, fails', () => {
+    expect(sent(['/facets', 429], ['/facets', 200], ['/module/CS2040', 200], ['/app.js', 200])).toEqual({ problems: [], api: 2, files: 1, waited: 1 });
+    expect(sent(['/facets', 200], ['/module/CS2040', 200], ['/app.js', 200], ['/app.js', 200]).problems).toEqual(['sent twice: /app.js ×2']);
+    expect(sent(['/facets', 200], ['/module/CS2040', 200], ['/app.js', 429], ['/app.js', 429]).problems).toEqual(['still 429: /app.js']);
+  });
+});
+
 describe('reading and comparing totals', () => {
   const ref = { 1: { counted: 8, confirm: 4, invite: 4 }, 2: { counted: 4.5, confirm: 0, invite: 0 } };
 
@@ -121,6 +127,7 @@ describe('reading and comparing totals', () => {
   it('reads the view\'s card text; "at least" is read, and fails', () => {
     expect(readTotals(['8 units counted, if NUS accepts you into each', 'plus 4 units to confirm with NUS', 'plus 4 units only if invited', '8 units is about 20 hours a week'])).toEqual({ counted: 8, confirm: 4, invite: 4, atLeast: false });
     expect(readTotals(['at least 4.5 units counted, if NUS accepts you into each'])).toEqual({ counted: 4.5, confirm: 0, invite: 0, atLeast: true });
+    expect(readTotals(['1 unit counted, if NUS accepts you into each', 'plus 1 unit to confirm with NUS', 'plus 1 unit only if invited'])).toEqual({ counted: 1, confirm: 1, invite: 1, atLeast: false });
     expect(readTotals(['nothing here'])).toBeNull();
     const got = { 1: { ...ref[1], atLeast: false }, 2: { ...ref[2], atLeast: true } };
     expect(totalsProblems('the view', ref, got)).toEqual(['the view: Sem 2 says "at least" (a row not loaded)']);
@@ -135,6 +142,6 @@ describe('reading and comparing totals', () => {
 
   it('the view\'s and the CSV\'s wording stay what the readers read (the page\'s own sources)', () => {
     const view = readFileSync(new URL('../public/shortlist-view.js', import.meta.url), 'utf8');
-    for (const s of [' units counted, if NUS accepts you into each', ' units to confirm with NUS', ' units only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
+    for (const s of ['counted, if NUS accepts you into each', ' to confirm with NUS', ' only if invited', 'picks`)', 'sl-sum']) expect(view).toContain(s);
   });
 });

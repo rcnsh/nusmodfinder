@@ -46,8 +46,8 @@ keeps its own copies:
 - `public/state.js` `keepList`'s cap of 12 values (`src/search.js` `MAX_FILTER_VALUES`) and `ng`'s
   truthiness (anything but empty, `0` or `false`, as in `parseFilters()`), `public/explain.js`
   `MAX_PINS` (3) and `MAX_CODES` (10) (`src/query-intent.js`), and `public/list.js` `CODE`
-  (`src/modules.js` `MODULE_CODE_RE`). No test compares these, so change them with the Worker's
-  in the same commit, or add them to `test/web/state.node.test.js`.
+  (`src/modules.js` `MODULE_CODE_RE`). `test/web/state.node.test.js` compares all of these but
+  `ng`'s truthiness, so change that with the Worker's in the same commit.
 - The faculty names come from `/facets` (`src/modules.js`), never a hardcoded list, because the
   faculty filter matches only the exact strings D1 stores.
 
@@ -148,7 +148,7 @@ keeps its own copies:
   origin framing another and would let the framing test pass for the wrong reason.
 
 **Tests and tooling**
-- `test/ui/aria.spec.js` compares each snapshot as exact text as well as with
+- `test/ui/aria.spec.js` compares each snapshot as exact text, not with
   `toMatchAriaSnapshot`, and rewrites them only under `VNM_ARIA_UPDATE=1`. Playwright's
   `--update-snapshots` writes a loosened template (numbers as patterns) that the exact comparison
   rejects, and that would let a changed count or name through.

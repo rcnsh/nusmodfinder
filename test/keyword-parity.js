@@ -1,10 +1,10 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
 import { expect } from 'vitest';
-import { ftsPhrases } from '../src/fts-query.js';
+import { ftsMatch, ftsPhrases } from '../src/fts-query.js';
 import { bm25Scores } from '../src/keyword-index.js';
 import { keywordIndex, keywordIndexUsable, searchKeywords } from '../src/keywords.js';
-import { ftsMatch, lexicalSearch } from '../src/lexical.js';
+import { lexicalSearch } from '../src/lexical.js';
 import { denseBundle } from '../src/dense.js';
 import { Trace } from '../src/timing.js';
 
@@ -16,7 +16,7 @@ export const FILTERS = [
   { level: 3 }, { sem: 1 }, { credits: 4 }, { sem: 2, level: [1, 2], credits: [2, 4] }, { faculty: 'Computing' }, { sem: 3 }, { level: 8 },
   { ng: true, study: 'ug2' }, { ng: true, study: 'grad', sem: 1 }, { ng: true, study: 'ug3', sem: 2, credits: 4 },
   { exam: 0 }, { exam: 0, sem: 1 }, { su: 1 }, { hoursBelow: 8 }, { prereq: 'none' },
-  { levelWindow: { min: 3, max: 4 } }, { levelWindow: { min: 5, max: null }, su: 1 },
+  { levelWindow: { min: 3, max: 4 } }, { levelWindow: { min: 5, max: 8 }, su: 1 },
   { ranges: [['CS', 'CS:'], ['GE', 'GF']] }, { ranges: [['CS2', 'CS3']], sem: 1 }, { ranges: [] }, { faculty: 'No Such Faculty' },
 ];
 

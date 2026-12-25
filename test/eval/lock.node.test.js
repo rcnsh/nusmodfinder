@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { NO_LOOK_ROUTES } from '../../eval/lib/count-log.mjs';
 import { verifyManifest } from '../../eval/lib/crypto.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
 
@@ -43,7 +44,6 @@ describe('query-set locks (ADR 0003)', () => {
     const end = section.indexOf('\n- ', from + 1);
     const bullet = section.slice(from, end < 0 ? undefined : end);
     const named = [...bullet.matchAll(/`([a-z-]+)` \(/g)].map((m) => m[1]);
-    const { NO_LOOK_ROUTES } = await import('../../eval/lib/ranking-lock.mjs');
     expect(named.sort()).toEqual([...NO_LOOK_ROUTES].sort());
   });
 

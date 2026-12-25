@@ -3,9 +3,9 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runIngest } from '../../scripts/ingest-core.mjs';
 import { ftsHash, rowHash } from '../../src/rowhash.js';
-import { adminCall, callJson, fixture, seed } from '../helpers.js';
+import { adminCall, callJson, codes, fixture, seed } from '../helpers.js';
 import { adminApi } from '../ingest-support.js';
-import { codes, syntheticModule } from './support.js';
+import { syntheticModule } from './support.js';
 
 const original = syntheticModule({
   code: 'XX2001', title: 'Quokka Ecology', semesters: [1], credits: 4, ng: false, ngSemesters: [],
@@ -52,7 +52,7 @@ describe('re-ingest into the Worker', () => {
     expect(v?.metadata).toMatchObject({ sem1: false, sem2: true, credits: 2, ng: true });
     expect(v?.values).toEqual(before);
     expect(fakes.ai.calls).toEqual([]);
-    expect(codes((await callJson('/search?q=quokka&mode=lexical&sem=2', { fakes })).body.results)).toEqual(['XX2001']);
+    expect(codes((await callJson('/search?q=quokka&mode=lexical&sem=2', { fakes })).body)).toEqual(['XX2001']);
     expect((await callJson('/search?q=quokka&mode=lexical&sem=1', { fakes })).body.results).toEqual([]);
 
     const again = await ingest([...fixture.modules, changed]);
@@ -73,7 +73,7 @@ describe('re-ingest into the Worker', () => {
   });
 
   it('acad_year: rows are keyed by code, so a run leaves only the current year (stale rows deleted or rewritten)', async () => {
-    expect(codes((await callJson('/search?q=zymurgy&mode=lexical', { fakes })).body.results)).toEqual(['XX2003']);
+    expect(codes((await callJson('/search?q=zymurgy&mode=lexical', { fakes })).body)).toEqual(['XX2003']);
     const year = fixture.source.acadYear;
     const result = await ingest([...fixture.modules, original]);
     expect(result.status).toBe('done');

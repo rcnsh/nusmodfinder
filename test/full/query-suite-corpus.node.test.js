@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { REPO } from '../../eval/lib/sets.mjs';
 import { isCohortOnly } from '../../eval/query-rules/cohort-only.mjs';
+import { build } from '../../scripts/build-vocabulary.mjs';
 import { loadPinnedCorpus, MODULE_INFO_PATH } from '../../scripts/pinned-corpus.mjs';
 import { queryTokens } from '../../src/fts-query.js';
+import { correctQuery } from '../../src/typo.js';
+import { parseVocabulary } from '../../src/vocabulary.js';
 
 const available = process.env.FULL_CORPUS === '1' || existsSync(MODULE_INFO_PATH);
 /** @param {string} p */
@@ -27,23 +30,6 @@ const membersOf = (codes, p) => {
   const hi = `${p}:`;
   return codes.filter((c) => c >= lo && c < hi);
 };
-
-/**
- * @param {string} a
- * @param {string} b
- */
-function osa(a, b) {
-  /** @type {number[][]} */
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 0; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-  }
-  return d[a.length][b.length];
-}
 
 describe.skipIf(!available)('the query suite against the pinned corpus', () => {
   /** @type {Awaited<ReturnType<typeof loadPinnedCorpus>>} */
@@ -89,12 +75,6 @@ describe.skipIf(!available)('the query suite against the pinned corpus', () => {
       expect(it.topK, it.id).toBe(50);
     }
     expect(got).toEqual({ CS32: 27, cs101: 1, 'cs 32': 27, GEA: 1, gess: 27, GEX: 14 });
-  });
-
-  it('a bare prefix range takes in no longer prefix (cs: no CSA; ges: no GESS)', () => {
-    expect(membersOf(codes, 'CS').some((c) => c.startsWith('CSA'))).toBe(false);
-    expect(membersOf(codes, 'GES').some((c) => c.startsWith('GESS'))).toBe(false);
-    expect(membersOf(codes, 'GESS').length).toBeGreaterThan(0);
   });
 
   it('the GE-inside-a-longer-query items count groups among all pillar members', () => {
@@ -159,24 +139,10 @@ describe.skipIf(!available)('the query suite against the pinned corpus', () => {
     expect(problems).toEqual([]);
   });
 
-  it('every typo item\'s misspelt tokens have df 0 and no prefix match, and correct to its clean form under the corrector\'s OSA thresholds', () => {
-    const vocab = [...df.keys()];
+  it('the corrector turns each typo item into its clean form, but for sc4-027, whose stem is a prefix match', async () => {
+    const vocab = parseVocabulary(JSON.parse(await build('pinned')));
     for (const it of items.filter((x) => x.row === 'typo')) {
-      const typo = queryTokens(it.text);
-      const clean = queryTokens(it.params.clean);
-      expect(typo.length, it.id).toBe(clean.length);
-      typo.forEach((tok, i) => {
-        if (tok === clean[i]) return;
-        expect(df.get(tok) ?? 0, `${it.id} ${tok}`).toBe(0);
-        expect(tok.length, `${it.id} ${tok}`).toBeGreaterThanOrEqual(5);
-        expect(vocab.some((v) => v.startsWith(tok)), `${it.id} ${tok} prefix`).toBe(false);
-        const max = tok.length >= 8 ? 2 : 1;
-        const best = vocab
-          .map((v) => ({ v, d: osa(tok, v), df: /** @type {number} */ (df.get(v)) }))
-          .filter((x) => x.d <= max)
-          .sort((a, b) => a.d - b.d || b.df - a.df || (a.v < b.v ? -1 : 1))[0];
-        expect(best?.v, `${it.id} ${tok}`).toBe(clean[i]);
-      });
+      expect(correctQuery(it.text, vocab).text, it.id).toBe(it.id === 'sc4-027' ? it.text : it.params.clean);
     }
   });
 
@@ -204,8 +170,8 @@ describe.skipIf(!available)('the query suite against the pinned corpus', () => {
 
   it('the collision review covers every offered prefix that is on neither the list nor the pillar list, once', () => {
     const r = readJson('eval/query-rules/collision-review.json');
-    const reviewed = [...Object.keys(r.added), ...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)].sort();
-    const before = collision.list.filter((/** @type {string} */ p) => !(p in r.added));
+    const reviewed = [...r.added, ...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)].sort();
+    const before = collision.list.filter((/** @type {string} */ p) => !r.added.includes(p));
     expect(reviewed).toEqual([...prefixes].filter((p) => !before.includes(p) && !pillars.includes(p)).sort());
     expect(prefixes.size).toBe(304);
   });

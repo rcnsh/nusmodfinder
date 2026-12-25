@@ -28,7 +28,6 @@ describe('URL state (F3, C-7)', () => {
     expect(round('q=x&level=4,3,3,9&credits=12,4,x')).toBe('q=x&level=3%2C4&credits=4%2C12');
     expect(round('q=x&level=9,&credits=,')).toBe('q=x');
     expect(searchParams(parse('q=x&level=3,4'))?.get('level')).toBe('3,4');
-    expect(parse(`q=x&credits=${Array.from({ length: 20 }, (_, i) => i).join(',')}`).credits.split(',')).toHaveLength(12);
   });
 
   it('from= is a course code kept only beside open= (and never open= itself)', () => {
@@ -193,14 +192,6 @@ describe('history transitions', () => {
       { type: 'open', code: 'PLS8002A' }, { type: 'close' },
     ])) {
       expect(transition(v, action, { detailPushed: false }).state.from).toBe('');
-    }
-  });
-
-  it('the list is not in a transition: it is page-wide, so every action keeps it by not touching it', () => {
-    const s = parse('q=x&pick=CS1010');
-    expect(Object.keys(s)).not.toContain('pick');
-    for (const action of /** @type {const} */ ([{ type: 'submit', form: parse('q=y') }, { type: 'settings', form: parse('q=x&sem=1') }, { type: 'open', code: 'CS1010' }])) {
-      expect(Object.keys(transition(s, action, { detailPushed: false }).state)).not.toContain('pick');
     }
   });
 

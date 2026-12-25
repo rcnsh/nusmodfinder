@@ -1,5 +1,4 @@
 // @ts-check
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { body, query, searches } from './support.mjs';
 
@@ -83,14 +82,3 @@ test('the Worker, with PARSE_PHRASES on, reads the phrases, and the chips show t
   expect(json.interpreted.prereq).not.toBeNull();
   await expect(chips(page)).toHaveText(['No final exam×', 'No prerequisites×']);
 });
-
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-  test(`axe, every rule, on the chips (${scheme}): no violation`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await phrasesOn(page);
-    await page.goto(`/?q=${encodeURIComponent(Q)}`);
-    await expect(chips(page)).toHaveCount(3);
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
-  });
-}

@@ -9,8 +9,6 @@ import { ledgerRows } from './ledger.mjs';
 import { COUNT_LOG, LEDGER, REPO } from './sets.mjs';
 import { HASHED } from './workspace.mjs';
 
-export { NO_LOOK_ROUTES };
-
 export const LOCK_PATH = 'eval/ranking-lock.json';
 export const LOCK_SCHEMA = 'vnm-ranking-lock/1';
 
@@ -20,10 +18,7 @@ export const MODES = Object.freeze({
   unfiltered: Object.freeze({ unfiltered: true, strip: /** @type {string[]} */ ([]) }),
 });
 
-export const SEEDS = Object.freeze({
-  dev: Object.freeze({ dir: 'eval/dev', corpus: 'the pinned corpus' }),
-  fixture: Object.freeze({ dir: 'eval/fixtures', corpus: 'eval/fixtures/corpus.json' }),
-});
+export const LOCKED_SETS = Object.freeze(['dev', 'fixture']);
 
 export const ENTRIES = Object.freeze([
   'eval/lock.mjs',
@@ -38,7 +33,7 @@ export const ENTRIES = Object.freeze([
 export const DYNAMIC_IMPORTS = Object.freeze({
   'eval/runner/run.mjs': ['src/vector-bundle.js'],
   'eval/lib/corpus.mjs': ['scripts/lib.mjs'],
-  'eval/lib/corrected.mjs': ['src/vocabulary.js', 'src/typo.js', 'src/query-intent.js', 'src/query-texts.js', 'src/query-intent.js', 'src/query-texts.js', 'src/intents.js', 'src/fts-query.js', 'src/groups.js', 'src/card-file.js', 'src/keyword-index.js', 'src/rowhash.js'],
+  'eval/lib/corrected.mjs': ['src/vocabulary.js', 'src/typo.js', 'src/query-intent.js', 'src/query-texts.js', 'src/query-intent.js', 'src/intents.js', 'src/fts-query.js', 'src/groups.js', 'src/card-file.js', 'src/keyword-index.js', 'src/rowhash.js'],
   'eval/lib/compliance.mjs': ['src/vocabulary.js', 'src/query-intent.js', 'src/intents.js', 'src/vector-bundle.js', 'src/ng-bit.js'],
 });
 
@@ -122,21 +117,16 @@ function showAt(repo, rev, path) {
   return r.status === 0 ? r.stdout : null;
 }
 
-/**
- * @param {string} repo
- * @param {string} rev
- * @param {readonly string[]} [inputs]
- */
-export function inputsHash(repo, rev, inputs = LOCK_INPUTS) {
-  const r = git(repo, ['ls-tree', '-r', '--full-tree', rev, '--', ...inputs]);
+/** @param {string} repo @param {string} rev */
+export function inputsHash(repo, rev) {
+  const r = git(repo, ['ls-tree', '-r', '--full-tree', rev, '--', ...LOCK_INPUTS]);
   if (r.status !== 0) throw new Error(`git ls-tree ${rev} failed: ${r.stderr.trim()}`);
   const lines = r.stdout.split('\n').filter(Boolean).sort();
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
 
-/** @param {string} [repo] */
-export function dirtyInputs(repo = REPO) {
-  return git(repo, ['status', '--porcelain', '--', ...LOCK_INPUTS]).stdout.split('\n').filter(Boolean);
+export function dirtyInputs() {
+  return git(REPO, ['status', '--porcelain', '--', ...LOCK_INPUTS]).stdout.split('\n').filter(Boolean);
 }
 
 /**

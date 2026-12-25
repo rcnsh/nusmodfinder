@@ -5,8 +5,8 @@ import studyMap from '../../eval/study-map.json';
 import { denseBundle } from '../../src/dense.js';
 import { vectorizeMetadata } from '../../src/rowhash.js';
 import { createFakes } from '../fakes.js';
-import { callJson, seed } from '../helpers.js';
-import { CacheAI, COMBOS, QUERIES, ngDevRequests, shownCodes } from '../oracle/shared.js';
+import { callJson, seed, shown } from '../helpers.js';
+import { CacheAI, COMBOS, QUERIES, ngDevRequests } from '../oracle/shared.js';
 
 const corpus = inject('corpus');
 const bundleKind = inject('vectorsBundle');
@@ -40,8 +40,8 @@ describe.skipIf(!corpus || bundleKind !== 'pinned')('the oracle over the pinned 
         const path = `/search?q=${encodeURIComponent(q)}&${k.qs}&mode=vector&topK=50`;
         const bundle = await callJson(path, { fakes: standbyFakes, env: { COLLAPSE_GROUPS: 'off' } });
         const standby = await callJson(path, { fakes: standbyFakes, env: { DENSE_BACKEND: 'vectorize', COLLAPSE_GROUPS: 'off' } });
-        const want = new Set(shownCodes(bundle.body));
-        sum += want.size ? shownCodes(standby.body).filter((x) => want.has(x)).length / want.size : 1;
+        const want = new Set(shown(bundle.body));
+        sum += want.size ? shown(standby.body).filter((x) => want.has(x)).length / want.size : 1;
       }
       const mean = sum / QUERIES.length;
       recalls.push(`${k.qs} ${mean.toFixed(3)}`);

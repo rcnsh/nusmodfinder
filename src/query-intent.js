@@ -1,6 +1,6 @@
 // @ts-check
 import { queryTokens } from './fts-query.js';
-import { INTENT, SU_BASIS, passA } from './intents.js';
+import { INTENT, SU_BASIS, passA, phraseRegex } from './intents.js';
 import { correctQuery } from './typo.js';
 import { dfOf, prefixMatches } from './vocabulary.js';
 
@@ -11,10 +11,10 @@ export const MAX_CODES = 10;
 
 /**
  * @typedef {[string, string]} CodeRange
- * @typedef {{ min: number, max: number | null }} LevelWindow
+ * @typedef {{ min: number, max: number }} LevelWindow
  * @typedef {{
  *   pin: string[] | null, prefix: string | null, ge: string[] | null,
- *   level: { min: number, max: number | null, source: string[] } | null,
+ *   level: { min: number, max: number, source: string[] } | null,
  *   exam: number | null, su: { value: number, basis: string[] } | null, hoursBelow: number | null,
  *   prereq: { value: string, semantics: string } | null,
  * }} Interpreted
@@ -35,7 +35,6 @@ export const MAX_CODES = 10;
  *   ge: GeTable, gePhrases: { re: RegExp, prefixes: string[] }[], isOffered: (code: string) => boolean,
  *   vocabulary: import('./vocabulary.js').Vocabulary | null,
  *   constraintPhrases: import('./intents.js').ConstraintPhrase[] | null,
- *   intentVariant: { prereq: 'i' | 'ii', dense: 'stripped' | 'raw' },
  * }} IntentContext
  */
 
@@ -59,22 +58,17 @@ export function parseIgnore(raw) {
   return { ignore: names };
 }
 
-/** @param {string} phrase */
-const phraseRegex = (phrase) => new RegExp(
-  `(?<![a-z0-9])${phrase.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/ /g, '[\\s-]+')}(?![a-z0-9])`, 'g');
-
 /**
  * @param {{
  *   prefixes: Iterable<string>, catalogueCodes: Iterable<string>, collision: Iterable<string>,
  *   ge: GeTable, stopwords: Iterable<string>, isOffered: (code: string) => boolean,
  *   vocabulary?: import('./vocabulary.js').Vocabulary | null,
  *   constraintPhrases?: import('./intents.js').ConstraintPhrase[] | null,
- *   intentVariant?: { prereq: 'i' | 'ii', dense: 'stripped' | 'raw' },
  * }} data
  * @returns {IntentContext}
  */
 export function buildIntentContext({
-  prefixes, catalogueCodes, collision, ge, stopwords, isOffered, vocabulary = null, constraintPhrases = null, intentVariant = INTENT,
+  prefixes, catalogueCodes, collision, ge, stopwords, isOffered, vocabulary = null, constraintPhrases = null,
 }) {
   return {
     prefixes: new Set(prefixes),
@@ -89,7 +83,6 @@ export function buildIntentContext({
     isOffered,
     vocabulary,
     constraintPhrases,
-    intentVariant,
   };
 }
 
@@ -168,13 +161,11 @@ export function parseQuery(q, ctx, ignore = []) {
     if (a.exam) { interpreted.exam = 0; parsed.constraints.exam = 0; }
     if (a.su) { interpreted.su = { value: 1, basis: [...SU_BASIS] }; parsed.constraints.su = 1; }
     if (a.hoursBelow !== null) { interpreted.hoursBelow = a.hoursBelow; parsed.constraints.hoursBelow = a.hoursBelow; }
-    if (a.prereq) { interpreted.prereq = { value: 'none', semantics: ctx.intentVariant.prereq }; parsed.constraints.prereq = 'none'; }
-    if (ctx.intentVariant.dense === 'stripped') {
-      const phrases = /** @type {import('./intents.js').ConstraintPhrase[]} */ (ctx.constraintPhrases);
-      const dense = passA(q, phrases, ignored).text;
-      if (dense !== '') parsed.dense = dense;
-      if (parsed.corrected !== null && rest !== '') parsed.corrected = rest;
-    }
+    if (a.prereq) { interpreted.prereq = { value: 'none', semantics: INTENT.prereq }; parsed.constraints.prereq = 'none'; }
+    const phrases = /** @type {import('./intents.js').ConstraintPhrase[]} */ (ctx.constraintPhrases);
+    const dense = passA(q, phrases, ignored).text;
+    if (dense !== '') parsed.dense = dense;
+    if (parsed.corrected !== null && rest !== '') parsed.corrected = rest;
   }
   const words = rest.split(' ').filter((w) => core(w) !== '');
 
@@ -249,8 +240,6 @@ export function parseQuery(q, ctx, ignore = []) {
     }
     lexical = lexical.replace(/\s+/g, ' ').trim();
   }
-  /** @type {{ min: number, max: number | null, source: string }[]} */
-  const levelWindows = [];
   parsed.lexical = lexical;
 
   if (pillars.size) {
@@ -268,15 +257,12 @@ export function parseQuery(q, ctx, ignore = []) {
     } else {
       parsed.codeList = range;
     }
-    if (route.level !== null) levelWindows.push({ min: route.level, max: route.level, source: 'level' });
+    if (route.level !== null && !ignored.has('level')) {
+      parsed.level = { min: route.level, max: route.level };
+      interpreted.level = { ...parsed.level, source: ['level'] };
+    }
   }
 
-  if (levelWindows.length && !ignored.has('level')) {
-    const min = Math.min(...levelWindows.map((w) => w.min));
-    const max = levelWindows.some((w) => w.max === null) ? null : Math.max(...levelWindows.map((w) => /** @type {number} */ (w.max)));
-    interpreted.level = { min, max, source: [...new Set(levelWindows.map((w) => w.source))].sort() };
-    parsed.level = { min, max };
-  }
   const vocab = ctx.vocabulary;
   parsed.noSignal = vocab !== null && parsed.kind === 'search' && INTERPRETED_KEYS.every((k) => interpreted[/** @type {keyof Interpreted} */ (k)] === null)
     && c.tokens.every((t) => dfOf(vocab, t) === 0 && !((t.match(/[a-z]/g)?.length ?? 0) >= 4 && prefixMatches(vocab, t)));

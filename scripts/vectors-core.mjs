@@ -13,12 +13,6 @@ export const STANDBY_BATCH = 1000;
  */
 
 /**
- * @param {Bundle} b
- * @param {number} i
- */
-export const bundleRow = (b, i) => b.vectors.subarray(i * b.dims, (i + 1) * b.dims);
-
-/**
  * @param {{
  *   api: import('./ingest-core.mjs').AdminApi, bundle: Bundle, deletes?: string[], batchSize?: number,
  *   listVectorIds?: () => Promise<string[]>,

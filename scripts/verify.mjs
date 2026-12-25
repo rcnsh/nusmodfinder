@@ -69,8 +69,8 @@ export async function main(argv, deps = {}) {
   const { values } = parseArgs({
     args: argv,
     options: {
-      url: { type: 'string' }, index: { type: 'string' }, sample: { type: 'string' }, json: { type: 'boolean' },
-      'pre-deploy': { type: 'boolean' }, bundle: { type: 'string' }, values: { type: 'boolean' },
+      url: { type: 'string' }, sample: { type: 'string' }, json: { type: 'boolean' },
+      'pre-deploy': { type: 'boolean' }, values: { type: 'boolean' },
     },
     strict: true,
   });
@@ -97,17 +97,10 @@ export async function main(argv, deps = {}) {
     record.finish(code === 0 ? 'ok' : 'failed', { exitCode: code, message });
     return code;
   };
-  /** @type {import('./deploy.mjs').Exec} */
-  const countedExec = (cmd, args, opts) => {
-    if (cmd === 'npx' && args[0] === 'wrangler') record.request(`wrangler ${args.slice(1, 3).join(' ')}`);
-    return exec(cmd, args, opts);
-  };
   try {
-    const corpus = /** @type {'production' | 'pinned' | 'fixture'} */ (values.bundle ?? 'production');
-    if (!['production', 'pinned', 'fixture'].includes(corpus)) { log('--bundle must be production, pinned or fixture'); return done(2, 'bad --bundle'); }
     const loadBundle = async () => {
-      const entry = (await readVectorsManifest()).bundles[corpus];
-      if (!entry) throw new Error(`data/vectors.json has no ${corpus} bundle`);
+      const entry = (await readVectorsManifest()).bundles.production;
+      if (!entry) throw new Error('data/vectors.json has no production bundle');
       return { entry, ...(await loadCheckedBundle(entry)) };
     };
     if (values['pre-deploy']) {
@@ -127,7 +120,7 @@ export async function main(argv, deps = {}) {
     }
     const report = await runVerify({
       api: httpAdminApi(base, secret, fetchImpl),
-      listVectorIds: () => listVectorIds(values.index ?? DEFAULT_INDEX, countedExec),
+      listVectorIds: () => listVectorIds(DEFAULT_INDEX, record.countingExec(exec)),
       sampleSize,
       ...(values.values ? { bundle: (await loadBundle()).bundle } : {}),
     });

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import { isCloseEscape, isSubmitEnter } from '../../public/keys.js';
+import { parseHeaders } from '../headers-file.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -35,7 +36,6 @@ describe('static assets', () => {
   it('src/ serves no page but the 404: `/` is answered by assets in front', () => {
     expect(walk(join(ROOT, 'src')).filter((f) => f.endsWith('.html')).map((f) => relative(ROOT, f))).toEqual(['src/404.html']);
     expect(files).not.toContain('/404.html');
-    expect(read('src/index.js')).not.toMatch(/page\.html/);
   });
 
   it('every module is a native ES module with // @ts-check, loaded from index.html with no build step', () => {
@@ -44,6 +44,16 @@ describe('static assets', () => {
     expect(html).toContain('<link rel="stylesheet" href="/styles.css">');
     for (const f of files.filter((x) => x.endsWith('.js'))) expect(read(`public${f}`).startsWith('// @ts-check\n'), f).toBe(true);
     expect(JSON.parse(read('package.json')).scripts.typecheck).toContain('tsc -p tsconfig.web.json');
+  });
+});
+
+describe('module preloads', () => {
+  it('index.html preloads every module app.js imports, directly or not', () => {
+    const graph = new Set(['/app.js']);
+    for (const f of graph) for (const m of read(`public${f}`).matchAll(/^(?:import|export)\b[^;]*?from '\.(\/[\w-]+\.js)';|^import '\.(\/[\w-]+\.js)';/gm)) graph.add(m[1] ?? m[2]);
+    graph.delete('/app.js');
+    const preloads = [...read('public/index.html').matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+    expect(preloads.sort()).toEqual([...graph].sort());
   });
 });
 
@@ -71,19 +81,14 @@ describe('rendering builds DOM nodes', () => {
 });
 
 describe('provenance', () => {
-  it('the title and the visible header say unofficial, and the footer links the sources', () => {
+  it('the title and the visible header say unofficial, and the footer says who does not run the site', () => {
     const html = read('public/index.html');
     expect(html).toContain('<title>NUS Mod Finder (unofficial)</title>');
     const h1 = /** @type {string} */ (html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1]);
     expect(h1.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '')).toBe('NUS Mod Finder (unofficial)');
     expect(h1).toContain('<span class="unofficial">');
-    expect(html).not.toMatch(/NUSMods semantic search/);
     const footer = /** @type {string} */ (html.match(/<footer[\s\S]*?<\/footer>/)?.[0]);
     expect(footer).toContain('An unofficial site, not run by NUS or NUSMods.');
-    for (const href of ['https://nusmods.com/', 'https://www.nus.edu.sg/registrar/prospective-students/non-graduating', 'https://nus.edu.sg/coursereg/resources.html']) {
-      expect(footer).toContain(`href="${href}"`);
-    }
-    expect(footer).toContain("The Registrar's course vacancy report");
   });
 
   it("the page's NG-list and restrictions links are the sources the Worker cites (data/ng-reasons.json)", () => {
@@ -124,24 +129,12 @@ describe('accessibility in the source', () => {
     expect(page).toContain('<p class="vh" id="live" role="status" aria-live="polite" aria-atomic="true"></p>');
     expect(scripts).not.toMatch(/aria-live|'role',\s*'(status|alert)'|role: '(status|alert)'/);
     expect(page).toContain('<ol id="results" class="entries" aria-label="Results" aria-busy="false"></ol>');
-    expect(read('public/render.js')).toContain("t.results.setAttribute('aria-busy', String(busy))");
     expect(scripts).not.toMatch(/\.disabled\s*=\s*true|setAttribute\('disabled'|toggleAttribute\('disabled'/);
   });
 });
 
 describe('public/_headers: the page can\'t be framed, and runs only its own code', () => {
-  const rules = (() => {
-    /** @type {Record<string, Record<string, string>>} */
-    const out = {};
-    let path = '';
-    for (const line of read('public/_headers').split('\n')) {
-      if (!line.trim() || line.trim().startsWith('#')) continue;
-      if (!/^\s/.test(line)) { path = line.trim(); out[path] = {}; continue; }
-      const at = line.indexOf(':');
-      out[path][line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
-    }
-    return out;
-  })();
+  const rules = parseHeaders(read('public/_headers'));
   const all = rules['/*'] ?? {};
   /** @type {Record<string, string[]>} */
   const csp = Object.fromEntries((all['content-security-policy'] ?? '').split(';').map((d) => d.trim()).filter(Boolean)

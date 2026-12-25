@@ -1,8 +1,8 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { callJson, seed } from '../helpers.js';
-import { codes, syntheticModule } from './support.js';
+import { callJson, codes, seed } from '../helpers.js';
+import { syntheticModule } from './support.js';
 
 const decoys = Array.from({ length: 20 }, (_, i) => syntheticModule({
   code: `MGT${1000 + i}`, title: 'Management Management Management', semesters: [1],
@@ -28,12 +28,12 @@ describe('semester filter depth', () => {
     const { results } = await env.DB.prepare(
       `SELECT m.code FROM modules_fts JOIN modules m ON m.rowid = modules_fts.rowid
         WHERE modules_fts MATCH '"management"' AND m.semesters LIKE '%3%' ORDER BY rank, m.rowid`).all();
-    const expected = codes(/** @type {{ code: string }[]} */ (results));
+    const expected = results.map((r) => r.code);
     expect([...expected].sort()).toEqual(targets.map((t) => t.code));
     expect(body.results[0].code).toBe(expected[0]);
 
     const all = await callJson('/search?q=management&sem=3&mode=lexical&topK=10', { fakes });
-    expect(codes(all.body.results)).toEqual(expected);
+    expect(codes(all.body)).toEqual(expected);
   });
 
   it('hybrid sem=3 finds the targets through both halves', async () => {

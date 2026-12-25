@@ -68,7 +68,7 @@ describe('scripts/verify.mjs', () => {
     expect(drift.code).toBe(1);
     expect(drift.lines.join('\n')).toMatch(/missing vectors\s+1 {2}B/);
     expect(drift.lines.join('\n')).toMatch(/extra vectors\s+1 {2}C/);
-    const failing = await main([], { exec: async () => ({ code: 1, stdout: '' }), log: () => {},
+    const failing = await main(['--url', 'http://worker.test'], { exec: async () => ({ code: 1, stdout: '' }), log: () => {},
       fetchImpl: async () => new Response('{}', { status: 401 }), envVars: { INGEST_SECRET: 's' } });
     expect(failing).toBe(2);
     expect(await main([], { log: () => {}, envVars: {} })).toBe(2);
@@ -76,7 +76,7 @@ describe('scripts/verify.mjs', () => {
 });
 
 describe('verify --pre-deploy\'s data files', () => {
-  it('reads the committed year files and the year\'s NG list: 1,207 NG codes, the file\'s 40 among them', () => {
+  it('reads the committed year files and the year\'s NG list: 1,207 NG codes, the file\'s own among them', () => {
     const files = preDeployDataFiles('2026-2027');
     expect(files.ngReasonsAcadYear).toBe('2026-2027');
     expect(files.unscheduled.acadYear).toBe('2026-2027');

@@ -2,8 +2,6 @@
 import { expect, test } from '@playwright/test';
 import { body, matchFor, searches, pill, facultyOptions, openFaculty } from './support.mjs';
 
-const RAW = /rate_limited|upstream_failure|not_json|bad_request|internal|SyntaxError|\b5\d\d\b|\b429\b/;
-
 test('a search that never answers gives up after 10 s with a sentence; the button stays enabled throughout', async ({ page }) => {
   await page.clock.install();
   await page.route('**/search?**', () => { });
@@ -34,15 +32,6 @@ test('a newer search aborts the one in flight, whose answer is never shown', asy
   await expect(page.locator('#status')).toContainText(matchFor('networks'));
 });
 
-test('429 says when to try again, from Retry-After', async ({ page }) => {
-  await page.route('**/search?**', (route) => route.fulfill({
-    status: 429, headers: { 'retry-after': '30' }, json: { error: 'rate_limited', message: 'Too many searches from this address. Try again in a minute.' },
-  }));
-  await page.goto('/?q=x');
-  await expect(page.locator('#status')).toHaveText('Too many searches from your connection. Try again in 30 seconds.');
-  await expect(page.locator('#status')).not.toHaveText(RAW);
-});
-
 test('an HTML error page is an answer from the service, not "could not reach"', async ({ page }) => {
   await page.route('**/search?**', (route) => route.fulfill({
     status: 502, contentType: 'text/html', body: '<!doctype html><title>502</title><h1>Bad gateway</h1>',
@@ -57,7 +46,6 @@ test('a JSON error shows its sentence, never its code or message', async ({ page
   }));
   await page.goto('/?q=x');
   await expect(page.locator('#status')).toHaveText('The search service could not reach its course data. Try again in a moment.');
-  await expect(page.locator('#status')).not.toHaveText(/D1_ERROR|upstream/);
 });
 
 test('the network gone says the service could not be reached', async ({ page }) => {

@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deploy, wranglerVars } from '../scripts/deploy.mjs';
 import { DEFAULT_ACAD_YEAR as Y } from '../scripts/lib.mjs';
-import { ALLOWED_VARS, OPTIONAL_CHECKS, isSourceInput, sourceInputsHash } from '../scripts/preflight.mjs';
+import { ALLOWED_VARS, MODULE_CHECKS, isSourceInput, sourceInputsHash } from '../scripts/preflight.mjs';
 import {
-  DV, GREEN, LIVE_SHA, NOW, RUNS_API, SHA, STATUS_KEY, TAG_FETCH, TAG_LIST, bundleOf, fakeD1, fakeExec, ghRun, runsBody,
+  DV, LIVE_SHA, NOW, RUNS_API, SHA, STATUS_KEY, TAG_FETCH, TAG_LIST, bundleOf, fakeD1, fakeExec, ghRun, runsBody,
 } from './deploy-fakes.node.mjs';
 
+const PASSING = { preflight: async () => ({ ok: true, message: 'ok' }) };
 /** @type {string} */
 let runsDir;
 beforeEach(() => { runsDir = mkdtempSync(join(tmpdir(), 'vnm-preflight-runs-')); });
@@ -28,8 +29,7 @@ async function preflight(exec, o = {}) {
     argv: ['--preflight', ...(o.argv ?? [])], exec, log: (m) => out.push(m), error: (m) => out.push(m),
     bundle: o.bundle ?? bundleOf(), committedDataVersion: async () => DV, vars: o.readVars ?? (async () => o.vars ?? { DENSE_BACKEND: 'bundle' }),
     d1: async () => { d1Asked++; return fakeD1().client; }, runsDir, now: () => NOW,
-    moduleExists: (/** @type {string} */ p) => Boolean(o.modules && p in o.modules),
-    loadModule: async (/** @type {string} */ p) => /** @type {any} */ (o.modules)[p],
+    loadModule: async (/** @type {string} */ p) => (o.modules ? o.modules[p] : PASSING),
   });
   return { code, out: out.join('\n'), d1Asked };
 }
@@ -39,7 +39,7 @@ const remoteWrites = (/** @type {string[][]} */ calls) => calls.filter((c) => (c
 describe('npm run deploy -- --preflight', () => {
   it('passes every check on a clean, green HEAD at the tip, writes a deploy:preflight record and nothing remote', async () => {
     const { exec, calls } = fakeExec();
-    const { code, out, d1Asked } = await preflight(exec);
+    const { code, d1Asked } = await preflight(exec);
     expect(code).toBe(0);
     expect(d1Asked).toBe(0);
     expect(remoteWrites(calls)).toEqual([]);
@@ -47,10 +47,8 @@ describe('npm run deploy -- --preflight', () => {
     const [r] = records();
     expect(r).toMatchObject({ script: 'deploy:preflight', outcome: 'ok', exitCode: 0, read: [], written: [] });
     expect(r.details.preflight.map((/** @type {any} */ c) => [c.name, c.status])).toEqual([
-      ['git', 'ok'], ['ci', 'ok'], ['vars', 'ok'], ['bundle', 'ok'], ['corpus manifest', 'skipped'], ['year check', 'skipped'], ['source inputs', 'ok'], ['startup', 'ok'],
+      ['git', 'ok'], ['ci', 'ok'], ['vars', 'ok'], ['bundle', 'ok'], ['corpus manifest', 'ok'], ['year check', 'ok'], ['source inputs', 'ok'], ['startup', 'ok'],
     ]);
-    expect(out).toMatch(/corpus manifest: skipped \(scripts\/corpus\.mjs is absent/);
-    expect(out).toMatch(/year check: skipped \(scripts\/year\.mjs is absent/);
   });
 
   it('refuses on each failing check, says which, and stops before the rest', async () => {
@@ -102,15 +100,14 @@ describe('npm run deploy -- --preflight', () => {
     expect(records()[0]).toMatchObject({ args: ['--preflight', '--behind-ok'], details: { behindOk: true } });
   });
 
-  it('the corpus manifest and year checks run when their modules exist, and refuse when they fail', async () => {
-    const ok = { preflight: async () => ({ ok: true, message: 'manifest current matches' }) };
+  it('the corpus manifest and year checks refuse when they fail or their module is missing', async () => {
     const bad = { preflight: async () => ({ ok: false, message: 'year sources disagree: public/year.js' }) };
-    const pass = await preflight(fakeExec().exec, { modules: { [OPTIONAL_CHECKS[0].module]: ok, [OPTIONAL_CHECKS[1].module]: ok } });
-    expect(pass.code).toBe(0);
-    expect(records().at(-1).details.preflight.filter((/** @type {any} */ c) => c.status === 'skipped')).toEqual([]);
-    const fail = await preflight(fakeExec().exec, { modules: { [OPTIONAL_CHECKS[0].module]: ok, [OPTIONAL_CHECKS[1].module]: bad } });
+    const fail = await preflight(fakeExec().exec, { modules: { [MODULE_CHECKS[0].module]: PASSING, [MODULE_CHECKS[1].module]: bad } });
     expect(fail.code).toBe(1);
     expect(fail.out).toContain('year sources disagree');
+    const missing = await preflight(fakeExec().exec, { modules: { [MODULE_CHECKS[0].module]: PASSING } });
+    expect(missing.code).toBe(1);
+    expect(missing.out).toMatch(/preflight: year check/);
   });
 });
 
@@ -221,9 +218,4 @@ describe('the vars check reads wrangler.jsonc as JSONC', () => {
     expect(await wranglerVars(config('{ "name": "x" }'))).toEqual({});
     expect(await wranglerVars()).toEqual({ DENSE_BACKEND: 'bundle' });
   });
-});
-
-it('the default runs list reads HEAD\'s own push runs', () => {
-  expect(RUNS_API).toContain(`head_sha=${SHA}&event=push`);
-  expect(GREEN).toContain('"CI"');
 });

@@ -28,8 +28,6 @@ const ICONS = Object.freeze({
   'mark-on': { box: '0 0 16 16', parts: [['path', { d: 'M4 1.8h8v12.4L8 11.2l-4 3Z', fill: 'currentColor', stroke: 'currentColor', 'stroke-width': '1.4', 'stroke-linejoin': 'round' }]] },
 });
 
-/** @typedef {keyof typeof ICONS} IconName */
-
 /**
  * @param {string} name
  * @param {string} [cls]

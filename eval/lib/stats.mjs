@@ -18,6 +18,20 @@ export function rng(seed) {
   };
 }
 
+/**
+ * @template T
+ * @param {readonly T[]} xs
+ * @param {() => number} rand
+ */
+export function shuffle(xs, rand) {
+  const out = [...xs];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 /** @param {number[]} xs */
 export function mean(xs) {
   if (xs.length === 0) return NaN;
@@ -28,8 +42,6 @@ export function mean(xs) {
 
 /** @param {number} x */
 export function normCdf(x) {
-  if (x === Infinity) return 1;
-  if (x === -Infinity) return 0;
   return 0.5 * erfc(-x / Math.SQRT2);
 }
 

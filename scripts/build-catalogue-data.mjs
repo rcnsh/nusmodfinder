@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { writeIfChanged } from './builder.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
 import { catalogueOnlyRecords } from './lib.mjs';
 import { loadPinnedCorpus, PINNED_RELEASE } from './pinned-corpus.mjs';
@@ -86,15 +86,8 @@ export async function build(corpus) {
   };
 }
 
-export async function pinnedCatalogueOnlyPath() {
-  const { files } = await pinnedBuild();
-  const path = join(ROOT, '.data/catalogue/catalogue-only-pinned.json');
-  if (!existsSync(path) || (await readFile(path, 'utf8')) !== files.catalogueOnly) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, files.catalogueOnly);
-  }
-  return path;
-}
+export const pinnedCatalogueOnlyPath = async () =>
+  writeIfChanged('.data/catalogue/catalogue-only-pinned.json', (await pinnedBuild()).files.catalogueOnly);
 
 async function pinnedBuild() {
   const corpus = await loadPinnedCorpus();
@@ -110,7 +103,7 @@ async function pinnedBuild() {
     shared: {
       gePillars: json({
         schema: 'vnm-3b-ge-pillars/1', from: 'eval/query-rules/ge-pillars.json (copied unchanged)',
-        source: { url: ge.source.url, check: 'one fetch returned an empty body, so the URL and pillar names are unconfirmed; each prefix matches the pinned corpus' },
+        source: { url: ge.source.url },
         prefixes: ge.prefixes, genericPhrases: ge.genericPhrases, pillars: ge.pillars,
       }),
       collisionList: json({
@@ -131,7 +124,7 @@ async function pinnedBuild() {
   };
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { check: { type: 'boolean' }, corpus: { type: 'string' } } });
   const corpus = values.corpus;
   if (corpus !== 'production' && corpus !== 'pinned') {

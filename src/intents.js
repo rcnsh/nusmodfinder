@@ -1,18 +1,8 @@
 // @ts-check
 
-/** @type {Readonly<Record<string, Readonly<{ prereq: 'i' | 'ii', dense: 'stripped' | 'raw' }>>>} */
-export const INTENT_VARIANTS = Object.freeze({
-  'i-stripped': Object.freeze({ prereq: 'i', dense: 'stripped' }),
-  'i-raw': Object.freeze({ prereq: 'i', dense: 'raw' }),
-  'ii-stripped': Object.freeze({ prereq: 'ii', dense: 'stripped' }),
-  'ii-raw': Object.freeze({ prereq: 'ii', dense: 'raw' }),
-});
-
-export const INTENT_VARIANT = 'ii-stripped';
-
 export const PARSE_PHRASES = true;
 
-export const INTENT = INTENT_VARIANTS[INTENT_VARIANT];
+export const INTENT = Object.freeze({ prereq: 'ii' });
 
 export const SU_BASIS = Object.freeze(['CS/CU', 'su']);
 
@@ -23,7 +13,7 @@ export const SU_BASIS = Object.freeze(['CS/CU', 'su']);
  */
 
 /** @param {string} phrase */
-const phraseRegex = (phrase) => new RegExp(`(?<![a-z0-9])${phrase.split('N').map((part) =>
+export const phraseRegex = (phrase) => new RegExp(`(?<![a-z0-9])${phrase.split('N').map((part) =>
   part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/ /g, '[\\s-]+')).join('([1-9][0-9]?)')}(?![a-z0-9])`, 'g');
 
 /**

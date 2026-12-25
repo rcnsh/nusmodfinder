@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextAcadYear, nextYearIssue,
-  main, parseState, pendingIssue, quietIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
+  LABELS, SCHEDULES, compareSummaries, daysBetween, failureIssue, findIssue, githubRest, monthlyCheck, nextYearIssue,
+  main, parseState, pendingIssue, quietNote, reminderIssue, resolvedComment, summarise, weeklyCheck,
 } from '../scripts/drift.mjs';
+import { nextYear } from '../scripts/ng-sources.mjs';
 
 const YEAR = '2026-2027';
 const NO_NG = { available: false, bySem: new Map(), updatedAsAt: null, source: null, total: 0, rules: null };
@@ -56,8 +57,8 @@ describe('the comparison over a fixture pair', () => {
   });
 
   it('the next year follows the current one', () => {
-    expect(nextAcadYear('2026-2027')).toBe('2027-2028');
-    expect(() => nextAcadYear('2026')).toThrow();
+    expect(nextYear('2026-2027')).toBe('2027-2028');
+    expect(() => nextYear('2026')).toThrow();
   });
 });
 
@@ -166,12 +167,6 @@ describe('the 45-day note', () => {
   it('past 60 days (a run by hand), it says to commit now rather than give a date gone by', () => {
     expect(quietNote(new Date('2026-09-01T00:00:00Z'), new Date('2026-11-12T09:00:00Z'))).toMatch(/72 days.*Commit something now/s);
   });
-
-  it('goes into the month\'s reminder', () => {
-    const issue = reminderIssue({ month: '2026-11', today: new Date('2026-11-12T09:00:00Z'), lastCommit: { sha: 'c'.repeat(40), date: new Date('2026-09-20T00:00:00Z') }, ngUpdatedAsAt: '01 Sep 2026' });
-    expect(issue.body).toMatch(/53 days/);
-    expect(issue.body).toMatch(/after 60 days/);
-  });
 });
 
 function fakeGitHub() {
@@ -268,6 +263,48 @@ describe('the weekly check', () => {
     expect(gh.issues[0].body).toMatch(/Last checked 2026-11-30 01:17 UTC/);
   });
 
+  for (const [what, fail, mend] of /** @type {[string, (nm: ReturnType<typeof fakeNusMods>, gh: ReturnType<typeof fakeGitHub>) => void, (nm: ReturnType<typeof fakeNusMods>, gh: ReturnType<typeof fakeGitHub>) => void][]} */ ([
+    ['next year\'s list', (nm) => { nm.state.next = { status: 500 }; }, (nm) => { nm.state.next = { status: 404 }; }],
+    ['a GitHub call', (_nm, gh) => {
+      const { listIssues } = gh;
+      gh.listIssues = async (q) => { if (q.label === LABELS.pending) { gh.listIssues = listIssues; throw new Error('HTTP 502'); } return listIssues(q); };
+    }, () => {}],
+  ])) {
+    it(`a change fetched by a run that fails on ${what} is in the next run's row, though NUSMods then answers 304`, async () => {
+      const nm = fakeNusMods();
+      const gh = fakeGitHub();
+      await weekly(nm, gh, { now: new Date('2026-11-02T01:17:00Z') });
+      nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+      fail(nm, gh);
+      expect(await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') })).toMatchObject({ exitCode: 1 });
+      mend(nm, gh);
+      expect(await weekly(nm, gh)).toMatchObject({ exitCode: 0 });
+      const pending = gh.issues.find((i) => i.labels.includes(LABELS.pending));
+      expect(pending?.body).toMatch(/\| 2026-11-16 \| `[0-9a-f]{12}` \| \+1 −1 ~3 \|/);
+    });
+  }
+
+  it('two changed checks on one day keep a row each', async () => {
+    const nm = fakeNusMods();
+    const gh = fakeGitHub();
+    await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') });
+    nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+    await weekly(nm, gh);
+    nm.state.info = { status: 200, body: [...AFTER, rec('CS6000')], etag: '"v3"' };
+    await weekly(nm, gh, { now: new Date('2026-11-16T08:00:00Z') });
+    expect(gh.issues[0].body).toMatch(/\| 2026-11-16 \|[^\n]* \+1 −1 ~3 \|[^\n]*\n\| 2026-11-16 \|[^\n]* \+1 −0 ~0 \|/);
+  });
+
+  it('with no recorded copy yet, the change is counted against the cached download', async () => {
+    const nm = fakeNusMods();
+    const gh = fakeGitHub();
+    await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') });
+    rmSync(join(dir, 'cache', `${YEAR}-recorded.json`));
+    nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+    await weekly(nm, gh);
+    expect(gh.issues[0].body).toMatch(/\| 2026-11-16 \|[^\n]* \+1 −1 ~3 \|/);
+  });
+
   it('closes the pending issue once production matches NUSMods again', async () => {
     const nm = fakeNusMods();
     const gh = fakeGitHub();
@@ -303,14 +340,6 @@ describe('the weekly check', () => {
     await weekly(nm, gh);
     expect(gh.issues.filter((i) => i.labels.includes(LABELS.nextYear))).toHaveLength(1);
     expect(gh.issues[ny[0].number - 1].state).toBe('closed');
-  });
-
-  it('a next year that is still 404 opens nothing', async () => {
-    const nm = fakeNusMods();
-    const gh = fakeGitHub();
-    await weekly(nm, gh);
-    expect(nm.state.calls.some((c) => c.url.endsWith('2027-2028/moduleList.json'))).toBe(true);
-    expect(gh.issues).toHaveLength(0);
   });
 
   it('a NUSMods shape change opens a failure issue and fails the run; a repeat comments on the same issue', async () => {
@@ -355,10 +384,6 @@ describe('the weekly check', () => {
     await gh.updateIssue(1, { state: 'closed' });
     await weekly(nm, gh, { now: new Date('2026-11-16T01:17:00Z'), lastCommit });
     expect(gh.issues).toHaveLength(1);
-  });
-
-  it('a quiet issue is null while the repo is active', () => {
-    expect(quietIssue({ today: NOW, lastCommit: { sha: 'd'.repeat(40), date: new Date('2026-11-01T00:00:00Z') } })).toBeNull();
   });
 
   it('a next-year list that is not a list is a failure, not a new year', async () => {

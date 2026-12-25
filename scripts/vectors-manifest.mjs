@@ -29,16 +29,15 @@ export const PINNED_COUNT = 6771;
 /** @param {Uint8Array | Buffer} bytes */
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-/** @param {string} [path] @returns {Promise<VectorsManifest>} */
-export async function readVectorsManifest(path = MANIFEST_PATH) {
-  if (!existsSync(path)) return { schema: 'vnm-vectors-manifest/1', bundles: {} };
-  return JSON.parse(await readFile(path, 'utf8'));
+/** @returns {Promise<VectorsManifest>} */
+export async function readVectorsManifest() {
+  return JSON.parse(await readFile(MANIFEST_PATH, 'utf8'));
 }
 
-/** @param {VectorsManifest} m @param {string} [path] */
-export async function writeVectorsManifest(m, path = MANIFEST_PATH) {
+/** @param {VectorsManifest} m */
+export async function writeVectorsManifest(m) {
   const ordered = { schema: m.schema, bundles: Object.fromEntries(['fixture', 'pinned', 'production'].map((k) => [k, m.bundles[/** @type {ManifestCorpus} */ (k)] ?? null])) };
-  await writeFile(path, `${JSON.stringify(ordered, null, 2)}\n`);
+  await writeFile(MANIFEST_PATH, `${JSON.stringify(ordered, null, 2)}\n`);
 }
 
 /**
@@ -80,13 +79,13 @@ export async function loadCheckedBundle(entry, path = localPath(entry)) {
 
 /**
  * @param {'pinned' | 'production'} corpus
- * @param {{ log?: (line: string) => void, download?: (e: ManifestEntry) => void }} [deps]
+ * @param {{ log?: (line: string) => void }} [deps]
  */
-export async function fetchBundle(corpus, { log = console.log, download = ghDownload } = {}) {
+export async function fetchBundle(corpus, { log = console.log } = {}) {
   const entry = (await readVectorsManifest()).bundles[corpus];
   if (!entry?.asset || !entry.release) throw new Error(`data/vectors.json has no ${corpus} bundle; build it first (node scripts/vectors.mjs build --corpus ${corpus})`);
   const bin = localPath(entry);
-  if (!existsSync(bin)) download(entry);
+  if (!existsSync(bin)) ghDownload(entry);
   const { bundle } = await loadCheckedBundle(entry, bin);
   const shim = await writeShim(bin);
   log(`${corpus}: ${relative(ROOT, bin)} ok (${bundle.count} rows, sha256 ${entry.sha256.slice(0, 12)}); alias target ${relative(ROOT, shim)}`);

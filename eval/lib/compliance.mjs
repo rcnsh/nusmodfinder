@@ -306,11 +306,14 @@ export function applyComplianceRule({ queries, qrels, base, cand, sources, study
  * @param {string[]} paths
  */
 async function extract(sha, paths) {
-  const dir = await mkdtemp(join(tmpdir(), 'vnm-compliance-'));
   const present = paths.filter((p) => spawnSync('git', ['cat-file', '-e', `${sha}:${p}`], { cwd: REPO }).status === 0);
   const tar = spawnSync('git', ['archive', '--format=tar', sha, '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
   if (tar.status !== 0) throw new RunFileError(`git archive of a ranker commit failed`);
-  if (spawnSync('tar', ['-x', '-C', dir], { input: tar.stdout }).status !== 0) throw new RunFileError('extracting a ranker commit failed');
+  const dir = await mkdtemp(join(tmpdir(), 'vnm-compliance-'));
+  if (spawnSync('tar', ['-x', '-C', dir], { input: tar.stdout }).status !== 0) {
+    await rm(dir, { recursive: true, force: true });
+    throw new RunFileError('extracting a ranker commit failed');
+  }
   return dir;
 }
 

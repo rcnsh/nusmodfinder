@@ -1,9 +1,9 @@
 // @ts-check
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RESERVED_PORTS, RETRY_LIMIT_MS, freePort, withRemoteSession } from '../scripts/remote-session.mjs';
+import { RESERVED_PORTS, RETRY_LIMIT_MS, withRemoteSession } from '../scripts/remote-session.mjs';
 import { main as remoteMain } from '../scripts/remote.mjs';
 import { startRun } from '../scripts/run-record.mjs';
 
@@ -26,6 +26,7 @@ appendFileSync(join(here, 'starts.jsonl'), JSON.stringify({
 const what = prior < (mode.failFirst ?? 0) ? 'fail10021' : mode.what;
 const err10021 = 'X [ERROR] A request to the Cloudflare API (/accounts/x/workers/scripts/y/edge-preview) failed.\n  binding DB of type d1 failed to generate [code: 10021]\n';
 if (what === 'fail10021') { process.stderr.write(err10021); process.exit(1); }
+if (what === 'killed') process.kill(process.pid, 'SIGKILL');
 if (what === 'other') { process.stderr.write('X [ERROR] Authentication error [code: 10000]\n'); process.exit(1); }
 // Listens and never answers, as wrangler's proxy holds requests while a session it can't start is paused.
 if (what === 'hang10021') { createServer(() => {}).listen(port, '127.0.0.1', () => { setTimeout(() => process.stderr.write(err10021), 200); }); }
@@ -40,7 +41,6 @@ let dir;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'vnm-remote-'));
   writeFileSync(join(dir, 'fake-wrangler.mjs'), FAKE);
-  writeFileSync(join(dir, 'runs.keep'), '');
 });
 afterEach(() => {
   for (const s of starts()) { try { process.kill(s.pid, 'SIGKILL'); } catch {} }
@@ -111,10 +111,6 @@ describe('the remote session', () => {
     expect(starts()).toEqual([]);
   });
 
-  it('a free port is never a reserved one', async () => {
-    for (let i = 0; i < 5; i++) expect(RESERVED_PORTS).not.toContain(await freePort());
-  });
-
   it('retries code 10021, logging each try, then runs the command once the session answers', async () => {
     mode({ what: 'serve', failFirst: 3 });
     const clock = fakeClock();
@@ -167,6 +163,11 @@ describe('the remote session', () => {
     mode({ what: 'other' });
     await expect(withRemoteSession(async () => 'ran', opts(fakeClock()).o)).rejects.toThrow(/exited \(1\) before answering/);
     expect(starts()).toHaveLength(1);
+  });
+
+  it('reports a wrangler killed by a signal at once, not at the health deadline', async () => {
+    mode({ what: 'killed' });
+    await expect(withRemoteSession(async () => 'ran', opts().o)).rejects.toThrow(/exited \(SIGKILL\) before answering/);
   });
 
   it('always kills the child: when the command throws, and when the child ignores SIGTERM', async () => {
@@ -264,22 +265,21 @@ describe('npm run remote -- <command…>', () => {
     proc.emit('SIGINT');
     proc.emit('SIGINT');
     expect(await pending).toBe(130);
-    await new Promise((r) => { setTimeout(r, 200); });
-    expect(alive(commandPid)).toBe(false);
+    await expect.poll(() => alive(commandPid)).toBe(false);
     expect(alive(starts()[0].pid)).toBe(false);
   });
 
-  it('expands ingest, verify and vectors to their scripts, passes the command\'s exit code through, and records a failure', async () => {
+  it.each(['ingest', 'verify', 'vectors'])('expands %s to its script, passes the command\'s exit code through, and records a failure', async (name) => {
     mode({ what: 'serve' });
     const runs = join(dir, 'runs');
     /** @type {string[][]} */
     const ran = [];
-    const code = await remoteMain(['verify', '--pre-deploy'], {
+    const code = await remoteMain([name, '--flag'], {
       session: opts().o, runsDir: runs, log: () => {},
       runCommand: async (cmd, args) => { ran.push([cmd, ...args]); return 1; },
     });
     expect(code).toBe(1);
-    expect(ran).toEqual([[process.execPath, expect.stringMatching(/scripts\/verify\.mjs$/), '--pre-deploy']]);
+    expect(ran).toEqual([[process.execPath, expect.stringMatching(new RegExp(`scripts/${name}\\.mjs$`)), '--flag']]);
     const [file] = readdirSync(runs);
     expect(JSON.parse(readFileSync(join(runs, file), 'utf8'))).toMatchObject({ script: 'remote', outcome: 'failed', exitCode: 1 });
   });
@@ -300,6 +300,5 @@ describe('npm run remote -- <command…>', () => {
     expect(await remoteMain(['--port', '8787', 'verify'], { session: opts().o, runsDir: join(dir, 'runs'), log: () => {} })).toBe(2);
     expect(starts()).toEqual([]);
     expect(existsSync(join(dir, 'runs'))).toBe(false);
-    expect(statSync(dir).isDirectory()).toBe(true);
   });
 });

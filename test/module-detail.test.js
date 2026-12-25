@@ -206,16 +206,9 @@ describe('/module/:code for the shortlist', () => {
     expect(body).toEqual({ error: 'not_found', kind: 'unknown', message: expect.stringContaining('CS9999'), acadYear: '2026-2027' });
   });
 
-  it('answers unknown when the catalogue_only table is missing, and a 5xx with no-store on any other failed read', async () => {
+  it('answers a failed catalogue read with a 5xx and no-store', async () => {
     /** @param {(sql: string) => Promise<unknown>} first */
     const db = (first) => ({ withSession: () => ({ prepare: (/** @type {string} */ sql) => ({ bind: () => ({ first: () => first(sql) }) }) }) });
-    const missingTable = db(async (sql) => {
-      if (sql.includes('catalogue_only')) throw new Error('D1_ERROR: no such table: catalogue_only: SQLITE_ERROR');
-      return null;
-    });
-    const unknown = await callJson('/module/CS1010J', { env: { DB: missingTable } });
-    expect(unknown.status).toBe(404);
-    expect(unknown.body.kind).toBe('unknown');
     const failing = db(async (sql) => {
       if (sql.includes('catalogue_only')) throw new Error('D1_ERROR: network connection lost');
       return null;

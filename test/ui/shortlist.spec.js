@@ -1,25 +1,13 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { live, query, searches, settled } from './support.mjs';
+import { SL_VIEW, activate, at, live, query, rowsIn, searches, settled } from './support.mjs';
 
-/** @param {string} qs */
-const at = (qs) => `/?${qs}`;
 /** @param {import('@playwright/test').Page} page */
 const view = (page) => page.locator('#slView');
 /** @param {import('@playwright/test').Page} page @param {string} code */
 const row = (page, code) => page.locator(`#slView li.sl-entry[data-code="${code}"]`);
 /** @param {import('@playwright/test').Page} page @param {string} name */
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-/**
- * @param {import('@playwright/test').Page} page
- * @param {string | import('@playwright/test').Locator} target
- */
-async function activate(page, target) {
-  const el = typeof target === 'string' ? button(page, target) : target;
-  await el.focus();
-  const role = await el.evaluate((x) => (x instanceof HTMLInputElement ? x.type : 'button'));
-  await page.keyboard.press(role === 'checkbox' || role === 'radio' ? 'Space' : 'Enter');
-}
 /** @param {import('@playwright/test').Page} page */
 const openButton = (page) => page.locator('.sl-open:visible');
 /** @param {import('@playwright/test').Page} page */
@@ -54,11 +42,6 @@ async function focusOn(page, name) {
  * @param {'slPickList' | 'slAltList'} id
  */
 const codes = (page, id) => page.locator(`#${id} > li`).evaluateAll((lis) => lis.map((li) => li.getAttribute('data-code')));
-/** @param {import('@playwright/test').Page} page */
-async function rowsIn(page) {
-  await expect(view(page)).toBeVisible();
-  await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
-}
 
 test.describe('the toggle and the list', () => {
   test('three added from results: toggles pressed; reload, Back, Forward and a fresh context show the same lists', async ({ page, browser }) => {
@@ -159,6 +142,25 @@ test.describe('the toggle and the list', () => {
     await activate(page, 'Shortlist, GE2101');
     await expect(live(page)).toHaveText('GE2101 added to your picks: Sem 1, 4 units so far, 1 course still loading', { timeout: 5000 });
   });
+});
+
+test('a row from an older year than the newest is refetched once past the browser\'s cache, and kept if the server still says so', async ({ page }) => {
+  /** @type {Record<string, number>} */
+  const asked = {};
+  await page.route(/\/module\/(CS2030|CS2113|GE2101)$/, async (route) => {
+    const code = new URL(route.request().url()).pathname.slice('/module/'.length);
+    asked[code] = (asked[code] ?? 0) + 1;
+    const response = await route.fetch();
+    const fresh = code === 'CS2113' || (code === 'CS2030' && asked[code] > 1);
+    await route.fulfill({ response, json: { ...await response.json(), acad_year: fresh ? '2027-2028' : '2026-2027' } });
+  });
+  await page.goto(at('ng=1&study=ug2&pick=CS2030.1&pick=CS2113.1&pick=GE2101.1&view=shortlist'));
+  await expect(view(page).locator('.sl-sub')).toContainText('2027/28');
+  await expect.poll(() => asked).toEqual({ CS2030: 2, CS2113: 1, GE2101: 2 });
+  await activate(page, 'Move down, CS2030');
+  await page.waitForTimeout(300);
+  expect(asked).toEqual({ CS2030: 2, CS2113: 1, GE2101: 2 });
+  await expect(row(page, 'GE2101')).toContainText('Pick');
 });
 
 test.describe('the view at 1280 and 390×664', () => {
@@ -564,6 +566,17 @@ test.describe('the export question, Copy link, the invitation, the device\'s lis
     await expect(field).toHaveValue(first.t);
     await focusOn(page, '#slLinkField');
     expect(await page.evaluate(() => { const f = /** @type {HTMLInputElement} */ (document.activeElement); return (f.selectionEnd ?? 0) - (f.selectionStart ?? 0); })).toBe(first.t.length);
+  });
+
+  test('a total of one is "1 unit" on each line of the totals', async ({ page }) => {
+    await page.route(/\/module\/[A-Z0-9]+$/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), credits: 1 } });
+    });
+    await page.goto(at(SL_VIEW));
+    await rowsIn(page);
+    await expect(page.locator('#slTotals .sl-sum')).toContainText('plus 1 unit to confirm with NUS');
+    await expect(page.locator('#slTotals .sl-sum')).toContainText('plus 1 unit only if invited');
   });
 
   test('the invitation checkbox: only for the faculty the list holds; ticking counts Business and says so', async ({ page }) => {

@@ -5,7 +5,7 @@ import { oracleShown } from '../test/oracle/oracle.mjs';
 import { reference } from '../test/web/shortlist-reference.node.mjs';
 import { productionCorpus } from './corpus-manifest.mjs';
 import { catalogueOnlyRecords } from './lib.mjs';
-import { GAP_MS, PRODUCTION_URL, draw, loadModules, rng } from './live-check-plan.mjs';
+import { GAP_MS, PRODUCTION_URL, draw, isApi, loadModules, parseLiveArgs, rng } from './live-check-plan.mjs';
 
 export { GAP_MS, PRODUCTION_URL, rng };
 
@@ -15,27 +15,33 @@ const UNKNOWN = 'CS9999';
 const BIZ = 'NUS Business School';
 
 /**
+ * @param {{ network: { path: string, status: number | null }[], unplanned: string[], planned: number }} o
+ * @returns {{ problems: string[], api: number, files: number, waited: number }}
+ */
+export function sendProblems({ network, unplanned, planned }) {
+  const kept = network.filter((c, i) => c.status !== 429 || !network.slice(i + 1).some((later) => later.path === c.path));
+  /** @type {Map<string, number>} */
+  const times = new Map();
+  for (const c of kept) times.set(c.path, (times.get(c.path) ?? 0) + 1);
+  const api = kept.filter((c) => isApi(c.path.split('?')[0])).length;
+  return {
+    problems: [
+      ...unplanned.map((u) => `the page asked for ${u}, not fetched first`),
+      ...[...times].filter(([, k]) => k > 1).map(([path, k]) => `sent twice: ${path} ×${k}`),
+      ...kept.filter((c) => c.status === 429).map((c) => `still 429: ${c.path}`),
+      ...(api === planned ? [] : [`${api} API calls sent, ${planned} planned`]),
+    ],
+    api, files: kept.length - api, waited: network.length - kept.length,
+  };
+}
+
+/**
  * @param {string[]} argv
  * @returns {{ url: string, log: string, corpus: 'production' | 'fixture', seed: number, plan: boolean }}
  */
 export function parseArgs(argv) {
-  /** @type {Record<string, string>} */
-  const opts = {};
-  let plan = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--plan') { plan = true; continue; }
-    if (!['--url', '--log', '--corpus', '--seed'].includes(a) || i + 1 >= argv.length) throw new Error(`unknown or incomplete argument: ${a}`);
-    opts[a.slice(2)] = argv[++i];
-  }
-  const url = new URL(opts.url ?? PRODUCTION_URL);
-  if (url.pathname !== '/' || url.search || url.hash) throw new Error('--url is the site\'s origin, with no path');
-  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  const corpus = opts.corpus ?? (local ? 'fixture' : 'production');
-  if (corpus !== 'production' && corpus !== 'fixture') throw new Error('--corpus is production or fixture');
-  const seed = Number(opts.seed ?? 6);
-  if (!Number.isInteger(seed)) throw new Error('--seed is an integer');
-  return { url: url.origin, log: opts.log ?? '.data/live-shortlist.jsonl', corpus, seed, plan };
+  const { url, corpus, seed, flag, given } = parseLiveArgs(argv, { flag: '--plan', seed: 6 });
+  return { url, log: given.log ?? '.data/live-shortlist.jsonl', corpus, seed, plan: flag };
 }
 
 /**
@@ -178,13 +184,13 @@ export function makePlan(data, seed) {
  */
 export function readTotals(lines) {
   const text = lines.join('\n');
-  const head = /(?:^|\n)(?:Sem [12]: )?(at least )?(\d+(?:\.\d+)?) units (?:counted|picked)\b/.exec(text);
+  const head = /(?:^|\n)(?:Sem [12]: )?(at least )?(\d+(?:\.\d+)?) units? (?:counted|picked)\b/.exec(text);
   if (!head) return null;
   /** @param {RegExp} re */
   const plus = (re) => Number(re.exec(text)?.[1] ?? 0);
   return {
     counted: Number(head[2]), atLeast: Boolean(head[1]),
-    confirm: plus(/plus (\d+(?:\.\d+)?) units to confirm with NUS/), invite: plus(/plus (\d+(?:\.\d+)?) units only if invited/),
+    confirm: plus(/plus (\d+(?:\.\d+)?) units? to confirm with NUS/), invite: plus(/plus (\d+(?:\.\d+)?) units? only if invited/),
   };
 }
 

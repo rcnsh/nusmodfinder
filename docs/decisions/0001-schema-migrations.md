@@ -6,7 +6,8 @@ Status: accepted.
 The D1 schema has to be rebuildable from the repo alone, and a production database must say
 which migrations it holds. SQLite can't make `ALTER TABLE ADD COLUMN` conditional (`0003_ng.sql`
 uses it), so re-running a migration by hand is not safe. The first production database was built
-by hand from `schema.sql` and `0002`–`0005`, before any tracking.
+by hand from `schema.sql` and `0002`–`0005`, before any tracking; that database is deleted
+(ADR 0005).
 
 ## Decision
 - **`migrations/` is the only schema.** There is no `schema.sql`. `0001_init.sql` holds exactly
@@ -18,15 +19,16 @@ by hand from `schema.sql` and `0002`–`0005`, before any tracking.
   remote, is built with `wrangler d1 migrations apply`.
 - **A migration applied to production by hand** goes through `scripts/remote-migration.mjs`,
   which writes one SQL file: the migration body verbatim, then
-  `INSERT INTO d1_migrations(name) VALUES('<file>')`. With `--bootstrap` it first creates the
-  table with the DDL above and inserts `INSERT OR IGNORE` rows for `0001`–`0005`, for a database
-  built before tracking. Migration files themselves never write `d1_migrations`.
+  `INSERT INTO d1_migrations(name) VALUES('<file>')`. Migration files themselves never write
+  `d1_migrations`.
 - **Idempotency.** Every `CREATE` uses `IF NOT EXISTS`, and `0005`'s rank `INSERT` is a config
   write that is safe to repeat. The `ALTER`s in `0003` rely on tracking.
 - **CI proves the rebuild** (`npm run db:rebuild-check`, `scripts/schema-snapshot.mjs`): it
-  builds the schema from empty three ways, locally, and diffs normalised pragma snapshots
-  against the committed ones. `--compare-remote` diffs a saved production capture against the
-  full-chain snapshot, comparing the migrations as a set.
+  applies every migration to an empty local database and diffs normalised snapshots of the
+  schema against the committed one (`test/fixtures/schema-full.json`). It can't see an edit to an
+  applied migration whose objects a later one drops and recreates; the append-only rule covers
+  that. `--compare-remote` diffs a saved production capture against the full-chain snapshot,
+  comparing the migrations as a set.
 
 ## Why not the alternatives
 - Running files by hand with a documented order records nothing about what ran.
@@ -36,9 +38,8 @@ by hand from `schema.sql` and `0002`–`0005`, before any tracking.
 ## Consequences
 - `wrangler d1 migrations list --remote` creates the tracking table if it is missing, so it is a
   remote write, not a read.
-- If `apply --remote` ever runs against a database built before tracking and not bootstrapped,
-  `0001`/`0002` no-op and are recorded and `0003` fails with `duplicate column name: ng`. The
-  recovery is to insert rows for `0003`–`0005` and re-run.
+- If `apply --remote` ever runs against a database built without tracking, `0001`/`0002` no-op
+  and are recorded and `0003` fails with `duplicate column name: ng`. The recovery is to insert rows for `0003`–`0005` and re-run.
 - Production applied `0008` before `0007`; tracking is by name, so order between independent
   migrations doesn't matter.
 
@@ -58,7 +59,5 @@ by hand from `schema.sql` and `0002`–`0005`, before any tracking.
 - **`scripts/schema-snapshot.mjs`** drops only Cloudflare's (`_cf_`), wrangler's (`d1_`) and
   SQLite's (`sqlite_`) internal tables (`INTERNAL_RE`); the FTS5 shadow tables are real schema and
   stay in the snapshot. Its `wrangler()` wrapper refuses to run without `--local` and stops if the
-  output mentions "remote" outside wrangler's two fixed hint lines. `d1 execute --local` never reads
-  `migrations_dir`, so the test config serves every build; only `migrations apply` gets the
-  rewritten subset config (`partialConfig`). `normaliseSql` strips `--` and `/* */` comments by
+  output mentions "remote" outside wrangler's two fixed hint lines. `normaliseSql` strips `--` and `/* */` comments by
   pattern, which is safe only while no string literal in the schema contains them.

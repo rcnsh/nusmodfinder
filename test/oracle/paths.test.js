@@ -6,16 +6,14 @@ import { denseBundle } from '../../src/dense.js';
 import { groups } from '../../src/group-data.js';
 import { filterSql } from '../../src/lexical.js';
 import { RESULT_COLUMNS } from '../../src/modules.js';
-import { unscheduled } from '../../src/ng-unscheduled.js';
 import { vectorizeMetadata } from '../../src/rowhash.js';
 import { localMatchesFilters } from '../../src/search.js';
-import { STUDIES } from '../../src/ng-bit.js';
 import { compileMask } from '../../src/vector-bundle.js';
 import { createFakes } from '../fakes.js';
-import { adminCall, call, callJson, seed } from '../helpers.js';
-import { shortlistAgainstOracle } from '../shortlist-oracle.js';
+import { call, callJson, seed, seedCatalogue, shown } from '../helpers.js';
+import { classlessModules, shortlistAgainstOracle } from '../shortlist-oracle.js';
 import * as live from './oracle.mjs';
-import { COMBOS, QUERIES, shownCodes as shown } from './shared.js';
+import { COMBOS, QUERIES } from './shared.js';
 
 const corpus = inject('corpus');
 const { levelNoteOf, oracle, oracleShown, yearNoteOf } = corpus ? await live.oracleFor(corpus.acadYear) : live;
@@ -55,12 +53,7 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
       id: code, values: Array.from(b.vectors.subarray(i * b.dims, (i + 1) * b.dims)),
       metadata: vectorizeMetadata(/** @type {NormalisedModule} */ (moduleOf.get(code))),
     }]));
-    const rows = /** @type {[string, string, string | null][]} */ (catalogueFile.rows).slice(0, 200);
-    const upsert = rows.map(([code, title, description]) => ({ code, title, description, acadYear: c.acadYear }));
-    for (let i = 0; i < upsert.length; i += 100) {
-      const res = await adminCall('/admin/catalogue', createFakes(), { upsert: upsert.slice(i, i + 100) });
-      if (res.status !== 200) throw new Error(`catalogue_only load: HTTP ${res.status}`);
-    }
+    await seedCatalogue(createFakes(), catalogueFile.rows.slice(0, 200), c.acadYear);
   }, 600_000);
   afterAll(() => { vi.restoreAllMocks(); });
 
@@ -82,33 +75,26 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
     }
   }, 300_000);
 
-  it('the standby and the bundle leak nothing; the standby\'s recall@50 against the bundle is logged', async () => {
-    /** @type {string[]} */
-    const recalls = [];
+  it('the standby and the bundle leak nothing', async () => {
     for (const k of COMBOS) {
-      let sum = 0;
       for (const q of QUERIES) {
         const path = `/search?q=${encodeURIComponent(q)}&${k.qs}&mode=vector&topK=50`;
         const bundle = await callJson(path, { fakes, env: { COLLAPSE_GROUPS: 'off' } });
         const standby = await callJson(path, { fakes, env: { DENSE_BACKEND: 'vectorize', COLLAPSE_GROUPS: 'off' } });
         for (const code of shown(standby.body)) expect(shownByOracle(code, k), `${path} standby ${code}`).toBe(true);
         for (const code of shown(bundle.body)) expect(shownByOracle(code, k), `${path} bundle ${code}`).toBe(true);
-        const want = new Set(shown(bundle.body));
-        sum += want.size ? shown(standby.body).filter((x) => want.has(x)).length / want.size : 1;
       }
-      const mean = sum / QUERIES.length;
-      recalls.push(`${k.qs} ${mean.toFixed(3)}`);
     }
-    console.info(`standby recall@50 by combination:\n  ${recalls.join('\n  ')}`);
   }, 600_000);
 
-  it('pins: a code search for every NG code shows it exactly when the oracle does, with the oracle\'s status, year-of-study note and GRO note', async () => {
+  it('pins: a code search for every NG code shows it exactly when the oracle does, with the oracle\'s status, year-of-study note and GRO note, for each semester too when none is chosen', async () => {
     const ngCodes = c.modules.filter((m) => m.ng).map((m) => m.code);
     expect(ngCodes.length).toBeGreaterThan(1000);
     /** @type {string[]} */
     const wrong = [];
     let years = 0;
     let gros = 0;
+    let semesterEntries = 0;
     for (const code of ngCodes) {
       const m = /** @type {NormalisedModule} */ (moduleOf.get(code));
       for (const k of COMBOS) {
@@ -120,14 +106,21 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
         if (bad) wrong.push(bad);
         if (hasYear(card.exchange)) years++;
         gros += groCount(card.exchange);
+        if (k.sem !== 'any') continue;
+        for (const sem of /** @type {const} */ ([1, 2])) {
+          const bySem = entryWrong(m, card.exchangeBySem?.[sem], sem, k.study);
+          if (bySem) wrong.push(`exchangeBySem: ${bySem}`);
+          semesterEntries++;
+        }
       }
     }
     expect(wrong).toEqual([]);
     expect(years).toBeGreaterThan(20);
     expect(gros).toBeGreaterThan(1000);
+    expect(semesterEntries).toBeGreaterThan(5000);
   }, 600_000);
 
-  it('the year-of-study note is on the bundle, the standby, a vector-only search, the mask route and /module/:code', async () => {
+  it('the year-of-study note is on the bundle, the standby, a vector-only search and the mask route', async () => {
     const yearCodes = c.modules.filter((m) => m.ng && /must\s*be\s*(?:in\s*)?year\s*\d/i.test(m.prerequisite ?? ''));
     expect(yearCodes.length).toBeGreaterThanOrEqual(10);
     expect(yearCodes.filter((m) => yearNoteOf(m, 'ug1') !== null).length).toBeGreaterThanOrEqual(9);
@@ -155,35 +148,9 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
           }
         }
       }
-      const { body } = await callJson(`/module/${m.code}`);
-      for (const e of body.exchange) {
-        const bad = entryWrong(m, e, e.sem, e.study);
-        if (bad) wrong.push(`/module: ${bad}`);
-      }
     }
     expect(wrong).toEqual([]);
     expect(cards).toBeGreaterThan(100);
-  }, 600_000);
-
-  it('exchangeBySem: with no sem, each semester\'s entry on a shown NG code\'s card equals the oracle\'s (with both notes)', async () => {
-    const ngModules = c.modules.filter((m) => m.ng);
-    /** @type {string[]} */
-    const wrong = [];
-    let checked = 0;
-    for (const m of ngModules) {
-      for (const study of STUDIES) {
-        const { body } = await callJson(`/search?q=${m.code}&ng=1&study=${study}&mode=lexical&topK=5`, { fakes });
-        const card = body.results.find((/** @type {any} */ r) => r.code === m.code);
-        if (!card) continue;
-        for (const sem of /** @type {const} */ ([1, 2])) {
-          const bad = entryWrong(m, card.exchangeBySem?.[sem], sem, study);
-          if (bad) wrong.push(`exchangeBySem: ${bad}`);
-          checked++;
-        }
-      }
-    }
-    expect(wrong).toEqual([]);
-    expect(checked).toBeGreaterThan(5000);
   }, 600_000);
 
   it('/module/:code\'s exchange equals the oracle\'s (with both notes) for every offered code and every NG-listed code with no classes', async () => {
@@ -203,19 +170,14 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
       }
     }
     expect(groCodes.size).toBeGreaterThan(0);
-    expect([...groCodes].every((code) => moduleOf.get(code)?.ng)).toBe(true);
-    const classless = [...unscheduled().values()];
+    const classless = classlessModules();
     expect(classless.length).toBeGreaterThan(0);
     console.info(`module detail over production: GRO's note on ${groCodes.size} offered codes; ${classless.length} NG-listed codes with no classes`);
     for (const u of classless) {
-      const m = /** @type {NormalisedModule} */ (/** @type {unknown} */ ({
-        code: u.code, title: u.title, department: u.department, faculty: u.faculty, level: u.level,
-        semesters: [], ng: true, ngSemesters: u.ngSemesters, prerequisite: u.prerequisite,
-      }));
       const { status, body } = await callJson(`/module/${u.code}`);
       if (status !== 404 || body.kind !== 'ng-listed') { wrong.push(`${u.code}: HTTP ${status} ${body.kind}`); continue; }
       for (const e of body.exchange) {
-        const bad = entryWrong(m, e, e.sem, e.study);
+        const bad = entryWrong(/** @type {NormalisedModule} */ (u), e, e.sem, e.study);
         if (bad) wrong.push(`/module 404: ${bad}`);
         entries++;
       }
@@ -230,17 +192,11 @@ describe.skipIf(!corpus)('every exchange-mode path agrees with the oracle', () =
   }, 600_000);
 
   it('the shortlist over every offered code and every NG-listed code with no classes agrees with the oracle', async () => {
-    const classless = [...unscheduled().values()].map((u) => ({
-      code: u.code, title: u.title, department: u.department, faculty: u.faculty, level: u.level,
-      semesters: [], ng: true, ngSemesters: u.ngSemesters, prerequisite: u.prerequisite,
-    }));
-    const all = [...c.modules, ...classless];
+    const all = [...c.modules, ...classlessModules()];
     /** @type {typeof fetch} */
     const pageFetch = /** @type {any} */ ((/** @type {string} */ url) => call(String(url), { fakes }));
-    const { wrong, closed, shown, browse } = await shortlistAgainstOracle(/** @type {any[]} */ (all), pageFetch);
+    const { wrong } = await shortlistAgainstOracle(/** @type {any[]} */ (all), pageFetch);
     expect(wrong).toEqual([]);
-    expect(closed + shown).toBe(all.length * 10);
-    expect(browse).toBe(all.length * 2);
   }, 600_000);
 
   it('variants: no group shows a closed member', async () => {

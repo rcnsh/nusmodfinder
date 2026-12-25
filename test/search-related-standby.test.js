@@ -1,17 +1,14 @@
 // @ts-check
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { adminCall, callJson, fixture, seed } from './helpers.js';
+import { callJson, seed, seedCatalogue } from './helpers.js';
 
 const STANDBY = { DENSE_BACKEND: 'vectorize' };
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
 beforeAll(async () => {
   fakes = await seed();
-  const res = await adminCall('/admin/catalogue', fakes, {
-    upsert: [{ code: 'GEQ1000', title: 'Asking Questions', description: 'How to ask good questions about the world.', acadYear: fixture.modules[0].acadYear }],
-  });
-  if (res.status !== 200) throw new Error(`catalogue seed: HTTP ${res.status}`);
+  await seedCatalogue(fakes, [['GEQ1000', 'Asking Questions', 'How to ask good questions about the world.']]);
 });
 
 describe('related on the standby', () => {

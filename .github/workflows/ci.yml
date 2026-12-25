@@ -56,7 +56,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # db:rebuild-check rebuilds the old recipe from commit 9d48532;
           # test:eval overlays tag eval-v0.
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -84,10 +83,6 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      PINNED_RELEASE: data-2026-2027-20260904
-      MODULE_INFO: .data/2026-2027-moduleInfo.json
-      MODULE_INFO_SHA256: 2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,25 +106,9 @@ jobs:
           cache: npm
       - if: steps.fast.outputs.fast != 'true'
         run: npm ci
-      - name: Restore pinned corpus
+      - name: The pinned corpus, from its release, sha-checked
         if: steps.fast.outputs.fast != 'true'
-        id: corpus
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.MODULE_INFO }}
-          key: corpus-${{ env.MODULE_INFO_SHA256 }}
-      - name: Download pinned corpus from the release (never api.nusmods.com)
-        if: steps.fast.outputs.fast != 'true' && steps.corpus.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dl="$(mktemp -d)"
-          gh release download "$PINNED_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '2026-2027-moduleInfo.json.gz' --dir "$dl"
-          mkdir -p .data
-          gunzip -c "$dl/2026-2027-moduleInfo.json.gz" > "$MODULE_INFO"
-      - name: Verify raw sha256
-        if: steps.fast.outputs.fast != 'true'
-        run: echo "$MODULE_INFO_SHA256  $MODULE_INFO" | sha256sum -c -
+        uses: ./.github/actions/pinned-corpus
       - name: Restore the corpus embeddings
         if: steps.fast.outputs.fast != 'true'
         uses: actions/cache@v6
@@ -155,9 +134,6 @@ jobs:
       # vitest.full.config.mjs).
       LEXICAL_GRID: ${{ needs.changes.outputs.grid != 'false' && 'full' || 'sample' }}
       FULL_CORPUS: '1'
-      PINNED_RELEASE: data-2026-2027-20260904
-      MODULE_INFO: .data/2026-2027-moduleInfo.json
-      MODULE_INFO_SHA256: 2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1
     steps:
       - name: Does the change touch code? (RUN=${{ env.RUN }}, lexical grid ${{ env.LEXICAL_GRID }})
         run: 'echo "full-corpus runs: $RUN; lexical grid: $LEXICAL_GRID"'
@@ -172,32 +148,15 @@ jobs:
           cache: npm
       - if: env.RUN == 'true'
         run: npm ci
-      - name: Restore pinned corpus
+      - name: The pinned corpus, from its release, sha-checked
         if: env.RUN == 'true'
-        id: corpus
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.MODULE_INFO }}
-          key: corpus-${{ env.MODULE_INFO_SHA256 }}
-      - name: Download pinned corpus from the release (never api.nusmods.com)
-        if: env.RUN == 'true' && steps.corpus.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dl="$(mktemp -d)"
-          gh release download "$PINNED_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '2026-2027-moduleInfo.json.gz' --dir "$dl"
-          mkdir -p .data
-          gunzip -c "$dl/2026-2027-moduleInfo.json.gz" > "$MODULE_INFO"
-      - name: Verify raw sha256
-        if: env.RUN == 'true'
-        run: echo "$MODULE_INFO_SHA256  $MODULE_INFO" | sha256sum -c -
+        uses: ./.github/actions/pinned-corpus
       # test/full searches the pinned vectors bundle, the catalogue the eval
       # scores. data/vectors.json names its release asset
       # and sha256; the fetch checks it, and FULL_CORPUS=1 makes a missing or
       # mismatched bundle fail the run (vitest.full.config.mjs).
       - name: Restore the pinned vectors bundle
         if: env.RUN == 'true'
-        id: vectors
         uses: actions/cache@v6
         with:
           path: .data/vectors
@@ -296,9 +255,6 @@ jobs:
     timeout-minutes: 30
     env:
       RUN: ${{ needs.changes.outputs.rollover != 'false' }}
-      PINNED_RELEASE: data-2026-2027-20260904
-      MODULE_INFO: .data/2026-2027-moduleInfo.json
-      MODULE_INFO_SHA256: 2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1
     steps:
       - name: Does the change touch code? (RUN=${{ env.RUN }})
         run: 'echo "rollover runs: $RUN"'
@@ -311,25 +267,9 @@ jobs:
           cache: npm
       - if: env.RUN == 'true'
         run: npm ci
-      - name: Restore pinned corpus
+      - name: The pinned corpus, from its release, sha-checked
         if: env.RUN == 'true'
-        id: corpus
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.MODULE_INFO }}
-          key: corpus-${{ env.MODULE_INFO_SHA256 }}
-      - name: Download pinned corpus from the release (never api.nusmods.com)
-        if: env.RUN == 'true' && steps.corpus.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dl="$(mktemp -d)"
-          gh release download "$PINNED_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '2026-2027-moduleInfo.json.gz' --dir "$dl"
-          mkdir -p .data
-          gunzip -c "$dl/2026-2027-moduleInfo.json.gz" > "$MODULE_INFO"
-      - name: Verify raw sha256
-        if: env.RUN == 'true'
-        run: echo "$MODULE_INFO_SHA256  $MODULE_INFO" | sha256sum -c -
+        uses: ./.github/actions/pinned-corpus
       - name: Restore the eval's corpus embeddings
         if: env.RUN == 'true'
         uses: actions/cache@v6

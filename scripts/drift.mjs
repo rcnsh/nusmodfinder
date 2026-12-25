@@ -1,6 +1,6 @@
 // @ts-check
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,10 +8,12 @@ import { parseArgs } from 'node:util';
 import { DEFAULT_ACAD_YEAR, MODULE_CODE_RE, assertExpectedShape, catalogueOnlyRecords, fetchAcadYearFile, loadNgCourses, offeredModules } from './lib.mjs';
 import { ROW_COLUMNS, boundTuple } from '../src/rowhash.js';
 import { corpusDataVersion } from './corpus-manifest.mjs';
+import { previousMonth } from './months.mjs';
+import { nextYear } from './ng-sources.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NUSMODS = 'https://api.nusmods.com/v2';
-export const DEFAULT_CACHE_DIR = resolve(ROOT, '.data/drift-cache');
+const DEFAULT_CACHE_DIR = resolve(ROOT, '.data/drift-cache');
 
 export const LABELS = Object.freeze({
   pending: 'drift:pending',
@@ -37,20 +39,13 @@ export const CHECK_FOR_SCHEDULE = Object.freeze({
   [SCHEDULES.weekly]: 'weekly', [SCHEDULES.keepalive]: 'keepalive', [SCHEDULES.monthly]: 'monthly',
 });
 
-export const QUIET_WARN_DAYS = 45;
-export const QUIET_STOP_DAYS = 60;
+const QUIET_WARN_DAYS = 45;
+const QUIET_STOP_DAYS = 60;
 const HISTORY_ROWS = 26;
 const CODES_SHOWN = 20;
 const DAY_MS = 86_400_000;
 
 const FIELDS = ROW_COLUMNS.slice(1);
-
-/** @param {string} acadYear */
-export function nextAcadYear(acadYear) {
-  const m = /^(\d{4})-(\d{4})$/.exec(acadYear);
-  if (!m || Number(m[2]) !== Number(m[1]) + 1) throw new Error(`"${acadYear}" is not an acad year (yyyy-yyyy)`);
-  return `${Number(m[1]) + 1}-${Number(m[2]) + 1}`;
-}
 
 /**
  * @typedef {{
@@ -129,7 +124,7 @@ export function compareSummaries(before, after) {
 }
 
 /** @param {unknown} c */
-export const showableCode = (c) => typeof c === 'string' && MODULE_CODE_RE.test(c);
+const showableCode = (c) => typeof c === 'string' && MODULE_CODE_RE.test(c);
 /** @param {unknown} v */
 const count = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
 
@@ -303,24 +298,19 @@ export function quietNote(lastCommit, today) {
     + `and these checks would stop with them. Commit something ${by > day(today) ? `before ${by}` : 'now'}, such as last month's usage report, to keep them running.`;
 }
 
-/** @param {string} month */
-const monthBefore = (month) => {
-  const [y, m] = month.split('-').map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-};
 /** @param {Date} d */
 const monthOf = (d) => d.toISOString().slice(0, 7);
 
-/** @param {{ month: string, today: Date, lastCommit: { sha: string | null, date: Date }, ngUpdatedAsAt: string | null, acadYear?: string }} o */
-export function reminderIssue({ month, today, lastCommit, ngUpdatedAsAt, acadYear = DEFAULT_ACAD_YEAR }) {
-  const report = monthBefore(month);
+/** @param {{ month: string, today: Date, lastCommit: { sha: string | null, date: Date }, ngUpdatedAsAt: string | null }} o */
+export function reminderIssue({ month, today, lastCommit, ngUpdatedAsAt }) {
+  const report = previousMonth(month);
   const note = quietNote(lastCommit.date, today);
   const body = [
     MARKERS.reminder(month),
     'The monthly check. NUS blocks scripted downloads, so these pages are checked by hand.',
     '',
-    `- [ ] The Registrar's list of courses offered to Non-Graduating (NG) students: is its "updated as at" later than ${ngUpdatedAsAt ?? 'the one recorded'} (\`data/ng-courses-${acadYear}.json\`), or is a new semester's list out?`,
-    `- [ ] The Registrar's course restrictions for NG students: a revision later than the one in \`data/ng-sources-${acadYear}.json\`?`,
+    `- [ ] The Registrar's list of courses offered to Non-Graduating (NG) students: is its "updated as at" later than ${ngUpdatedAsAt ?? 'the one recorded'} (\`data/ng-courses-${DEFAULT_ACAD_YEAR}.json\`), or is a new semester's list out?`,
+    `- [ ] The Registrar's course restrictions for NG students: a revision later than the one in \`data/ng-sources-${DEFAULT_ACAD_YEAR}.json\`?`,
     '- [ ] YST\'s pages of courses for NUS non-music majors: a new semester\'s page?',
     `- [ ] Last month's usage report, on the Mac on the 1st, before the start of the month ages out of the 32 days of analytics kept: \`npm run ops:report -- --month ${report}\`, then commit \`ops/reports/${report}.md\` and its run record.`,
     '',
@@ -334,7 +324,7 @@ export function reminderIssue({ month, today, lastCommit, ngUpdatedAsAt, acadYea
  * @param {{ today: Date, lastCommit: { sha: string, date: Date } }} o
  * @returns {{ title: string, body: string, labels: string[] } | null}
  */
-export function quietIssue({ today, lastCommit }) {
+function quietIssue({ today, lastCommit }) {
   const note = quietNote(lastCommit.date, today);
   if (!note) return null;
   return {
@@ -415,7 +405,7 @@ export function githubRest({ repo, token, fetchImpl = fetch }) {
     async ensureLabels(labels) {
       for (const name of labels) {
         if (await call('GET', `/labels/${encodeURIComponent(name)}`, undefined, { allow404: true })) continue;
-        await call('POST', '/labels', { name, color: LABEL_COLOURS[name] ?? 'ededed', description: 'Opened by the drift check (scripts/drift.mjs)' });
+        await call('POST', '/labels', { name, color: LABEL_COLOURS[name], description: 'Opened by the drift check (scripts/drift.mjs)' });
       }
     },
   };
@@ -425,7 +415,7 @@ export function githubRest({ repo, token, fetchImpl = fetch }) {
  * @param {(line: string) => void} log
  * @returns {GitHub}
  */
-export function dryRunGitHub(log) {
+function dryRunGitHub(log) {
   let n = 0;
   return {
     listIssues: async () => [],
@@ -451,12 +441,11 @@ export async function reportFailure(github, o) {
 /**
  * @param {GitHub} github
  * @param {Date} checkedAt
- * @param {string} check
  */
-async function recovered(github, checkedAt, check) {
+async function recovered(github, checkedAt) {
   const open = await findIssue(github, { label: LABELS.failure, marker: MARKERS.failure, state: 'open' });
   if (!open) return;
-  await github.comment(open.number, `The ${check} check passed again on ${minute(checkedAt)}. Closing.`);
+  await github.comment(open.number, `The weekly check passed again on ${minute(checkedAt)}. Closing.`);
   await github.updateIssue(open.number, { state: 'closed' });
 }
 
@@ -477,14 +466,14 @@ async function nextYearCount(year, fetchImpl) {
 }
 
 /**
- * @param {string} cacheDir
- * @param {string} acadYear
+ * @param {string} path
+ * @returns {Promise<{ text: string, records: any[] } | null>}
  */
-async function cachedRecords(cacheDir, acadYear) {
+async function readRecorded(path) {
   try {
-    const records = JSON.parse(await readFile(resolve(cacheDir, `${acadYear}-moduleInfo.json`), 'utf8'));
+    const records = JSON.parse(await readFile(path, 'utf8'));
     assertExpectedShape(records);
-    return /** @type {any[]} */ (records);
+    return { text: JSON.stringify(records), records };
   } catch {
     return null;
   }
@@ -494,24 +483,26 @@ async function cachedRecords(cacheDir, acadYear) {
  * @param {{ acadYear?: string, cacheDir: string, fetchImpl?: typeof fetch, github: GitHub, now?: () => Date,
  *   ngCourses?: import('./lib.mjs').NgCourses, committed: { dataVersion: string, sha: string | null },
  *   lastCommit?: { sha: string | null, date: Date }, runUrl: string | null, log?: (line: string) => void }} o
- * @returns {Promise<{ exitCode: number, dataVersion?: string, pending?: boolean, nextYear?: number | null }>}
+ * @returns {Promise<{ exitCode: number }>}
  */
 export async function weeklyCheck(o) {
   const { acadYear = DEFAULT_ACAD_YEAR, cacheDir, fetchImpl = fetch, github, now = () => new Date(), committed, runUrl, log = console.log } = o;
   const checkedAt = now();
   try {
-    const previous = await cachedRecords(cacheDir, acadYear);
+    const recordedPath = resolve(cacheDir, `${acadYear}-recorded.json`);
+    const recorded = await readRecorded(recordedPath) ?? await readRecorded(resolve(cacheDir, `${acadYear}-moduleInfo.json`));
     await mkdir(cacheDir, { recursive: true });
     const info = await fetchAcadYearFile(acadYear, 'moduleInfo.json', {
       cacheDir: pathToFileURL(`${resolve(cacheDir)}/`), fetchImpl, maxAgeMs: 0, now: () => checkedAt.getTime(),
     });
     assertExpectedShape(info.data);
-    const unchanged = info.cached && info.revalidated;
+    const text = JSON.stringify(info.data);
+    const unchanged = recorded?.text === text;
     const ng = o.ngCourses ?? await loadNgCourses(acadYear);
     const current = await summarise(info.data, acadYear, ng);
-    const comparison = !unchanged && previous ? compareSummaries(await summarise(previous, acadYear, ng), current) : null;
-    log(`NUSMods ${acadYear}: ${unchanged ? 'unchanged (304)' : `fetched, ${fmt(info.bytes)} B`}; data version ${current.dataVersion}, production ${committed.dataVersion}`);
-    const next = nextAcadYear(acadYear);
+    const comparison = !unchanged && recorded ? compareSummaries(await summarise(recorded.records, acadYear, ng), current) : null;
+    log(`NUSMods ${acadYear}: ${info.cached && info.revalidated ? 'unchanged (304)' : `fetched, ${fmt(info.bytes)} B`}; data version ${current.dataVersion}, production ${committed.dataVersion}`);
+    const next = nextYear(acadYear);
     const nextCount = await nextYearCount(next, fetchImpl);
     log(`NUSMods ${next}: ${nextCount === null ? 'not published' : `${fmt(nextCount)} courses`}`);
 
@@ -523,12 +514,8 @@ export async function weeklyCheck(o) {
       log(`closed #${open.number}: production matches NUSMods`);
     } else if (pending) {
       const history = open ? parseState(open.body).history : [];
-      const today = day(checkedAt);
       if (!unchanged || !history.length) {
-        /** @type {HistoryEntry} */
-        const entry = { date: today, dataVersion: current.dataVersion, comparison, ...(unchanged ? { unchanged: true } : {}) };
-        if (history.at(-1)?.date === today) history[history.length - 1] = entry;
-        else history.push(entry);
+        history.push({ date: day(checkedAt), dataVersion: current.dataVersion, comparison, ...(unchanged ? { unchanged: true } : {}) });
       }
       const issue = pendingIssue({ acadYear, production: committed, nusmods: current, checkedAt, history });
       if (open) {
@@ -539,6 +526,7 @@ export async function weeklyCheck(o) {
         log(`opened #${(await github.createIssue(issue)).number}: a refresh is pending`);
       }
     }
+    if (!unchanged) await writeFile(recordedPath, text);
 
     if (nextCount !== null) {
       const seen = await findIssue(github, { label: LABELS.nextYear, marker: MARKERS.nextYear(next), state: 'all' });
@@ -555,8 +543,8 @@ export async function weeklyCheck(o) {
         log(`opened #${(await github.createIssue(quiet)).number}: no commit for ${daysBetween(o.lastCommit.date, checkedAt)} days`);
       }
     }
-    await recovered(github, checkedAt, 'weekly');
-    return { exitCode: 0, dataVersion: current.dataVersion, pending, nextYear: nextCount };
+    await recovered(github, checkedAt);
+    return { exitCode: 0 };
   } catch (error) {
     log(`the weekly check failed: ${errorText(error)}`);
     const n = await reportFailure(github, { error, runUrl, checkedAt, check: 'weekly' });
@@ -567,14 +555,14 @@ export async function weeklyCheck(o) {
 
 /**
  * @param {{ github: GitHub, now?: () => Date, lastCommit: { sha: string | null, date: Date }, ngUpdatedAsAt: string | null,
- *   acadYear?: string, log?: (line: string) => void }} o
+ *   log?: (line: string) => void }} o
  */
-export async function monthlyCheck({ github, now = () => new Date(), lastCommit, ngUpdatedAsAt, acadYear = DEFAULT_ACAD_YEAR, log = console.log }) {
+export async function monthlyCheck({ github, now = () => new Date(), lastCommit, ngUpdatedAsAt, log = console.log }) {
   const today = now();
   const month = monthOf(today);
   const seen = await findIssue(github, { label: LABELS.reminder, marker: MARKERS.reminder(month), state: 'all' });
   if (seen) { log(`the reminder for ${month} is #${seen.number}`); return { exitCode: 0 }; }
-  const issue = reminderIssue({ month, today, lastCommit, ngUpdatedAsAt, acadYear });
+  const issue = reminderIssue({ month, today, lastCommit, ngUpdatedAsAt });
   await github.ensureLabels(issue.labels);
   log(`opened #${(await github.createIssue(issue)).number}: the reminder for ${month}`);
   return { exitCode: 0 };

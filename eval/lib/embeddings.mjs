@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { readEncryptedJson, writeEncryptedJson } from './crypto.mjs';
+import { readEncryptedJson, sha256, writeEncryptedJson } from './crypto.mjs';
 import { REPO } from './sets.mjs';
 
 export const MODEL = '@cf/baai/bge-small-en-v1.5';
@@ -50,6 +50,13 @@ export function base64ToF32(b64) {
   return out;
 }
 
+/** @param {ArrayLike<number>} x @param {ArrayLike<number>} y */
+export function cosine(x, y) {
+  let d = 0, nx = 0, ny = 0;
+  for (let i = 0; i < x.length; i++) { d += x[i] * y[i]; nx += x[i] * x[i]; ny += y[i] * y[i]; }
+  return d / Math.sqrt(nx * ny);
+}
+
 /**
  * @typedef {{ schema: string, model: string, dims: number, entries: Record<string, string> }} QueryCache
  */
@@ -92,9 +99,6 @@ export async function readManifest() {
   return JSON.parse(await readFile(MANIFEST_PATH, 'utf8'));
 }
 
-/** @param {Buffer} b */
-const sha = (b) => createHash('sha256').update(b).digest('hex');
-
 /**
  * @param {string} version
  * @returns {Promise<{ version: string, model: string, dims: number, keys: string[], vectors: Float32Array, textRef: string }>}
@@ -115,7 +119,7 @@ export async function loadCorpusEmbeddings(version) {
   const bytes = {};
   for (const [f, want] of Object.entries(v.files)) {
     bytes[f] = await readFile(join(dir, f));
-    const got = sha(bytes[f]);
+    const got = sha256(bytes[f]);
     if (got !== want) throw new Error(`${join(dir, f)} sha256 ${got} != ${want} recorded in eval/embeddings.json; delete it and re-run`);
   }
   const index = JSON.parse(bytes['corpus.index.json'].toString('utf8'));

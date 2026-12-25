@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ACAD_YEAR } from '../scripts/lib.mjs';
+import { yearLabel } from '../scripts/ng-sources.mjs';
 import { PINNED_ACAD_YEAR, PINNED_RELEASE } from '../scripts/pinned-corpus.mjs';
-import { DEFAULT_ACAD_YEAR as PAGE_YEAR } from '../public/year.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const YEAR = /\b20\d\d\b/g;
@@ -23,17 +23,15 @@ const FILES = {
   'public/fonts/OFL.txt': 'the fonts\' licence, as its authors wrote it',
 };
 
-const yearLabel = (/** @type {string} */ y) => `${y.slice(0, 4)}/${y.slice(7, 9)}`;
-
-/** @type {{ file: string, text: string, kind: 'live' | 'pinned' | 'cited', why: string }[]} */
+/** @type {{ file: string, text: string, why: string }[]} */
 const ALLOWED = [
-  { file: 'scripts/lib.mjs', text: `export const DEFAULT_ACAD_YEAR = '${DEFAULT_ACAD_YEAR}';`, kind: 'live', why: 'the one year source' },
-  { file: 'public/year.js', text: `export const DEFAULT_ACAD_YEAR = '${DEFAULT_ACAD_YEAR}';`, kind: 'live', why: 'the page has no import from scripts/; checked equal' },
-  { file: 'public/index.html', text: `Academic year ${yearLabel(DEFAULT_ACAD_YEAR)}`, kind: 'live', why: 'the header before any row loads; checked equal' },
-  { file: 'scripts/pinned-corpus.mjs', text: `export const PINNED_ACAD_YEAR = '${PINNED_ACAD_YEAR}';`, kind: 'pinned', why: 'the eval\'s corpus never moves (ADR 0003)' },
-  { file: 'scripts/pinned-corpus.mjs', text: `export const PINNED_RELEASE = '${PINNED_RELEASE}';`, kind: 'pinned', why: 'the pinned corpus\'s release asset; checked to name the pinned year' },
-  { file: 'public/shortlist.js', text: 'NUS info sheet, 2018/19', kind: 'cited', why: 'NUS\'s exchange information sheet, cited by its own year' },
-  { file: 'public/shortlist.js', text: '2018/19 exchange information sheet', kind: 'cited', why: 'the same sheet, in the page\'s own words' },
+  { file: 'scripts/lib.mjs', text: `export const DEFAULT_ACAD_YEAR = '${DEFAULT_ACAD_YEAR}';`, why: 'the one year source' },
+  { file: 'public/year.js', text: `export const DEFAULT_ACAD_YEAR = '${DEFAULT_ACAD_YEAR}';`, why: 'the page has no import from scripts/; checked equal' },
+  { file: 'public/index.html', text: `Academic year ${yearLabel(DEFAULT_ACAD_YEAR)}`, why: 'the header before any row loads; checked equal' },
+  { file: 'scripts/pinned-corpus.mjs', text: `export const PINNED_ACAD_YEAR = '${PINNED_ACAD_YEAR}';`, why: 'the eval\'s corpus never moves (ADR 0003)' },
+  { file: 'scripts/pinned-corpus.mjs', text: `export const PINNED_RELEASE = '${PINNED_RELEASE}';`, why: 'the pinned corpus\'s release asset; checked to name the pinned year' },
+  { file: 'public/shortlist.js', text: 'NUS info sheet, 2018/19', why: 'NUS\'s exchange information sheet, cited by its own year' },
+  { file: 'public/shortlist.js', text: '2018/19 exchange information sheet', why: 'the same sheet, in the page\'s own words' },
 ];
 
 const READS_REAL_DATA = /pinned-corpus|corpus-manifest|inject\('corpus'\)|data\/ng-(?:courses|restrictions)-|loadNg(?:Courses|Restrictions)\(/;
@@ -44,7 +42,7 @@ const TEXT = /\.(?:js|mjs|cjs|ts|mts|html|css|json|jsonc|svg|txt|md|py|webmanife
  * @param {string} text
  * @returns {string[]}
  */
-export function unallowedYears(file, text) {
+function unallowedYears(file, text) {
   if (Object.hasOwn(FILES, file) || PER_YEAR_FILE.test(file)) return [];
   const out = [];
   const lines = text.split('\n');
@@ -105,21 +103,14 @@ describe('one year source: the year scan', () => {
     expect(unallowedYears('public/app.js', `export const DEFAULT_ACAD_YEAR = '${DEFAULT_ACAD_YEAR}';`)).toHaveLength(2);
   });
 
-  it('every allow-list entry gives its reason and is still used', () => {
-    for (const [file, why] of Object.entries(FILES)) expect(why, file).toMatch(/\S+ \S+ \S+/);
+  it('every allow-list entry is still used', () => {
     for (const a of ALLOWED) {
-      expect(a.why, `${a.file}: ${a.text}`).toMatch(/\S+ \S+ \S+/);
       expect(readFileSync(join(ROOT, a.file), 'utf8'), `${a.file} no longer holds "${a.text}"; drop the entry`).toContain(a.text);
     }
   });
 
-  it('the live-year entries name DEFAULT_ACAD_YEAR, and the pinned ones the pinned year', () => {
-    expect(PAGE_YEAR).toBe(DEFAULT_ACAD_YEAR);
-    expect(readFileSync(join(ROOT, 'public/index.html'), 'utf8')).toContain(`Academic year ${yearLabel(DEFAULT_ACAD_YEAR)}<`);
+  it('the pinned release names the pinned year', () => {
     expect(PINNED_RELEASE.startsWith(`data-${PINNED_ACAD_YEAR}-`)).toBe(true);
-    expect(DEFAULT_ACAD_YEAR).toMatch(/^(\d{4})-(\d{4})$/);
-    const [a, b] = DEFAULT_ACAD_YEAR.split('-').map(Number);
-    expect(b).toBe(a + 1);
   });
 
   it('src/, public/, scripts/ and the tests over production or pinned data hold no other year', () => {

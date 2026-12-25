@@ -74,7 +74,7 @@
   // new version id, which is in the /search cache key.
   "vars": { "DENSE_BACKEND": "bundle" },
 
-  // /search costs a Workers AI embedding and a Vectorize query per request.
+  // An uncached /search costs a Workers AI embedding.
   // The guardrail lives in the Worker.
   //
   // Two per-IP limits (ADR 0012), both asked before any

@@ -9,17 +9,15 @@ import { parseArgs } from 'node:util';
 import { cachePart, embeddingKey, loadCorpusEmbeddings, readCache, readManifest, DIMS, MODEL } from '../eval/lib/embeddings.mjs';
 import { hashEmbed } from '../test/fakes.js';
 import { encodeBundle, parseBundle } from '../src/vector-bundle.js';
-import { dataVersion, rowHash } from '../src/rowhash.js';
 import { build as build3b } from './build-catalogue-data.mjs';
 import { writeProductionCards } from './build-cards.mjs';
 import { writeProductionKeywordIndex } from './build-keyword-index.mjs';
 import { writeProductionGroups } from './build-groups.mjs';
 import { writeProductionNgUnscheduled } from './build-ng-unscheduled.mjs';
-import { writeProductionVocabulary } from './build-vocabulary.mjs';
+import { corpusDataVersion, productionModules, writeProductionVocabulary } from './build-vocabulary.mjs';
 import { dataVersionFile, httpAdminApi, parseDuration, DATA_VERSION_PATH } from './ingest.mjs';
 import { workerUrl } from './remote-session.mjs';
 import { startRun } from './run-record.mjs';
-import { productionCorpus } from './corpus-manifest.mjs';
 import { loadPinnedCorpus } from './pinned-corpus.mjs';
 import { runStandby } from './vectors-core.mjs';
 import {
@@ -51,15 +49,6 @@ async function vectorSource(version, extras) {
     });
   }
   return { byKey, label: extras.length ? `${version}-x${extraHash.digest('hex').slice(0, 8)}` : version };
-}
-
-export async function productionModules() {
-  return (await productionCorpus()).modules;
-}
-
-/** @param {NormalisedModule[]} modules */
-export async function offlineDataVersion(modules) {
-  return dataVersion(await Promise.all(modules.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) }))));
 }
 
 /**
@@ -146,7 +135,7 @@ async function build(argv, log) {
     return 1;
   }
   const bytes = await encodeBundle({ corpus, embedding: source.label, model: MODEL, modules, vectorOf: (m) => out.get(m.code) });
-  const dv = await offlineDataVersion(modules);
+  const dv = await corpusDataVersion(modules);
   const asset = assetName(corpus, dv, source.label);
   await mkdir(VECTORS_DIR, { recursive: true });
   const bin = join(VECTORS_DIR, asset);
@@ -221,12 +210,7 @@ async function standby(argv, log, deps = {}) {
   const unguard = record.guardExit();
   /** @param {number} code @param {import('./run-record.mjs').Outcome} outcome @param {string | null} message */
   const done = (code, outcome, message) => { unguard(); record.finish(outcome, { exitCode: code, message }); return code; };
-  /** @type {import('./deploy.mjs').Exec} */
-  const countedExec = (cmd, args, opts) => {
-    if (cmd === 'npx' && args[0] === 'wrangler') record.request(`wrangler ${args.slice(1, 3).join(' ')}`);
-    return run(cmd, args, opts);
-  };
-  const listIds = listIdsRaw ?? (() => listVectorIds(DEFAULT_INDEX, countedExec));
+  const listIds = listIdsRaw ?? (() => listVectorIds(DEFAULT_INDEX, record.countingExec(run)));
   try {
     const { entry, bundle } = await loadBundle();
     const deletesPath = values.deletes ?? D1_ONLY_DELETES_PATH;
@@ -259,7 +243,7 @@ async function standby(argv, log, deps = {}) {
 async function dataVersionCommand(argv, log) {
   parseArgs({ args: argv, options: {}, strict: true });
   const modules = await productionModules();
-  log(`${modules.length} rows, data version ${await offlineDataVersion(modules)}`);
+  log(`${modules.length} rows, data version ${await corpusDataVersion(modules)}`);
   return 0;
 }
 
@@ -284,7 +268,8 @@ export async function main(argv, log = console.log, deps = {}) {
     log(`vectors: ${/** @type {Error} */ (err).message}`);
     return 1;
   }
-  log('usage: node scripts/vectors.mjs build|fetch|standby|data-version … (see the header of scripts/vectors.mjs)');
+  log('usage: node scripts/vectors.mjs build --corpus fixture|pinned|production [--embedding <version>] [--expect-count <rows>] [--extra <cache>]… | '
+    + 'fetch --corpus pinned|production | standby [--url <url>] [--deletes <file>] [--wait-timeout <time>] | data-version (docs/data.md, "Re-ingesting")');
   return 1;
 }
 

@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SESSION_TARGET, reservedPortError, withRemoteSession } from './remote-session.mjs';
-import { startRun } from './run-record.mjs';
+import { SIGNAL_EXIT, startRun } from './run-record.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const SCRIPTS = ['ingest', 'verify', 'vectors'];
@@ -10,9 +10,6 @@ export const SCRIPTS = ['ingest', 'verify', 'vectors'];
 /**
  * @typedef {(cmd: string, args: string[], env: NodeJS.ProcessEnv, started?: (child: import('node:child_process').ChildProcess) => void) => Promise<number>} RunCommand
  */
-
-/** @type {Partial<Record<NodeJS.Signals, number>>} */
-const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
 
 /** @type {RunCommand} */
 const spawnCommand = (cmd, args, env, started = () => {}) => new Promise((resolve, reject) => {

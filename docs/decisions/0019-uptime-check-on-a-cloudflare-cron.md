@@ -39,6 +39,6 @@ go unnoticed for more than 13 hours, and the "hourly" check was not one.
   `QUERY_STRIDE` (twice `TRIES`, coprime with 31) per period, so a run's first query recurs only
   after 31 periods (7.75 h, past the search cache's TTL and the zone's 4 h Browser Cache TTL), and
   the queries one run may send never include the next period's first.
-- `eslint.config.mjs` parses `workers/**/*.mjs` as ES2025, because `workers/uptime/index.mjs`
+- `eslint.config.mjs` parses the Node-side files, `workers/**/*.mjs` among them, as ES2025, because `workers/uptime/index.mjs`
   imports `data/groups.json` with an import attribute (`with { type: 'json' }`), which Node and
   wrangler's bundler both require; a lower `ecmaVersion` makes the uptime Worker unlintable.

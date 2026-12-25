@@ -10,7 +10,7 @@ import { groupKeyOf } from '../../src/groups.js';
 import { RESULT_COLUMNS } from '../../src/modules.js';
 import { fuse } from '../../src/search.js';
 import { createFakes } from '../fakes.js';
-import { adminCall, callJson, seed } from '../helpers.js';
+import { callJson, seed, seedCatalogue } from '../helpers.js';
 import { expectParity } from '../keyword-parity.js';
 import * as live from './oracle.mjs';
 import { CacheAI, ngDevRequests } from './shared.js';
@@ -29,12 +29,7 @@ describe.skipIf(!corpus)('per-list identity on dev', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await seed({ modules: c.modules, facets: true });
-    const rows = /** @type {[string, string, string | null][]} */ (catalogueFile.rows);
-    for (let i = 0; i < rows.length; i += 100) {
-      const upsert = rows.slice(i, i + 100).map(([code, title, description]) => ({ code, title, description, acadYear: c.acadYear }));
-      const res = await adminCall('/admin/catalogue', createFakes(), { upsert });
-      if (res.status !== 200) throw new Error(`catalogue_only load: HTTP ${res.status}`);
-    }
+    await seedCatalogue(createFakes(), catalogueFile.rows, c.acadYear);
   }, 600_000);
 
   it('every production card is the row D1 holds, and D1 records the cards\' data version', async () => {

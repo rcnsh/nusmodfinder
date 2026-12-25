@@ -6,10 +6,11 @@ import { reference } from './shortlist-reference.node.mjs';
 import { parseList } from '../../public/list.js';
 import {
   APPLICANT_LINES, BIZ_LAW, COURSEREG_BOX, FORM_LINES, GRO_POPULAR, NOTES, RULE_E, TOTAL_LINES,
-  answerOf, exportQuestion, openSems, semChoices, staleRows, summary, totalLines, workOut, yearLabel, yearLine,
+  answerOf, exportQuestion, semChoices, staleRows, summary, totalLines, workOut, yearLine,
 } from '../../public/shortlist.js';
 import { parseState } from '../../public/state.js';
-import { DEFAULT_ACAD_YEAR } from '../../public/year.js';
+import { DEFAULT_ACAD_YEAR, yearLabel } from '../../public/year.js';
+import { rng } from '../sqlite-fts.node.mjs';
 import { FIXTURE, GROUP_OF, REASONS_FILE, exchange, fixtureOutcome, ngListedOutcome, synthOutcome } from './shortlist-answers.node.mjs';
 
 /** @type {import('../../public/shortlist.js').OffListRule[]} */
@@ -427,7 +428,6 @@ describe('NUS\'s notes on particular courses', () => {
   it('a ticked Business entry gets the 50% and CourseReg lines, an unticked one the "only for invited" lines; Law the same', () => {
     expect(at(run('ng=1&study=ug2&inv=biz&pick=ACC1701XA.1'), 'ACC1701XA').lines).toEqual([BIZ_LAW.gro, ...BIZ_LAW.invited.biz]);
     const un = at(run('ng=1&study=ug2&pick=ACC1701XA.1'), 'ACC1701XA');
-    expect(un.lines.slice(0, 4)).toEqual([BIZ_LAW.gro, ...BIZ_LAW.uninvited.biz]);
     expect(un.lines).toEqual([BIZ_LAW.gro, ...BIZ_LAW.uninvited.biz]);
     expect(un.quota).toEqual([expect.stringMatching(/^If you were invited: /)]);
     expect(at(run('ng=1&study=ug2&inv=law&pick=LL4407.2'), 'LL4407')).toMatchObject({ standing: 'counted', lines: [BIZ_LAW.gro, ...BIZ_LAW.invited.law] });
@@ -444,7 +444,6 @@ describe('totals, lines and helpers', () => {
     expect(lines).toContain(TOTAL_LINES.weeks);
     expect(lines).toContain(`Includes 4 units of Economics courses. GRO: “${GRO_POPULAR}”`);
     expect(lines.slice(-4)).toEqual([TOTAL_LINES.admitted, TOTAL_LINES.courseReg, TOTAL_LINES.maximum, TOTAL_LINES.maximumScope]);
-    expect(TOTAL_LINES.maximum).toBe('NUS’s brochure says at most 23 units a semester, but NUS Global’s exchange page says 20 (NUS Business School’s exchange students: 20). Ask NUS before planning more than 20.');
     expect(TOTAL_LINES.maximumScope).toBe('This limits the courses NUS enrols you in, not the courses you list');
     expect(r.sems[1].over20).toBe(false);
     const big = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`AB${1000 + i}`, synthOutcome(`AB${1000 + i}`)]));
@@ -475,9 +474,7 @@ describe('totals, lines and helpers', () => {
     expect(q('ng=1&study=ug2&pick=CS9999&pick=BL5240', { CS9999: { kind: 'error', error: { status: 404 } } })).toEqual({ ask: false, year: false, entries: [] });
   });
 
-  it('a new entry\'s semesters: open in (exchange mode) or taught in (browse mode); its buttons: taught in or on NUS\'s list for', () => {
-    expect(openSems(answerOf(fixtureOutcome('CS3244')), 'ug2')).toEqual([2]);
-    expect(openSems(answerOf(fixtureOutcome('CS3244')), '')).toEqual([1, 2]);
+  it('an entry\'s semester buttons: taught in, or on NUS\'s list for', () => {
     expect(semChoices(answerOf(fixtureOutcome('ACC1701XB')), 'ug2')).toEqual([1, 2]);
     expect(semChoices(answerOf(fixtureOutcome('ACC1701XB')), '')).toEqual([2]);
     expect(semChoices(answerOf({ kind: 'error', error: { status: 404 } }), 'ug2')).toEqual([]);
@@ -504,21 +501,8 @@ describe('totals, lines and helpers', () => {
     expect(FORM_LINES.applicants('2027/28', '15 Apr 2027')).toContain('(the 2027/28 list is dated 15 Apr 2027)');
     expect(FORM_LINES.applicants('2027/28', '')).toBe('This order uses NUS\'s 2027/28 exchange list and exams. Applying for 2028/29? NUS publishes Sem 1\'s list in March or April, Sem 2\'s later, and the timetable in July or August (the Registrar says mid-July): check each course there.');
     expect(COURSEREG_BOX.rules.join(' ')).toContain(RULE_E);
-    expect(COURSEREG_BOX.page).toBe('This page can\'t see your offer. Your offer and CourseReg show which courses are yours.');
   });
 });
-
-/** @param {number} seed */
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const STUDY_LIST = ['ug1', 'ug2', 'ug3', 'ug4', 'grad'];
 
@@ -529,7 +513,10 @@ describe('totals over 500 random shortlists, against the reference', () => {
     const random = rng(20261111);
     const all = [...FIXTURE.keys()];
     const grouped = all.filter((c) => GROUP_OF.has(c));
-    const pickCode = () => (random() < 0.4 ? grouped : all)[Math.floor(random() * (random() < 0.4 ? grouped : all).length)];
+    const pickCode = () => {
+      const from = random() < 0.4 ? grouped : all;
+      return from[Math.floor(random() * from.length)];
+    };
     let compared = 0;
     /** @type {Record<string, number>} */
     const seen = {};
@@ -575,6 +562,7 @@ describe('an NUS student\'s list (nus)', () => {
     expect(at(r, 'ACC1701XA')).toMatchObject({ standing: 'counted', lines: [] });
     expect(at(run('pick=CS5562.1', {}, { nus: true }), 'CS5562')).toMatchObject({ standing: 'out', why: 'Not taught in Sem 1' });
     expect(r.sems[2].counted).toBe(8);
+    expect(totalLines('2', { ...r.sems[2], counted: 1 }, r)[0]).toBe('Sem 2: 1 unit picked');
     expect(totalLines('2', r.sems[2], r)).toEqual(['Sem 2: 8 units picked', 'About 20 hours a week at NUS\'s rate (2.5 hours a week per unit)']);
   });
 

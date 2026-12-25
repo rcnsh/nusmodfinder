@@ -78,9 +78,9 @@ the subscription renewal day, not at 00:00 UTC.
   count it, but D1 bills those entries as rows written.
 
 **Live requests and other spending**
-- The live checks keep the 4 s spacing (`GAP_MS`) as a hard rule: `createPacer`
-  (`scripts/live-check.mjs`) and `paced` (`scripts/live-shortlist.mjs`) re-check the clock when a
-  timer fires and wait again, because a timer can fire a millisecond early. Each JSONL log line's
+- The live checks keep the 4 s spacing (`GAP_MS`) as a hard rule: `spacedStarts`
+  (live-check) and `oneInFlight` (live-shortlist) in `scripts/live-site.mjs` re-check the clock when
+  a timer fires and wait again, because a timer can fire a millisecond early. Each JSONL log line's
   `at` is the send time, not the answer's, so the log itself shows the spacing. The live check
   queues the API requests the page waits on before its files, so none waits past the page's 10 s
   fetch timeout.

@@ -1,6 +1,6 @@
 // @ts-check
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,19 +9,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONFIG = join(ROOT, 'test/wrangler.test.jsonc');
 const WRANGLER = join(ROOT, 'node_modules/.bin/wrangler');
 const QUERY_FILE = join(ROOT, 'test/fixtures/schema-query.sql');
-const REMOTE_SNAPSHOT = join(ROOT, 'test/fixtures/remote-schema.json');
-const OLD_RECIPE_COMMIT = '9d48532';
-const OLD_RECIPE_FILES = [
-  'schema.sql',
-  'migrations/0002_fts.sql',
-  'migrations/0003_ng.sql',
-  'migrations/0004_meta.sql',
-  'migrations/0005_rank.sql',
-];
 const DB = 'nusmods';
 const MIGRATIONS_DIR = join(ROOT, 'migrations');
 const EXPECTED_SNAPSHOT = join(ROOT, 'test/fixtures/schema-full.json');
-const REMOTE_MIGRATIONS = ['0001_init.sql', '0002_fts.sql', '0003_ng.sql', '0004_meta.sql', '0005_rank.sql'];
 
 const INTERNAL_RE = /^(_cf_|d1_|sqlite_)/;
 
@@ -33,12 +23,11 @@ const INDEX_XINFO_SQL =
 
 /**
  * @param {string[]} args
- * @param {string} [config]
  * @returns {string}
  */
-function wrangler(args, config = CONFIG) {
+function wrangler(args) {
   if (!args.includes('--local')) throw new Error(`refusing to run wrangler without --local: ${args.join(' ')}`);
-  const res = spawnSync(WRANGLER, [...args, '-c', config], {
+  const res = spawnSync(WRANGLER, [...args, '-c', CONFIG], {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: 'true' },
@@ -144,39 +133,18 @@ export function diffRows(label, expected, actual) {
   return lines;
 }
 
-/**
- * @param {string} tmp
- * @param {string[]} files
- * @returns {Promise<string>}
- */
-async function partialConfig(tmp, files) {
-  const dir = join(tmp, 'migrations-subset');
-  await mkdir(dir);
-  for (const f of files) await writeFile(join(dir, f), await readFile(join(MIGRATIONS_DIR, f)));
-  const text = (await readFile(CONFIG, 'utf8'))
-    .replace('"main": "../src/index.js"', JSON.stringify({ main: join(ROOT, 'src/index.js') }).slice(1, -1))
-    .replace('"migrations_dir": "../migrations"', JSON.stringify({ migrations_dir: dir }).slice(1, -1));
-  if (!text.includes(dir)) throw new Error('could not point the partial config at the migration subset');
-  const path = join(tmp, 'wrangler.subset.jsonc');
-  await writeFile(path, text);
-  return path;
-}
-
-/**
- * @param {string} persistTo
- * @param {string} [config]
- */
-function applyMigrations(persistTo, config) {
-  wrangler(['d1', 'migrations', 'apply', DB, '--local', '--persist-to', persistTo], config);
-  return queryRows(persistTo, 'SELECT name FROM d1_migrations ORDER BY id').map((r) => String(r.name));
+/** @param {string} persistTo */
+function applyMigrations(persistTo) {
+  wrangler(['d1', 'migrations', 'apply', DB, '--local', '--persist-to', persistTo]);
+  return query(persistTo, { command: 'SELECT name FROM d1_migrations ORDER BY id' }).map((r) => String(r.name));
 }
 
 /** @param {string} persistTo */
 function snapshot(persistTo) {
   return {
-    pragma: normalisePragmaRows(queryFile(persistTo, QUERY_FILE)),
-    master: normaliseMaster(queryRows(persistTo, MASTER_SQL)),
-    indexXinfo: normaliseIndexXinfo(queryRows(persistTo, INDEX_XINFO_SQL)),
+    pragma: normalisePragmaRows(query(persistTo, { file: QUERY_FILE })),
+    master: normaliseMaster(query(persistTo, { command: MASTER_SQL })),
+    indexXinfo: normaliseIndexXinfo(query(persistTo, { command: INDEX_XINFO_SQL })),
   };
 }
 
@@ -247,46 +215,9 @@ async function main() {
 
   const tmp = await mkdtemp(join(tmpdir(), 'vnm-schema-'));
   try {
-    const fresh = join(tmp, 'migrations');
-    const applied = applyMigrations(fresh, await partialConfig(tmp, REMOTE_MIGRATIONS));
-    console.log(`build 1 (production before 0006) applied: ${applied.join(', ')}`);
-    if (applied.join() !== REMOTE_MIGRATIONS.join()) problems.push(`build 1 applied ${applied.join(', ')}`);
-
-    const remote = normalisePragmaRows(unwrap(JSON.parse(await readFile(REMOTE_SNAPSHOT, 'utf8'))));
-    const local = normalisePragmaRows(queryFile(fresh, QUERY_FILE));
-    const remoteDiff = diffRows('remote-vs-migrations', remote, local);
-    console.log(`pragma snapshot: ${local.length} local rows vs ${remote.length} remote rows, ${remoteDiff.length} differences`);
-    problems.push(...remoteDiff);
-
-    const old = join(tmp, 'old-recipe');
-    const sqlDir = join(tmp, 'old-sql');
-    await mkdir(sqlDir);
-    for (const file of OLD_RECIPE_FILES) {
-      const body = execFileSync('git', ['show', `${OLD_RECIPE_COMMIT}:${file}`], { cwd: ROOT, encoding: 'utf8' });
-      const path = join(sqlDir, file.replaceAll('/', '_'));
-      await writeFile(path, body);
-      wrangler(['d1', 'execute', DB, '--local', '--persist-to', old, '--file', path]);
-    }
-
-    const masterDiff = diffRows(
-      'old-recipe-vs-migrations sqlite_master',
-      normaliseMaster(queryRows(old, MASTER_SQL)),
-      normaliseMaster(queryRows(fresh, MASTER_SQL)),
-    );
-    const xinfoDiff = diffRows(
-      'old-recipe-vs-migrations index_xinfo',
-      normaliseIndexXinfo(queryRows(old, INDEX_XINFO_SQL)),
-      normaliseIndexXinfo(queryRows(fresh, INDEX_XINFO_SQL)),
-    );
-    const masterCount = normaliseMaster(queryRows(fresh, MASTER_SQL)).length;
-    const xinfoCount = normaliseIndexXinfo(queryRows(fresh, INDEX_XINFO_SQL)).length;
-    console.log(`sqlite_master: ${masterCount} objects, ${masterDiff.length} differences`);
-    console.log(`index_xinfo: ${xinfoCount} rows, ${xinfoDiff.length} differences`);
-    problems.push(...masterDiff, ...xinfoDiff);
-
     const full = join(tmp, 'full');
     const all = applyMigrations(full);
-    console.log(`build 3 (full chain) applied: ${all.join(', ')}`);
+    console.log(`full chain applied: ${all.join(', ')}`);
     const actual = snapshot(full);
     if (update) {
       await writeFile(EXPECTED_SNAPSHOT, `${JSON.stringify(actual, null, 2)}\n`);
@@ -311,22 +242,6 @@ async function main() {
     process.exit(1);
   }
   console.log('schema rebuild check passed');
-}
-
-/**
- * @param {string} persistTo
- * @param {string} command
- */
-function queryRows(persistTo, command) {
-  return query(persistTo, { command });
-}
-
-/**
- * @param {string} persistTo
- * @param {string} file
- */
-function queryFile(persistTo, file) {
-  return query(persistTo, { file });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

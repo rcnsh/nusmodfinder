@@ -22,7 +22,6 @@ describe('the query suite (test/query-suite/queries.json)', () => {
     const counts = {};
     for (const it of items) counts[it.row] = (counts[it.row] ?? 0) + 1;
     expect(counts).toEqual(ROW_COUNTS);
-    expect(Object.values(ROW_COUNTS).reduce((a, b) => a + b, 0)).toBe(90);
   });
 
   it('gives every item a unique id, a text, a rule with parameters, a topK and an interpreted object', () => {
@@ -101,10 +100,6 @@ describe('the query suite (test/query-suite/queries.json)', () => {
       for (const d of dev) if (d.id !== source && nearDuplicate(s.text, d.text)) hits.push(`${s.id} ${s.field} ~ ${d.id}`);
     }
     expect(hits).toEqual([]);
-    for (const id of Object.keys(ALLOWED_DEV)) {
-      const d = dev.find((x) => x.id === id);
-      expect(items.filter((x) => x.text === d?.text), id).toHaveLength(1);
-    }
   });
 
   it('is the pinned file, byte for byte', () => {

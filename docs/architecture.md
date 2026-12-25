@@ -222,7 +222,8 @@ Worker's own lines, for 7 days on Workers Paid (Cloudflare's Workers Logs docs; 
 to Observability pricing on 2026-12-01, and the note promises nothing past today's retention).
 Workers Logs keep every event (`head_sampling_rate` unset). Cloudflare's zone analytics keep
 sampled request records, the page's own `/?q=…` included, which the Worker can't turn off. The
-page keeps the year of study and the last edited shortlist in `localStorage` and sets no cookies.
+page keeps the NUS or exchange answer, the year of study and the last edited shortlist in
+`localStorage` and sets no cookies.
 A change to any of these changes the note in the same PR.
 
 ## Known limitations

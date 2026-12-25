@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { body, settled } from './support.mjs';
+import { SL_FULL_YEAR, SL_VIEW, body, settled } from './support.mjs';
 
 /**
  * @param {import('@playwright/test').Locator} locator
@@ -12,13 +12,9 @@ async function snapshot(locator, name) {
   const file = fileURLToPath(new URL(`./aria.spec.js-snapshots/${name}`, import.meta.url));
   const tree = await locator.ariaSnapshot();
   if (process.env.VNM_ARIA_UPDATE) writeFileSync(file, `${tree}\n`);
-  const committed = readFileSync(file, 'utf8').trimEnd();
-  expect(tree, `${name}, exactly`).toBe(committed);
-  await expect(locator).toMatchAriaSnapshot(committed);
+  expect(tree, `${name}, exactly`).toBe(readFileSync(file, 'utf8').trimEnd());
+  return tree;
 }
-
-const VIEW_STATE = 'sem=1&ng=1&study=ug2&pick=CS2113.1&pick=GE2101.1&pick=PC3270.1&pick=ACC1701XA.1&alt=CS3244.1&alt=EE4407.1&view=shortlist';
-const FULL_YEAR = 'sem=2&ng=1&study=ug2&pick=CS2030.1&pick=CS3244.2&pick=GE2101.1&pick=HY1101E&pick=ACC1701XA.1&pick=EN3264.1&pick=PS3251.2&pick=MA3220.1&pick=ST2137.2&pick=GES1034.1&pick=LSM2212.1&alt=CS2113.1&alt=CM3267.1&alt=PC3232.1&alt=GESS1007.1&alt=PC4262.1&alt=TS2239.2&view=shortlist';
 
 /** @param {import('@playwright/test').Page} page */
 const openEntry = (page) => page.locator('#results > li').filter({ has: page.locator('button[aria-expanded="true"]') });
@@ -26,10 +22,14 @@ const openEntry = (page) => page.locator('#results > li').filter({ has: page.loc
 test.describe('at 1280', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('accessibility snapshot: the first screen', async ({ page }) => {
+  test('accessibility snapshot: the first screen, the same tree on a phone', async ({ page }) => {
     await page.goto('/');
     await settled(page);
-    await snapshot(page.locator('body'), 'first-screen-1280.aria.yml');
+    const tree = await snapshot(page.locator('body'), 'first-screen.aria.yml');
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto('/');
+    await settled(page);
+    expect(await page.locator('body').ariaSnapshot(), 'at 390×664').toBe(tree);
   });
 
   test('accessibility snapshot: exchange results, Sem 1 (the header, the rail, the search and the entries)', async ({ page }) => {
@@ -76,14 +76,14 @@ test.describe('at 1280', () => {
   });
 
   test('accessibility snapshot: the shortlist view, Sem 1, 2nd year', async ({ page }) => {
-    await page.goto(`/?q=networks&${VIEW_STATE}`);
+    await page.goto(`/?q=networks&${SL_VIEW}`);
     await settled(page);
     await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
     await snapshot(page.locator('#slView'), 'shortlist-view-1280.aria.yml');
   });
 
   test('accessibility snapshot: a full-year list after a Sem change (the rail\'s button, the totals)', async ({ page }) => {
-    await page.goto(`/?q=networks&${FULL_YEAR}`);
+    await page.goto(`/?q=networks&${SL_FULL_YEAR}`);
     await settled(page);
     await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
     await snapshot(page.locator('.sl-rail'), 'shortlist-button-1280.aria.yml');
@@ -105,12 +105,6 @@ test.describe('at 1280', () => {
 
 test.describe('at 390×664', () => {
   test.use({ viewport: { width: 390, height: 664 } });
-
-  test('accessibility snapshot: the first screen on a phone', async ({ page }) => {
-    await page.goto('/');
-    await settled(page);
-    await snapshot(page.locator('body'), 'first-screen-390.aria.yml');
-  });
 
   test('accessibility snapshot: exchange results on a phone (the Filters button, no rail)', async ({ page }) => {
     await page.goto('/?q=ACC1701XB&ng=1&study=ug2&sem=1&level=1');

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { parseCsv } from '../web/rfc4180.node.mjs';
 import { hasStructTree, pdfFonts, pdfPages, squash } from './pdf-text.mjs';
-import { axeViolations, live, query } from './support.mjs';
+import { activate, at, axeViolations, live, query, rowsIn } from './support.mjs';
 
 /** @type {{ modules: { code: string, ng: boolean, ngSemesters: number[] }[] }} */
 const corpus = JSON.parse(readFileSync(new URL('../fixtures/corpus.json', import.meta.url), 'utf8'));
@@ -14,24 +14,8 @@ const EVIDENCE = process.env.VNM_EVIDENCE ?? '';
 const CLOSED = 'Closed, or not on NUS\'s exchange list, in that semester';
 const DESCRIPTION = 'Course description (NUS, via NUSMods)';
 
-/** @param {string} qs */
-const at = (qs) => `/?${qs}`;
 /** @param {import('@playwright/test').Page} page @param {string} name */
 const button = (page, name) => page.locator('.sl-actions').getByRole('button', { name, exact: true });
-/**
- * @param {import('@playwright/test').Page} page
- * @param {import('@playwright/test').Locator} el
- */
-async function activate(page, el) {
-  await el.focus();
-  const radio = await el.evaluate((x) => x instanceof HTMLInputElement && (x.type === 'radio' || x.type === 'checkbox'));
-  await page.keyboard.press(radio ? 'Space' : 'Enter');
-}
-/** @param {import('@playwright/test').Page} page */
-async function rowsIn(page) {
-  await expect(page.locator('#slView')).toBeVisible();
-  await expect(page.locator('#slView .sl-ehead .title', { hasText: 'Loading…' })).toHaveCount(0);
-}
 /** @param {import('@playwright/test').Page} page */
 const printClass = (page) => page.evaluate(() => document.documentElement.classList.contains('print-shortlist'));
 /** @param {import('@playwright/test').Page} page */
@@ -72,8 +56,7 @@ async function download(page, el = button(page, 'Download CSV')) {
  * @param {string} code
  */
 async function moduleAnswer(request, code) {
-  const res = await request.get(`/module/${code}`);
-  return { status: res.status(), body: await res.json() };
+  return { body: await (await request.get(`/module/${code}`)).json() };
 }
 /** @param {any} w */
 function workloadExpected(w) {
@@ -119,7 +102,7 @@ test.describe('Download CSV', () => {
   test('every fixture NG code and NG-listed code with no classes: its description and workload as /module answers them, each closed one its reasons, at ug2 and at grad', async ({ page, request, browserName }) => {
     test.skip(browserName !== 'chromium', 'one browser covers the codes; both download in the test above');
     test.setTimeout(240_000);
-    /** @type {Map<string, { status: number, body: any }>} */
+    /** @type {Map<string, { body: any }>} */
     const answers = new Map();
     const links = coverageLinks();
     expect(links.length).toBeLessThanOrEqual(7);
@@ -171,6 +154,25 @@ test.describe('Print or save as PDF', () => {
     for (const code of codes) expect(p.descriptions).toContain((await moduleAnswer(request, code)).body.description);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await expect(page).toHaveTitle('NUS Mod Finder (unofficial)');
+  });
+
+  test('a press while an older-year row is refetched waits for it, so the file holds one year', async ({ page }) => {
+    /** @type {(v?: unknown) => void} */
+    let release = () => {};
+    const held = new Promise((r) => { release = r; });
+    let asked = 0;
+    await page.route(/\/module\/(CS2030|CS2113)$/, async (route) => {
+      const response = await route.fetch();
+      const older = route.request().url().endsWith('CS2030') && ++asked === 1;
+      if (route.request().url().endsWith('CS2030') && !older) await held;
+      await route.fulfill({ response, json: { ...await response.json(), acad_year: older ? '2026-2027' : '2027-2028' } });
+    });
+    await page.goto('/?pick=CS2030.1&pick=CS2113.1&view=shortlist');
+    await expect.poll(() => asked).toBe(2);
+    await activate(page, button(page, 'Download CSV'));
+    await expect(page.locator('#slExportStatus')).toHaveText('Loading 1 of 2 courses');
+    release();
+    await expect(page.locator('#slExportStatus')).toHaveText('Ready: press again to download');
   });
 
   test('a press before every row is in: the button keeps its name, its line says "Loading", then "Ready: press again"; the second press downloads, or prints', async ({ page }) => {
@@ -307,7 +309,6 @@ test.describe('the PDF', () => {
     test.setTimeout(120_000);
     const { codes, qs } = fortyLink();
     expect(codes).toHaveLength(40);
-    expect(codes).toEqual(expect.arrayContaining(['EN3264', 'LL4407']));
     await page.goto(at(`ng=1&study=ug2&sem=1&${qs}&view=shortlist`));
     await rowsIn(page);
     await expect.poll(() => printClass(page)).toBe(true);

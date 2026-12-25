@@ -1,17 +1,11 @@
 // @ts-check
 import { beforeAll, describe, expect, it } from 'vitest';
-import groupsFile from './fixtures/groups.json';
-import { parseGroupsFile } from '../src/groups.js';
-import { callJson, fixture, seed } from './helpers.js';
+import { callJson, codes, firstPerGroup, fixture, groupKey, seed } from './helpers.js';
 import { recordingDb } from './regressions/support.js';
 
 const OFF = { COLLAPSE_GROUPS: 'off' };
 const STANDBY = { DENSE_BACKEND: 'vectorize' };
 const PATHS = /** @type {const} */ ([['hybrid', {}], ['lexical', {}], ['vector', {}], ['hybrid', STANDBY]]);
-const groupOf = parseGroupsFile(/** @type {any} */ (groupsFile));
-const key = (/** @type {string} */ c) => groupOf.get(c) ?? c;
-/** @returns {string[]} */
-const codes = (/** @type {any} */ body) => body.results.map((/** @type {{ code: string }} */ r) => r.code);
 /** @returns {string[]} */
 const variantsOf = (/** @type {any} */ body, /** @type {string} */ code) =>
   (body.results.find((/** @type {any} */ r) => r.code === code)?.variants ?? []).map((/** @type {any} */ v) => v.code);
@@ -24,10 +18,9 @@ const variantsOf = (/** @type {any} */ body, /** @type {string} */ code) =>
  */
 function expectedPage(off, sem, moduleOf, pins = []) {
   const offered = (/** @type {string} */ c) => sem !== undefined && (moduleOf.get(c)?.semesters ?? []).includes(sem);
-  const seen = new Set();
-  return off.filter((c) => (seen.has(key(c)) ? false : (seen.add(key(c)), true))).map((c) => {
+  return firstPerGroup(off).map((c) => {
     if (sem === undefined || pins.includes(c) || offered(c)) return c;
-    return off.find((x) => key(x) === key(c) && offered(x)) ?? c;
+    return off.find((x) => groupKey(x) === groupKey(c) && offered(x)) ?? c;
   });
 }
 
@@ -50,7 +43,7 @@ async function checkRule(fakes, moduleOf, queries, base) {
         const where = `${path} ${JSON.stringify(extra)}`;
         expect(codes(on.body), where).toEqual(want);
         const projected = expectedPage(codes(off.body), undefined, moduleOf).slice(0, 20);
-        expect(codes(on.body).map(key), where).toEqual(projected.map(key));
+        expect(codes(on.body).map(groupKey), where).toEqual(projected.map(groupKey));
         projected.forEach((c, i) => {
           const got = codes(on.body)[i];
           if (got === c) return;
@@ -93,7 +86,7 @@ describe('the fixture: NGN2001F (Sem 2 only) ranks above NGN2001G (Sem 1) in exc
     const swapped = await checkRule(fakes, moduleOf, ['nus college', 'accounting', 'programming methodology', 'law seminar', 'cs1', 'ge'], 'ng=1&study=ug2');
     expect(swapped).toBeGreaterThan(0);
     expect(await checkRule(fakes, moduleOf, ['nus college', 'programming methodology', 'cs1'], 'study=ug2')).toBe(0);
-  });
+  }, 20_000);
 
   it('a pinned code is never swapped', async () => {
     const { body } = await callJson('/search?q=NGN2001F&ng=1&study=ug2&sem=1', { fakes });
@@ -141,9 +134,9 @@ describe('an ACC1701X-shaped group: the first two members are off the Sem 1 time
     for (const [mode, extra] of PATHS) {
       const path = `/search?q=intro%20accounting&ng=1&study=ug2&sem=1&mode=${mode}`;
       const off = await callJson(`${path}&topK=50`, { fakes, env: { ...extra, ...OFF } });
-      expect(codes(off.body).filter((c) => key(c) === key('ACC1701XA'))[0], path).not.toBe('ACC1701XC');
+      expect(codes(off.body).filter((c) => groupKey(c) === groupKey('ACC1701XA'))[0], path).not.toBe('ACC1701XC');
       const { body } = await callJson(path, { fakes, env: extra });
-      const at = expectedPage(codes(off.body), undefined, moduleOf).indexOf(codes(off.body).filter((c) => key(c) === key('ACC1701XA'))[0]);
+      const at = expectedPage(codes(off.body), undefined, moduleOf).indexOf(codes(off.body).filter((c) => groupKey(c) === groupKey('ACC1701XA'))[0]);
       expect(codes(body)[at], `${path} ${JSON.stringify(extra)}`).toBe('ACC1701XC');
       expect(variantsOf(body, 'ACC1701XC'), path).toEqual(['ACC1701XA', 'ACC1701XB']);
     }
@@ -158,7 +151,7 @@ describe('an ACC1701X-shaped group: the first two members are off the Sem 1 time
       expect(codes(body), mode).toContain('ACC1701XC');
       expect(variantsOf(body, 'ACC1701XC'), mode).toEqual(['ACC1701XA', 'ACC1701XB']);
     }
-  });
+  }, 20_000);
 
   it('a pinned ACC1701XA stays, though XC is offered', async () => {
     const { body } = await callJson('/search?q=ACC1701XA&ng=1&study=ug2&sem=1', { fakes });

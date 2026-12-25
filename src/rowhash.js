@@ -93,8 +93,6 @@ export async function catalogueRowHash(r) {
   return (await sha256Hex(JSON.stringify(['catalogue/1', r.code, r.title, r.description ?? null, r.acadYear]))).slice(0, 32);
 }
 
-export const FTS_COLUMNS = /** @type {const} */ (['code', 'title', 'description']);
-
 /**
  * @param {{ code: string, title: string, description: string }} m
  * @returns {Promise<string>}

@@ -26,12 +26,10 @@ export const SCHEMA_SQL = `SELECT (SELECT value FROM meta WHERE key = 'schema') 
 
 export const HASHES_SQL = `SELECT ${ROW_COLUMNS.join(', ')}, row_hash FROM modules`;
 
-export const CATALOGUE_TABLE_SQL = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'catalogue_only'";
-
 export const CATALOGUE_ROWS_SQL = 'SELECT code, title, description, acad_year, row_hash FROM catalogue_only';
 
 /** @param {{ code: string, title: string, description: string | null, acad_year: string, row_hash: string | null }} r */
-export async function verifiedCatalogueHash(r) {
+async function verifiedCatalogueHash(r) {
   const recomputed = await catalogueRowHash({ code: r.code, title: r.title, description: r.description ?? null, acadYear: r.acad_year });
   return r.row_hash === recomputed ? recomputed : null;
 }
@@ -45,16 +43,16 @@ export async function verifiedRowHash(r) {
 
 /**
  * @param {Query} query
- * @returns {Promise<{ key: string | null, drift: string[] | null, result: Awaited<ReturnType<Query>> | null }>}
+ * @returns {Promise<{ key: string, drift: string[], hashes: Record<string, string | null>, result: Awaited<ReturnType<Query>> }>}
  */
 export async function storedCatalogueKey(query) {
-  if (!(await query(CATALOGUE_TABLE_SQL)).results.length) return { key: null, drift: null, result: null };
   const result = await query(CATALOGUE_ROWS_SQL);
   const rows = /** @type {{ code: string, title: string, description: string | null, acad_year: string, row_hash: string | null }[]} */ (result.results);
   const verified = await Promise.all(rows.map((r) => verifiedCatalogueHash(r)));
   return {
     key: await catalogueKey(rows.map((r) => r.code)),
     drift: rows.filter((_, i) => verified[i] === null).map((r) => r.code).sort(),
+    hashes: Object.fromEntries(rows.map((r, i) => [r.code, verified[i]])),
     result,
   };
 }

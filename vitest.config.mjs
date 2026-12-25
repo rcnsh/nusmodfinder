@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 import {
-  cardsAlias,
+  alias,
   catalogueAliases,
   FIXTURE_BUNDLE,
   FIXTURE_CARDS,
@@ -11,10 +11,6 @@ import {
   FIXTURE_KEYWORD_INDEX,
   FIXTURE_NG_UNSCHEDULED,
   FIXTURE_VOCABULARY,
-  groupsAlias,
-  keywordIndexAlias,
-  ngUnscheduledAlias,
-  vocabularyAlias,
   workerdPlugin,
 } from './vitest.shared.mjs';
 
@@ -25,7 +21,7 @@ export default defineConfig(async () => {
       projects: [
         {
           plugins: [workerd()],
-          resolve: { alias: [{ find: 'vectors-bundle', replacement: FIXTURE_BUNDLE }, vocabularyAlias(FIXTURE_VOCABULARY), groupsAlias(FIXTURE_GROUPS), cardsAlias(FIXTURE_CARDS), keywordIndexAlias(FIXTURE_KEYWORD_INDEX), ngUnscheduledAlias(FIXTURE_NG_UNSCHEDULED), ...catalogueAliases('pinned')] },
+          resolve: { alias: [{ find: 'vectors-bundle', replacement: FIXTURE_BUNDLE }, alias('vocabulary-data', FIXTURE_VOCABULARY), alias('groups-data', FIXTURE_GROUPS), alias('cards-data', FIXTURE_CARDS), alias('keyword-index-data', FIXTURE_KEYWORD_INDEX), alias('ng-unscheduled-data', FIXTURE_NG_UNSCHEDULED), ...catalogueAliases('pinned')] },
           test: {
             name: 'workers',
             include: ['test/**/!(*.node).test.js'],

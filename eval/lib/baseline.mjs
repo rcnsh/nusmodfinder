@@ -27,21 +27,17 @@ export const baselinePinFor = (gate) => (gate === 'test' ? PINNED_BASELINE : SHI
 /** @type {Map<string, Promise<string>>} */
 const trees = new Map();
 
-/**
- * @param {string} [repo]
- * @param {string} [sha]
- */
-export function pinnedTreeHash(repo = REPO, sha = PINNED_BASELINE.sha) {
-  const key = `${repo}\0${sha}`;
-  if (!trees.has(key)) trees.set(key, computeTree(repo, sha));
-  return /** @type {Promise<string>} */ (trees.get(key));
+/** @param {string} sha */
+export function pinnedTreeHash(sha) {
+  if (!trees.has(sha)) trees.set(sha, computeTree(sha));
+  return /** @type {Promise<string>} */ (trees.get(sha));
 }
 
-/** @param {string} repo @param {string} sha */
-async function computeTree(repo, sha) {
-  const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `${sha}:${p}`], { cwd: repo }).status === 0);
+/** @param {string} sha */
+async function computeTree(sha) {
+  const present = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `${sha}:${p}`], { cwd: REPO }).status === 0);
   if (!present.includes('src')) throw new BaselineError(`the pinned commit ${sha.slice(0, 7)} is not in this repository, so the baseline cannot be checked`);
-  const tar = spawnSync('git', ['archive', '--format=tar', sha, '--', ...present], { cwd: repo, maxBuffer: 1 << 30 });
+  const tar = spawnSync('git', ['archive', '--format=tar', sha, '--', ...present], { cwd: REPO, maxBuffer: 1 << 30 });
   if (tar.status !== 0) throw new BaselineError(`git archive ${sha.slice(0, 7)} failed: ${tar.stderr.toString().trim()}`);
   const dir = await mkdtemp(join(tmpdir(), 'vnm-pinned-'));
   try {
@@ -56,14 +52,12 @@ async function computeTree(repo, sha) {
 /**
  * @param {import('./metrics.mjs').RunFile} run
  * @param {Pin} pin
- * @param {{ repo?: string }} [options]
  */
-export async function assertBaselineAt(run, pin, options = {}) {
-  const repo = options.repo ?? REPO;
+export async function assertBaselineAt(run, pin) {
   const { ref, sha } = pin;
-  const what = pin === PINNED_BASELINE ? 'the test-set baseline' : pin === SHIPPED_BASELINE ? 'the shipped-ranker pin' : 'the pin';
+  const what = pin === PINNED_BASELINE ? 'the test-set baseline' : 'the shipped-ranker pin';
   const short = (/** @type {unknown} */ v) => (typeof v === 'string' ? v.slice(0, 12) : String(v));
-  const tag = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: repo, encoding: 'utf8' });
+  const tag = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: REPO, encoding: 'utf8' });
   const resolved = tag.status === 0 ? tag.stdout.trim() : null;
   if (resolved !== sha) {
     throw new BaselineError(`${ref} resolves to ${resolved ? short(resolved) : 'nothing'}, but ADR 0003 pins ${what} at ${ref} = ${sha.slice(0, 7)}; restore it before any verdict`);
@@ -81,6 +75,6 @@ export async function assertBaselineAt(run, pin, options = {}) {
   if (c.studyMap !== undefined && c.studyMap !== studyMapSha256()) {
     throw new BaselineError(`${name} used study map ${short(c.studyMap)}, not the committed eval/study-map.json (${studyMapSha256().slice(0, 12)})`);
   }
-  const want = await pinnedTreeHash(repo, sha);
+  const want = await pinnedTreeHash(sha);
   if (r.treeHash !== want) throw new BaselineError(`${name} has ranker treeHash ${short(r.treeHash)}, but the files of ${ref} hash to ${short(want)}`);
 }

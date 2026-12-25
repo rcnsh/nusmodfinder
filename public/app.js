@@ -3,7 +3,7 @@ import { createModuleClient, createSearchClient, fetchFacets, fetchSearch } from
 import { combobox, pillGroup } from './choice.js';
 import { detailError, detailLoading, renderDetail } from './detail.js';
 import { h, setChildren } from './dom.js';
-import { echoHas, hiddenCodeLine, hiddenCodeStamp } from './explain.js';
+import { filterMisses, hiddenCodeLine, hiddenCodeStamp } from './explain.js';
 import { quoteUser, semLabel } from './format.js';
 import { icon } from './icons.js';
 import { intentChipRow } from './intent-chips.js';
@@ -15,9 +15,9 @@ import { errorSentence } from './messages.js';
 import { searchAgain, searchKey, transition } from './nav.js';
 import { hiddenStamp, settlePartial, shortlistToggle, showLoading, showMessage, showResults } from './render.js';
 import { forgetList, restoreOffer, saveList } from './saved.js';
-import { answerOf, askable, exportQuestion, summary, workOut, yearLine } from './shortlist.js';
+import { answerOf, askable, exportQuestion, staleRows, summary, workOut, yearLine } from './shortlist.js';
 import { toCsv } from './csv.js';
-import { SITE_URL, buildExport, fileName } from './export.js';
+import { SITE_URL, buildExport, dateOf, fileName } from './export.js';
 import { createPrintView } from './print.js';
 import { askSentence, createShortlistView } from './shortlist-view.js';
 import { CREDITS, LEVELS, SEMESTERS, STUDIES, levelLabel, listValues, parseState, searchParams, shortlistUrl, unitsLabel, urlFor } from './state.js';
@@ -258,11 +258,8 @@ els.skip.addEventListener('click', (e) => {
  */
 function chipList(s) {
   const out = [];
-  const special = s.sem === '3' || s.sem === '4';
   if (s.ng) {
-    if (s.sem && !special) out.push({ key: 'sem', label: semLabel(s.sem), removable: true });
-    else if (!s.sem) out.push({ key: 'sem', label: 'Both semesters', removable: false });
-    else out.push({ key: 'sem', label: semLabel(s.sem), removable: true });
+    out.push({ key: 'sem', label: s.sem ? semLabel(s.sem) : 'Both semesters', removable: s.sem !== '' });
     const study = STUDIES.find((o) => o.value === s.study);
     if (study) out.push({ key: 'study', label: study.label, removable: false });
     out.push({ key: 'ng', label: 'Exchange students', removable: true });
@@ -301,9 +298,11 @@ const ANSWERS_KEPT = 50;
 const targets = { status: els.status, results: els.results };
 const moduleClient = createModuleClient();
 const modules = {
-  /** @param {string} code */
-  get: (code) => moduleClient.get(code).then((outcome) => {
-    if (outcome.kind === 'ok' && typeof outcome.body?.acad_year === 'string') rowYears.set(code.trim().toUpperCase(), outcome.body.acad_year);
+  /** @param {string} code @param {{ reload?: boolean }} [opts] */
+  get: (code, opts) => moduleClient.get(code, opts).then((outcome) => {
+    const key = code.trim().toUpperCase();
+    if (outcome.kind === 'ok' && typeof outcome.body?.acad_year === 'string') rowYears.set(key, outcome.body.acad_year);
+    else if (outcome.kind === 'error' && outcome.error.status === 404) rowYears.delete(key);
     return outcome;
   }),
 };
@@ -346,29 +345,18 @@ async function loadDetail(code, region, { quiet = false } = {}) {
   });
 }
 
-/**
- * @param {State} s
- * @returns {State}
- */
+/** @param {State} s */
 function checkFrom(s) {
-  if (!s.open || !s.from || !shown) return s;
+  if (!s.open || !s.from || !shown || current !== s) return;
   const results = Array.isArray(shown.data?.results) ? shown.data.results : [];
   const entry = results.find((/** @type {any} */ r) => String(r?.code ?? '') === s.open);
-  const others = Array.isArray(entry?.variants) ? entry.variants.map((/** @type {any} */ v) => String(v?.code ?? '')) : [];
-  if (others.includes(s.from)) return s;
-  const fixed = { ...s, from: '' };
-  if (current === s) {
-    current = fixed;
-    writer.replace(pageUrl(fixed));
-  }
-  return fixed;
+  if (Array.isArray(entry?.variants) && entry.variants.some((/** @type {any} */ v) => String(v?.code ?? '') === s.from)) return;
+  current = { ...s, from: '' };
+  writer.replace(pageUrl(current));
 }
 
-/**
- * @param {State} s
- * @param {string} [focusCode]
- */
-function syncDetail(s, focusCode = '') {
+/** @param {State} s */
+function syncDetail(s) {
   if (!shown) return;
   checkFrom(s);
   for (const [code, { button, region }] of shown.view.cards) {
@@ -382,7 +370,6 @@ function syncDetail(s, focusCode = '') {
       setChildren(region);
     }
   }
-  if (focusCode) shown.view.cards.get(focusCode)?.button.focus();
 }
 
 function announceAnswer() {
@@ -407,22 +394,12 @@ function explainHidden() {
       }));
       const verdict = hiddenCodeStamp({ sem: filters.sem === undefined ? '' : String(filters.sem), study, exchange: outcome.body.exchange });
       setChildren(stamp, hiddenStamp(verdict.text));
-      if (!verdict.switchTo || !sem || otherFilterHides(outcome.body, filters)) { setChildren(actions); return; }
+      if (!verdict.switchTo || !sem || filterMisses(outcome.body, filters).length) { setChildren(actions); return; }
       const button = h('button', { class: 'linkbtn switch-sem', attrs: { type: 'button' } }, `Switch to ${semLabel(verdict.switchTo)} to see ${code}`);
       button.addEventListener('click', () => switchSemester(verdict.switchTo, code));
       setChildren(actions, button);
     });
   }
-}
-
-/**
- * @param {any} m
- * @param {Record<string, unknown>} filters
- */
-function otherFilterHides(m, filters) {
-  return (filters.level !== undefined && !echoHas(filters.level, m.level))
-    || (filters.credits !== undefined && !echoHas(filters.credits, m.credits))
-    || (filters.faculty !== undefined && m.faculty !== filters.faculty);
 }
 
 /**
@@ -544,7 +521,7 @@ async function show(s, { fromUser = false, submitted = false } = {}) {
   }
   lastError = null;
   remember(key, outcome.body);
-  render(s, key, outcome.body);
+  render(current, key, outcome.body);
 }
 
 /**
@@ -565,8 +542,7 @@ async function act(action) {
     if (op === 'replace') writer.replace(url, data);
     else writer.push(url, data);
   } else {
-    if (op === 'replace-push') writer.replace(pageUrl({ ...current, open: '', from: '' }), null);
-    if (op === 'push' || op === 'replace-push') writer.push(url, action.type === 'open' ? { vnmDetail: true } : null);
+    if (op === 'push') writer.push(url, action.type === 'open' ? { vnmDetail: true } : null);
     else writer.replace(url, action.type === 'open' || state.view ? undefined : null);
   }
   const closing = action.type === 'close' ? current.open : '';
@@ -579,7 +555,7 @@ async function act(action) {
   if (action.type === 'closeView') {
     leaveView();
     if (shown && shown.key === (searchParams(state)?.toString() ?? '')) announceAnswer();
-    else if (searchAgain(before, state, lastError) || (!shown && lastError === 'retry')) await show(state);
+    else if (searchAgain(before, state, lastError)) await show(state);
     else announce(els.status.textContent ?? '');
     return;
   }
@@ -847,18 +823,9 @@ fetchFacets().then((f) => {
   renderShortlist();
 });
 
-/**
- * @param {RegExp} name
- * @returns {string}
- */
-const updated = (name) => {
-  const src = (sources ?? []).find((x) => name.test(String(x?.name ?? '')));
-  return typeof src?.updatedAsAt === 'string' ? src.updatedAsAt : '';
-};
-
 function renderSources() {
-  const ngDate = updated(/offered/i);
-  const rDate = updated(/restriction/i);
+  const ngDate = dateOf(sources, /offered/i);
+  const rDate = dateOf(sources, /restriction/i);
   setChildren(els.setupSources,
     h('h3', { class: 'lbl' }, 'Where the rules come from'),
     h('table', { class: 'srct' },
@@ -898,6 +865,10 @@ const rowAnswers = new Map();
 const rowWanted = new Set();
 /** @type {string[]} */
 const rowQueue = [];
+/** @type {Set<string>} */
+const rowReloaded = new Set();
+/** @type {Set<string>} */
+const rowReloading = new Set();
 let rowsActive = 0;
 const ROWS_AT_ONCE = 4;
 /** @type {{ removed: import('./list.js').Removed, where: 'card' | 'view' } | null} */
@@ -925,7 +896,7 @@ const slView = createShortlistView(els.slView, {
     if (!r.ok) return;
     const res = worked();
     const sem = res.order.find((s) => res.entries.some((w) => w.sem === s && w.faculty === which)) ?? res.order[0];
-    say(`${which === 'biz' ? 'Business' : 'Law'} courses ${on ? 'counted' : 'not counted'}: ${semLabel(sem)}, ${picked(sem)} units picked`);
+    say(`${which === 'biz' ? 'Business' : 'Law'} courses ${on ? 'counted' : 'not counted'}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked`);
   },
   askStudy: (study) => {
     els.ng.checked = true;
@@ -975,13 +946,13 @@ const slView = createShortlistView(els.slView, {
   forget: () => {
     forgetList(storage);
     renderShortlist();
-    focusHeading(slView.title);
+    focusOn(slView.title);
     say('This device no longer keeps your shortlist. The list in this page\'s link is unchanged.');
   },
 });
 
 function worked() {
-  return workOut({ list, sem: current.sem, study: current.ng ? current.study : '', answers: rowAnswers, rules: offListRules, nus: !current.ng });
+  return workOut({ list, sem: current.sem, study: current.study, answers: rowAnswers, rules: offListRules, nus: !current.ng });
 }
 /** @param {string} code */
 const entry = (code) => worked().entries.find((w) => w.code === code);
@@ -997,7 +968,8 @@ function buttonLine() {
   const sems = /** @type {('1' | '2')[]} */ (['1', '2']).filter((s) => list.pick.some((e) => e.sem === s));
   if (!list.pick.length) return `${n} backup${n === 1 ? '' : 's'}, no primary picks yet`;
   if (!sems.length) return `${list.pick.length} pick${list.pick.length === 1 ? '' : 's'}, no semester yet`;
-  return `${sems.map((s) => `${semLabel(s)}: ${picked(s)}`).join(' · ')} units picked`;
+  const one = sems.length === 1 && picked(sems[0]) === 1;
+  return `${sems.map((s) => `${semLabel(s)}: ${picked(s)}`).join(' · ')} ${one ? 'unit' : 'units'} picked`;
 }
 
 /** @param {string} text */
@@ -1007,7 +979,7 @@ function say(text) {
 }
 
 /** @param {HTMLElement} el */
-function focusHeading(el) {
+function focusOn(el) {
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: 'nearest' });
 }
@@ -1021,14 +993,27 @@ function ensureRows() {
   }
   pumpRows();
 }
+function queueStaleRows() {
+  if (rowsActive || rowQueue.length) return;
+  for (const code of staleRows(rowAnswers)) {
+    if (rowReloaded.has(code) || !hasEntry(list, code)) continue;
+    rowReloaded.add(code);
+    rowReloading.add(code);
+    rowQueue.push(code);
+  }
+}
 function pumpRows() {
+  queueStaleRows();
   while (rowsActive < ROWS_AT_ONCE && rowQueue.length) {
     const code = /** @type {string} */ (rowQueue.shift());
     rowsActive += 1;
-    modules.get(code).then((outcome) => {
+    modules.get(code, { reload: rowReloaded.has(code) }).then((outcome) => {
       rowsActive -= 1;
       rowWanted.delete(code);
-      rowAnswers.set(code, answerOf(outcome));
+      rowReloading.delete(code);
+      const answer = answerOf(outcome);
+      if (answer.kind !== 'failed' || !rowAnswers.has(code)) rowAnswers.set(code, answer);
+      queueStaleRows();
       rowSettled.get(code)?.forEach((fn) => fn());
       rowSettled.delete(code);
       if (current.view) updateAsked();
@@ -1075,9 +1060,9 @@ function renderShortlist() {
   const result = worked();
   const faculties = /** @type {('biz' | 'law')[]} */ (['biz', 'law'].filter((f) => result.entries.some((w) => w.faculty === f)));
   slView.update({
-    result, answers: rowAnswers, study: current.ng ? current.study : '', sem: current.sem,
+    result, answers: rowAnswers, study: current.study, sem: current.sem,
     lines: viewLines(), removed: undoable?.where === 'view' ? undoable.removed.entry.code : '',
-    linkField: copyField, said: copySaid, ask: asked, faculties, inv: list.inv, listDate: updated(/offered/i),
+    linkField: copyField, said: copySaid, ask: asked, faculties, inv: list.inv, listDate: dateOf(sources, /offered/i),
     exportLine: exportLine(),
   });
   renderPrint(result);
@@ -1127,7 +1112,7 @@ function restoreSaved() {
   writer.replace(pageUrl(current));
   syncView(current);
   ensureRows();
-  if (current.view) { renderShortlist(); focusHeading(slView.title); }
+  if (current.view) { renderShortlist(); focusOn(slView.title); }
   else act({ type: 'openView' });
   const n = entryCount(list);
   say(`Your last shortlist is restored: ${n} course${n === 1 ? '' : 's'}`);
@@ -1196,8 +1181,8 @@ function sayAdded(code) {
     if (editCount !== at) return;
     const loading = loadingIn(sem);
     say(how === 'in' || !loading
-      ? `${head}: ${semLabel(sem)}, ${picked(sem)} units picked so far`
-      : `${head}: ${semLabel(sem)}, ${picked(sem)} units so far, ${loading} course${loading === 1 ? '' : 's'} still loading`);
+      ? `${head}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked so far`
+      : `${head}: ${semLabel(sem)}, ${unitsLabel(picked(sem))} so far, ${loading} course${loading === 1 ? '' : 's'} still loading`);
   });
 }
 
@@ -1215,8 +1200,8 @@ function removeFromView(code) {
   const left = list[which];
   const next = left[at] ?? left[at - 1];
   const target = next ? slView.row(next.code)?.remove : entryCount(list) ? (which === 'pick' ? slView.pickHead : slView.altHead) : slView.title;
-  if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); }
-  say(`${code} removed${sem ? `: ${semLabel(sem)}, ${picked(sem)} units picked` : ''}. Undo is at the top of the list`);
+  if (target) focusOn(target);
+  say(`${code} removed${sem ? `: ${semLabel(sem)}, ${unitsLabel(picked(sem))} picked` : ''}. Undo is at the top of the list`);
 }
 
 function undoRemove() {
@@ -1227,7 +1212,7 @@ function undoRemove() {
   const code = removed.entry.code;
   const target = where === 'view' ? slView.row(code)?.remove
     : /** @type {HTMLElement | null} */ (document.querySelector(`#results button.sl-toggle[data-sl="${code}"]`)) ?? shownOpenButton();
-  if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); }
+  if (target) focusOn(target);
   say(`${code} is back on your shortlist`);
 }
 
@@ -1237,8 +1222,7 @@ function retryRow(code) {
   ensureRows();
   renderShortlist();
   const row = slView.row(code);
-  row?.up.focus({ preventScroll: true });
-  row?.up.scrollIntoView({ block: 'nearest' });
+  if (row) focusOn(row.up);
   whenSettled(code).then(() => {
     const a = rowAnswers.get(code);
     const year = worked().year;
@@ -1268,14 +1252,15 @@ function copyLink() {
   }
 }
 
-const rowsSettled = () => [...list.pick, ...list.alt].every((e) => rowAnswers.has(e.code));
-const questionOpen = () => exportQuestion({ list, study: current.ng ? current.study : '', answers: rowAnswers, nus: !current.ng }).ask;
+const rowLoaded = (/** @type {string} */ code) => rowAnswers.has(code) && !rowReloading.has(code);
+const rowsSettled = () => [...list.pick, ...list.alt].every((e) => rowLoaded(e.code));
+const questionOpen = () => exportQuestion({ list, study: current.study, answers: rowAnswers, nus: !current.ng }).ask;
 
 /** @param {import('./shortlist.js').Result} [result] */
 function exportDoc(result = worked()) {
   const l = withYear(list, rowYear());
   return buildExport({
-    result, list: l, study: current.ng ? current.study : '', sources, answers: rowAnswers, today: new Date(),
+    result, list: l, study: current.study, sources, answers: rowAnswers, today: new Date(),
     link: `${SITE_URL}${shortlistUrl(current, l, '/')}`, yearNote: yearLine(list.ay, rowYear()),
   });
 }
@@ -1293,7 +1278,7 @@ function renderPrint(result) {
 function exportLine() {
   if (!exportWaiting) return '';
   const all = [...list.pick, ...list.alt];
-  if (!rowsSettled()) return `Loading ${all.filter((e) => rowAnswers.has(e.code)).length} of ${all.length} courses`;
+  if (!rowsSettled()) return `Loading ${all.filter((e) => rowLoaded(e.code)).length} of ${all.length} courses`;
   return `Ready: press again to ${exportWaiting === 'csv' ? 'download' : 'print'}`;
 }
 function exportReady() {
@@ -1306,7 +1291,7 @@ function exportReady() {
 function exportPress(kind) {
   if (questionOpen()) {
     if (!slView.asking()) { updateAsked(); renderShortlist(); }
-    focusHeading(slView.askTitle);
+    focusOn(slView.askTitle);
     const n = (asked.year ? 2 : 0) + asked.entries.length;
     say(askSentence(n));
     return;
@@ -1360,7 +1345,7 @@ function loadPrintFonts() {
 }
 
 function updateAsked() {
-  const q = exportQuestion({ list, study: current.ng ? current.study : '', answers: rowAnswers, nus: !current.ng });
+  const q = exportQuestion({ list, study: current.study, answers: rowAnswers, nus: !current.ng });
   asked = {
     year: current.ng && (asked.year || q.year),
     entries: [...new Set([...asked.entries, ...q.entries])].filter((c) => hasEntry(list, c) && askable(rowAnswers.get(c))),
@@ -1377,7 +1362,7 @@ function enterView() {
   updateAsked();
   ensureRows();
   renderShortlist();
-  focusHeading(slView.title);
+  focusOn(slView.title);
   progressStart();
 }
 function leaveView() {
@@ -1385,11 +1370,7 @@ function leaveView() {
   shownOpenButton().focus();
 }
 function viewClosed() {
-  asked = { year: false, entries: [] };
   exportWaiting = null;
-  viewSentence = '';
-  copySaid = '';
-  copyField = '';
   progressSaid = false;
   renderShortlist();
 }
@@ -1406,7 +1387,7 @@ function closeView() {
 
 for (const b of els.slOpen) {
   b.addEventListener('click', () => {
-    if (current.view) { focusHeading(slView.title); return; }
+    if (current.view) { focusOn(slView.title); return; }
     act({ type: 'openView' });
   });
 }
@@ -1426,17 +1407,13 @@ window.addEventListener('pagehide', () => writer.flush());
 if (testHooks && typeof testHooks === 'object') {
   Object.assign(testHooks, {
     list: () => list,
-    droppedOnLoad,
     rowYear: () => rowYear(),
     edit: {
       add: (/** @type {string} */ code, /** @type {import('./list.js').Tag} */ sem = '') => editList((l) => add(l, code, sem)),
       remove: (/** @type {string} */ code) => editList((l) => remove(l, code)),
       move: (/** @type {string} */ code, /** @type {-1 | 1} */ dir) => editList((l) => move(l, code, dir)),
-      makeOther: (/** @type {string} */ code) => editList((l) => makeOther(l, code)),
       setSem: (/** @type {string} */ code, /** @type {import('./list.js').Tag} */ sem) => editList((l) => setSem(l, code, sem)),
-      setInvite: (/** @type {import('./list.js').Invite} */ which, /** @type {boolean} */ on) => editList((l) => setInvite(l, which, on)),
     },
-    loadRow: (/** @type {string} */ code) => modules.get(code),
     shortlistLink,
     restoreOffer: () => restoreOffer(list, storage),
     forget: () => forgetList(storage),

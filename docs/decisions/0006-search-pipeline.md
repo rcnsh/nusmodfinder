@@ -71,6 +71,8 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   - **Year as a level window.** `3rd year` means 3 ≤ level ≤ 4, because the judged answers to a
     "3rd year" query are level 4000 courses as well as 3000. `level 3000`, `3000 level` and `3k`
     stay exact. Several level phrases take the union.
+  - The Worker's level window is one level, with both ends set, so reading these phrases also adds
+    the union and the graduate window's open upper end to the parser and the three filters.
 - **Constraints are hard filters.** `exam=0`, `su=1`, `hoursBelow=N` and `prereq=none` filter
   exactly, as params and as phrases read from the query (*no final exam*, *S/U*, *light
   workload*). Each parsed phrase is echoed so the page can show a chip that undoes it
@@ -109,7 +111,9 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   `src/lexical.js` (SQL), `compileMask` in `src/vector-bundle.js` (the filter table, keeping the
   semantics of the Vectorize metadata filter it replaced: every given filter must hold, a null
   field never matches) and `localMatchesFilters` in `src/search.js` (the post-hydrate recheck). A
-  change to one is a change to all three. D1, not the bundle, decides membership at hydrate: a
+  change to one is a change to all three. `prereq=none` keeps a course with no prerequisite or a
+  cohort-only one in all three; `INTENT.prereq` (`src/intents.js`), `ii`, only names that reading
+  in `interpreted` and to the compliance rule. D1, not the bundle, decides membership at hydrate: a
   bundle row whose D1 row has since moved is dropped only by a filter that now fails on D1's
   values.
 - `exactSearch` keeps the top `depth` by score, ties in row order, which is code order, so exact
@@ -177,7 +181,10 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   `hiddenPins` and `notOffered`, never the ranking; only the first `MAX_PINS` offered codes pin.
   `public/explain.js` `unpinnedLine` explains codes past the limit only when the pin list is full,
   because the page's `typedCodes` can't check prefixes against the catalogue and would otherwise
-  name code-shaped words that aren't courses.
+  name code-shaped words that aren't courses. `typedCodes` skips the ones it can know: words and
+  date words that are no prefix ("in 2026", "AY2026"), and, as `joinCodes` does, "an", "is", "it"
+  and "me" before a spaced number unless they are the whole query. `test/web/explain.node.test.js`
+  fails if a prefix in `data/prefixes.json` joins the skipped words.
 - `parseWithCorpus` (`src/search.js`) answers "offered" from the bundle's code list, then from D1
   for any code the bundle lacks: between a D1-only ingest and the deploy that bundles its vectors,
   a new module is in D1 but not the bundle and must still pin. When the bundle doesn't parse,
@@ -210,8 +217,8 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   code points, emoji included, are token characters, combining diacritics it can strip (U+0308 in
   a decomposed "naïve") are token characters, and every other mark separates. Lone surrogates
   can't be stored as UTF-8, so they are listed as separators. The ranges are built with `RegExp`
-  rather than a literal class because they start and end on combining marks. `--check` fails on a
-  stale table.
+  rather than a literal class because they start and end on combining marks. `test/fts-tokenizer.node.test.js`
+  fails on a stale table.
 - `src/porter.js` ports FTS5's porter stemmer rule for rule over UTF-8 bytes, keeping SQLite's
   departures from Porter's paper (y as a vowel after a consonant, bli→ble and logi→log, the first
   matching suffix decides even when its condition fails, tokens under 3 or over 64 bytes

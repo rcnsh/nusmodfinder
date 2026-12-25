@@ -1,17 +1,13 @@
 // @ts-check
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bitOf } from '../src/ng-bit.js';
+import { bitOf, STUDIES } from '../src/ng-bit.js';
 import { exchangeAt } from '../src/ng-reasons.js';
 import { oracleShown } from './oracle/oracle.mjs';
 import reviewsFile from '../data/reviews.json';
-import { callJson, fixture, seed } from './helpers.js';
+import { callJson, codes, fixture, seed } from './helpers.js';
 
 const moduleOf = new Map(fixture.modules.map((m) => [m.code, m]));
-/** @type {import('../src/ng-bit.js').Study[]} */
-const STUDIES = ['ug1', 'ug2', 'ug3', 'ug4', 'grad'];
-/** @returns {string[]} */
-const codes = (/** @type {any} */ body) => body.results.map((/** @type {{ code: string }} */ r) => r.code);
 /** @param {string} code */
 const mod = (code) => /** @type {NormalisedModule} */ (moduleOf.get(code));
 

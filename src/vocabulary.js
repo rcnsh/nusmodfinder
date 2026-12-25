@@ -67,7 +67,7 @@ export function parseVocabulary(file) {
  * @param {string[]} xs
  * @param {string} x
  */
-function lowerBound(xs, x) {
+export function lowerBound(xs, x) {
   let lo = 0;
   let hi = xs.length;
   while (lo < hi) {

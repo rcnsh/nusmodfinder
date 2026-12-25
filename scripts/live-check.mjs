@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from '@playwright/test';
 import { hiddenCodeLine, hiddenCodeStamp, partialCodeLine } from '../public/explain.js';
@@ -10,125 +9,10 @@ import { semLabel } from '../public/format.js';
 import { readDetail, detailExpected, detailProblems } from '../test/ui/detail-fields.mjs';
 import { axeViolations } from '../test/ui/support.mjs';
 import { CLOSED_KINDS, GAP_MS, drawDetails, drawHidden, loadModules, parseArgs, rng } from './live-check-plan.mjs';
+import { PAGE_TIMEOUT_MS, UA, createRecorder, createSite, firstLine } from './live-site.mjs';
 import { recordedLiveRun } from './run-record.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const UA = devices['Desktop Chrome'].userAgent;
-const PAGE_TIMEOUT_MS = 180_000;
-
-function createPacer() {
-  /** @type {{ api: ((at: number) => void)[], asset: ((at: number) => void)[] }} */
-  const waiting = { api: [], asset: [] };
-  let last = 0;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let timer = null;
-  const pump = () => {
-    if (timer || (!waiting.api.length && !waiting.asset.length)) return;
-    timer = setTimeout(() => {
-      timer = null;
-      if (Date.now() - last >= GAP_MS) {
-        const next = waiting.api.shift() ?? waiting.asset.shift();
-        if (next) { last = Date.now(); next(last); }
-      }
-      pump();
-    }, Math.max(0, last + GAP_MS - Date.now()));
-  };
-  /**
-   * @param {'api' | 'asset'} kind
-   * @returns {Promise<number>}
-   */
-  return (kind) => new Promise((resolve) => { waiting[kind].push(resolve); pump(); });
-}
-
-/** @param {string} path */
-const isApi = (path) => path === '/search' || path === '/facets' || path === '/health' || path.startsWith('/module/') || path.startsWith('/admin');
-
-/** @param {{ url: string, log: string, onSend?: (path: string) => void }} opts */
-function createSite(opts) {
-  const slot = createPacer();
-  /** @type {Map<string, { status: number, headers: Record<string, string>, body: Buffer }>} */
-  const memory = new Map();
-  let n = 0;
-  let sent = 0;
-  mkdirSync(dirname(opts.log), { recursive: true });
-  /** @param {Record<string, unknown>} row */
-  const log = (row) => appendFileSync(opts.log, `${JSON.stringify({ n: ++n, at: new Date().toISOString(), ...row })}\n`);
-
-  /**
-   * @param {string} pathAndQuery
-   * @param {{ check: string, engine: string, send: () => Promise<{ status: number, headers: Record<string, string>, body: Buffer }>, keep?: boolean }} how
-   */
-  async function get(pathAndQuery, { check, engine, send, keep = true }) {
-    const path = new URL(pathAndQuery, opts.url).pathname;
-    const remembered = memory.get(pathAndQuery);
-    if (remembered) {
-      log({ check, engine, path: pathAndQuery, source: 'memory', status: remembered.status });
-      return remembered;
-    }
-    for (let attempt = 1; ; attempt++) {
-      const started = await slot(isApi(path) ? 'api' : 'asset');
-      sent++;
-      opts.onSend?.(path);
-      let res;
-      try {
-        res = await send();
-      } catch (err) {
-        log({ at: new Date(started).toISOString(), check, engine, path: pathAndQuery, source: 'network', status: null, ms: Date.now() - started, error: String(/** @type {Error} */ (err).message).split('\n')[0], attempt });
-        throw err;
-      }
-      log({
-        at: new Date(started).toISOString(), check, engine, path: pathAndQuery, source: 'network', status: res.status, ms: Date.now() - started,
-        cache: res.headers['cf-cache-status'] ?? null, version: res.headers['x-app-version'] ?? null, attempt,
-      });
-      if (res.status === 429 && attempt < 3) {
-        const after = Number(res.headers['retry-after']);
-        await new Promise((r) => setTimeout(r, Math.max(GAP_MS, Number.isFinite(after) ? after * 1000 : 0)));
-        continue;
-      }
-      if (keep && res.status === 200) memory.set(pathAndQuery, res);
-      return res;
-    }
-  }
-
-  return {
-    get, log, memory,
-    /** @returns {number} */
-    sent: () => sent,
-    /**
-     * @param {import('@playwright/test').BrowserContext} context
-     * @param {string} engine
-     * @param {() => string} check
-     */
-    async route(context, engine, check) {
-      await context.route('**/*', async (route) => {
-        const req = route.request();
-        const u = new URL(req.url());
-        if (u.origin !== opts.url || req.method() !== 'GET') {
-          log({ check: check(), engine, path: req.url(), source: 'refused', method: req.method() });
-          await route.abort('blockedbyclient');
-          return;
-        }
-        let res;
-        try {
-          res = await get(u.pathname + u.search, {
-            check: check(), engine,
-            send: async () => {
-              const r = await route.fetch({ maxRedirects: 0 });
-              return { status: r.status(), headers: r.headers(), body: await r.body() };
-            },
-          });
-        } catch {
-          await route.abort('failed').catch(() => {});
-          return;
-        }
-        await route.fulfill({ status: res.status, headers: res.headers, body: res.body }).catch(() => {});
-      });
-    },
-  };
-}
-
-/** @typedef {{ check: string, pass: boolean, detail: string }} Outcome */
-
 /**
  * @param {import('@playwright/test').Page} page
  * @param {number} stamps
@@ -158,7 +42,7 @@ async function foldProblems(page, stamps) {
 
 /**
  * @param {ReturnType<typeof parseArgs> & { onSend?: (path: string) => void }} opts
- * @returns {Promise<Outcome[]>}
+ * @returns {Promise<import('./live-site.mjs').Outcome[]>}
  */
 async function run(opts) {
   const modules = await loadModules(opts.corpus);
@@ -171,14 +55,7 @@ async function run(opts) {
   if (opts.dryRun) return [];
 
   const site = createSite(opts);
-  /** @type {Outcome[]} */
-  const out = [];
-  /** @param {string} check @param {string[]} problems @param {string} [ok] */
-  const record = (check, problems, ok = 'ok') => {
-    const o = { check, pass: problems.length === 0, detail: problems.length ? problems.join('; ') : ok };
-    out.push(o);
-    console.log(`${o.pass ? 'PASS' : 'FAIL'}  ${check}: ${o.detail}`);
-  };
+  const { out, record } = createRecorder();
   let now = 'start';
 
   try {
@@ -188,16 +65,10 @@ async function run(opts) {
       /** @type {any} */
       let h = null;
       try {
-        const res = await site.get('/health', {
-          check: now, engine: 'node', keep: false,
-          send: async () => {
-            const x = await fetch(`${opts.url}/health`, { headers: { 'user-agent': UA } });
-            return { status: x.status, headers: Object.fromEntries(x.headers), body: Buffer.from(await x.arrayBuffer()) };
-          },
-        });
+        const res = await site.fetch('/health', now);
         try { h = JSON.parse(res.body.toString('utf8')); } catch { problems.push(`not JSON (HTTP ${res.status})`); }
       } catch (err) {
-        problems.push(`no answer: ${String(/** @type {Error} */ (err).message).split('\n')[0]}`);
+        problems.push(`no answer: ${firstLine(err)}`);
       }
       if (h) {
         const dataVersion = JSON.parse(readFileSync(`${ROOT}src/data-version.json`, 'utf8')).version;
@@ -248,7 +119,7 @@ async function run(opts) {
           await page.goto(`${opts.url}/?q=${encodeURIComponent(m.code)}&open=${encodeURIComponent(m.code)}`);
           problems = detailProblems(await readDetail(page, m.code, PAGE_TIMEOUT_MS), detailExpected(m));
         } catch (err) {
-          problems = [String(/** @type {Error} */ (err).message).split('\n')[0]];
+          problems = [firstLine(err)];
         }
         record(`detail ${m.code} (${stratum})`, problems, 'every field');
       }
@@ -278,7 +149,7 @@ async function run(opts) {
           if (got.button !== wantButton) problems.push(`switch ${JSON.stringify(got.button)}, expected ${JSON.stringify(wantButton)}`);
           if (await page.locator(`#results [data-code="${c.m.code}"], #results [data-variant="${c.m.code}"]`).count()) problems.push('shown as a result');
         } catch (err) {
-          problems.push(String(/** @type {Error} */ (err).message).split('\n')[0]);
+          problems.push(firstLine(err));
         }
         record(`hidden code ${c.m.code} (${c.kind}; Sem ${c.sem}, ${c.study})`, problems, 'its own reasons, stamp and switch');
       }
@@ -300,7 +171,7 @@ async function run(opts) {
           if (got.button !== wantButton) problems.push(`button ${JSON.stringify(got.button)}, expected ${JSON.stringify(wantButton)}`);
           if (got.cards) problems.push(`${got.cards} results shown`);
         } catch (err) {
-          problems.push(String(/** @type {Error} */ (err).message).split('\n')[0]);
+          problems.push(firstLine(err));
         }
         record(`partial code ${p.prefix} (Sem ${p.sem}, ${p.study})`, problems, 'the line and the button');
       } else {
@@ -326,7 +197,7 @@ async function run(opts) {
               await p.goto(`${opts.url}${path}`);
               problems = await foldProblems(p, stamps);
             } catch (err) {
-              problems = [String(/** @type {Error} */ (err).message).split('\n')[0]];
+              problems = [firstLine(err)];
             }
             record(`fold, ${engine}: ACC1701XB, ${label}`, problems, 'the header, the bar and the first entry in view');
           }
@@ -339,11 +210,11 @@ async function run(opts) {
       await browser.close();
     }
   } catch (err) {
-    record(`the run (stopped at ${now})`, [String(/** @type {Error} */ (err).message).split('\n')[0]]);
+    record(`the run (stopped at ${now})`, [firstLine(err)]);
   }
   const failed = out.filter((o) => !o.pass).length;
-  site.log({ check: 'summary', url: opts.url, corpus: opts.corpus, seed: opts.seed, sent: site.sent(), pass: out.length - failed, fail: failed, failures: out.filter((o) => !o.pass) });
-  console.log(`\nlive-check: ${out.length - failed} of ${out.length} checks pass, ${failed} fail; ${site.sent()} requests sent, at least ${GAP_MS / 1000} s apart; log ${opts.log}`);
+  site.log({ check: 'summary', url: opts.url, corpus: opts.corpus, seed: opts.seed, sent: site.network.length, pass: out.length - failed, fail: failed, failures: out.filter((o) => !o.pass) });
+  console.log(`\nlive-check: ${out.length - failed} of ${out.length} checks pass, ${failed} fail; ${site.network.length} requests sent, at least ${GAP_MS / 1000} s apart; log ${opts.log}`);
   return out;
 }
 

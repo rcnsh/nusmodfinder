@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { COHORT_ONLY, isCohortOnly } from '../eval/query-rules/cohort-only.mjs';
 import { isCohortOnly as workerCohortOnly } from '../src/cohort-only.js';
 import { normalise } from '../scripts/lib.mjs';
-import { NORMALISER_VERSION, ROW_COLUMNS, boundTuple, fieldsFromRow, rowHash } from '../src/rowhash.js';
+import { NORMALISER_VERSION, ROW_COLUMNS, boundTuple, rowHash } from '../src/rowhash.js';
 import { BUNDLE_SCHEMA, decodeFilterRow, encodeBundle, parseBundle } from '../src/vector-bundle.js';
 
 const COHORT = 'If undertaking an Undergraduate DegreeTHENmust be in one of the cohorts from 2017 inclusive';
@@ -57,13 +57,6 @@ describe('row_hash and the bound tuple', () => {
     expect(NORMALISER_VERSION).toBe(2);
     expect(ROW_COLUMNS).toEqual(expect.arrayContaining(['exam_semesters', 'su', 'grading_basis', 'workload_hours', 'prereq_none', 'prereq_cohort_only']));
     expect(boundTuple(norm()).length).toBe(ROW_COLUMNS.length);
-  });
-
-  it('a stored row reads back to the fields it was written from, so verify recomputes the same row_hash', async () => {
-    const m = norm({ prerequisite: undefined, workload: [0, 0, 0, 0, 0] });
-    const tuple = boundTuple(m);
-    const row = /** @type {any} */ (Object.fromEntries(ROW_COLUMNS.map((c, i) => [c, tuple[i]])));
-    expect(await rowHash(fieldsFromRow(row))).toBe(await rowHash(m));
   });
 
   it('each intent field changes the row hash', async () => {

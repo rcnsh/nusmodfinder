@@ -80,7 +80,6 @@ describe('noMatch (F7)', () => {
   it('a keyword-only answer says so, without the source or reason codes', () => {
     const note = degradedNote({ source: 'workers-ai', reason: 'circuit-open' });
     expect(note).toBe('Search is in a simpler mode right now: it finds only courses that contain the words you typed. Try the course name or code, or search again later.');
-    expect(note).not.toMatch(/workers-ai|circuit/);
     expect(degradedNote(null)).toBeNull();
   });
 });

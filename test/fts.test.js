@@ -146,8 +146,4 @@ describe('0006 external-content FTS', () => {
     const sums = await env.DB.prepare('SELECT sum(sem1) + sum(sem2) + sum(sem3) + sum(sem4) AS s FROM modules').first('s');
     expect(sums).toBe(fixture.modules.reduce((a, m) => a + m.semesters.length, 0));
   });
-
-  it('records schema 6 in meta', async () => {
-    expect(await env.DB.prepare("SELECT value FROM meta WHERE key = 'schema'").first('value')).toBe('6');
-  });
 });

@@ -1,5 +1,5 @@
 // @ts-check
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO } from '../../eval/lib/sets.mjs';
@@ -24,12 +24,8 @@ describe('the query-rule lists', () => {
     for (const f of files) expect(readJson(join(RULES, f)).schema, f).toMatch(/^vnm-p6-/);
   });
 
-  it('stopwords: current is src/fts-query.js\'s list, and v2 is current plus the catalogue words', () => {
+  it('stopwords: v2 is current plus the catalogue words', () => {
     const s = readJson(join(RULES, 'stopwords.json'));
-    const src = readFileSync(join(REPO, 'src/fts-query.js'), 'utf8');
-    const m = src.match(/const STOPWORDS = new Set\(\[([^\]]+)\]\)/);
-    const shipped = [...(/** @type {RegExpMatchArray} */ (m)[1].matchAll(/'([^']+)'/g))].map((x) => x[1]);
-    expect(s.current).toEqual(shipped);
     expect(s.v2Additions).toEqual(['class', 'course', 'courses', 'module', 'modules', 'nus', 'something', 'teach']);
     expect(s.v2).toEqual([...new Set([...s.current, ...s.v2Additions])].sort());
     for (const w of s.notStopwords) expect(s.v2).not.toContain(w);
@@ -44,15 +40,15 @@ describe('the query-rule lists', () => {
     expect(c.list.filter((/** @type {string} */ p) => pillars.includes(p))).toEqual([]);
   });
 
-  it('collision review: its additions are on the list with the same reason, and nothing it keeps off is', () => {
+  it('collision review: its additions are on the list, and nothing it keeps off is', () => {
     const c = readJson(join(RULES, 'collision-list.json'));
     const r = readJson(join(RULES, 'collision-review.json'));
-    for (const [p, why] of Object.entries(r.added)) expect(c.added[p], p).toBe(why);
+    for (const p of r.added) expect(c.added, p).toHaveProperty(p);
     const off = [...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)];
-    expect(new Set([...Object.keys(r.added), ...off]).size, 'groups are disjoint').toBe(Object.keys(r.added).length + off.length);
+    expect(new Set([...r.added, ...off]).size, 'groups are disjoint').toBe(r.added.length + off.length);
     for (const p of off) expect(c.list, p).not.toContain(p);
-    expect(r.counts).toEqual({ reviewed: Object.keys(r.added).length + off.length, added: Object.keys(r.added).length, keptOff: Object.keys(r.keptOff).length, dictionaryHitKeptOff: Object.keys(r.dictionaryHitKeptOff).length });
-    for (const p of r.source.dictionaryHitsAdded) expect(r.added, p).toHaveProperty(p);
+    expect(r.counts).toEqual({ reviewed: r.added.length + off.length, added: r.added.length, keptOff: Object.keys(r.keptOff).length, dictionaryHitKeptOff: Object.keys(r.dictionaryHitKeptOff).length });
+    for (const p of r.source.dictionaryHitsAdded) expect(r.added).toContain(p);
   });
 
   it('GE table: every pillar maps into the ten pillar prefixes, and every prefix has a pillar', () => {

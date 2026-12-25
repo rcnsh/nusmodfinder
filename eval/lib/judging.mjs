@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { CODE_RULE, applyCodeRule } from './code-rule.mjs';
 import { CorpusMismatchError, QrelsError } from './errors.mjs';
 import { K, gradeOf, scoreRun, semesterName, violationReason } from './metrics.mjs';
-import { mean, rng } from './stats.mjs';
+import { mean, rng, shuffle } from './stats.mjs';
 
 export const STATE_SCHEMA = 'vnm-eval-judging/1';
 export const QRELS_SCHEMA = 'vnm-eval-qrels/1';
@@ -22,7 +22,7 @@ export const DEFAULT_CALIBRATION_N = 150;
  * @typedef {{
  *   code: string, title: string, level: number | null, credits: number | null, semesters: number[],
  *   ng: boolean, ngSemesters: number[], faculty: string | null, department: string | null,
- *   description: string | null, prerequisite?: string | null,
+ *   description: string | null,
  * }} Candidate
  * @typedef {{
  *   id: string, text: string, narrative: unknown, filters: Record<string, unknown>,
@@ -51,20 +51,6 @@ export const splitKey = (key) => /** @type {[string, string]} */ (key.split('\t'
  */
 export function deriveSeed(seed, ...parts) {
   return createHash('sha256').update([seed, ...parts].join('|')).digest().readUInt32BE(0);
-}
-
-/**
- * @template T
- * @param {T[]} xs
- * @param {() => number} rand
- */
-export function shuffle(xs, rand) {
-  const out = [...xs];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 /**
@@ -113,17 +99,7 @@ export function poolCandidate(m) {
   return {
     code: m.code, title: m.title, level: m.level ?? null, credits: m.credits ?? null, semesters: m.semesters ?? [],
     ng: m.ng === true || (m.ngSemesters ?? []).length > 0, ngSemesters: m.ngSemesters ?? [],
-    faculty: m.faculty ?? null, department: m.department ?? null, description: m.description ?? null, prerequisite: m.prerequisite ?? null,
-  };
-}
-
-/** @param {any} c */
-export function judgeView(c) {
-  const ngSemesters = c.ngSemesters ?? [];
-  return {
-    code: String(c.code), title: c.title ?? '', level: c.level ?? null, credits: c.credits ?? c.units ?? null,
-    semesters: c.semesters ?? [], ng: c.ng === true || ngSemesters.length > 0, ngSemesters,
-    faculty: c.faculty ?? null, department: c.department ?? null, description: c.description ?? null,
+    faculty: m.faculty ?? null, department: m.department ?? null, description: m.description ?? null,
   };
 }
 
@@ -137,9 +113,8 @@ export function preGrade(pool) {
     const constraints = /** @type {import('./metrics.mjs').Constraints} */ (q.constraints ?? q.filters ?? {});
     toJudge[q.id] = [];
     for (const c of q.candidates) {
-      const v = judgeView(c);
-      const reason = violationReason({ level: v.level, semesters: v.semesters, ng: v.ng, ngSemesters: v.ngSemesters, credits: v.credits, faculty: v.faculty }, constraints);
-      if (reason) rule[pairKey(q.id, v.code)] = { grade: 0, rationale: `hard constraint: ${reason}` };
+      const reason = violationReason(c, constraints);
+      if (reason) rule[pairKey(q.id, c.code)] = { grade: 0, rationale: `hard constraint: ${reason}` };
       else toJudge[q.id].push(c);
     }
   }
@@ -178,13 +153,13 @@ export function buildRound(o) {
   for (const q of o.pool.queries) if (!byId.has(q.id)) throw new Error(`the pool has a query that is not in the ${o.set} query set; re-pool from current runs`);
   const { rule, toJudge } = preGrade(o.pool);
 
-  /** @type {Record<string, ReturnType<typeof judgeView>>} */
+  /** @type {Record<string, Candidate>} */
   const modules = {};
   /** @type {Record<string, { shapes: string[], candidates: string[] }>} */
   const queries = {};
   for (const q of o.pool.queries) {
     queries[q.id] = { shapes: byId.get(q.id)?.shapes ?? [], candidates: q.candidates.map((c) => String(c.code)) };
-    for (const c of q.candidates) modules[c.code] = judgeView(c);
+    for (const c of q.candidates) modules[c.code] = c;
   }
   /** @type {Record<string, { grade: number }>} */
   const drift = {};
@@ -195,7 +170,7 @@ export function buildRound(o) {
     const key = pairKey(d.queryId, d.code);
     if (rule[key] || toJudge[d.queryId]?.some((c) => c.code === d.code)) continue;
     drift[key] = { grade: d.grade };
-    modules[d.code] ??= judgeView(d.candidate);
+    modules[d.code] ??= d.candidate;
     queries[d.queryId] ??= { shapes: byId.get(d.queryId)?.shapes ?? [], candidates: [] };
     driftByQuery.set(d.queryId, [...(driftByQuery.get(d.queryId) ?? []), d.code]);
   }
@@ -344,7 +319,7 @@ export function constraintText(c) {
 /** @param {number[]} sems */
 const semList = (sems) => (sems.length ? sems.map((s) => semesterName(s)).join(', ') : 'none');
 
-/** @param {ReturnType<typeof judgeView>} m */
+/** @param {Candidate} m */
 function candidateLines(m) {
   return [
     `- Code: ${m.code}`,
@@ -359,11 +334,10 @@ function candidateLines(m) {
 }
 
 /**
- * @param {Round} round
  * @param {EvalQuery} q
  * @param {string} heading
  */
-function queryHeader(round, q, heading) {
+function queryHeader(q, heading) {
   return [
     `## ${heading}`,
     '',
@@ -413,7 +387,7 @@ export function renderJudgePacket(round, slot, batchId, o) {
   ];
   for (const s of batch.sections) {
     const q = /** @type {EvalQuery} */ (byId.get(s.queryId));
-    lines.push(...queryHeader(round, q, `Section ${s.id}`), `**Write to:** \`${outputPath(o.outDir, slot, batch.id, s.id)}\``, '', '### Candidates', '');
+    lines.push(...queryHeader(q, `Section ${s.id}`), `**Write to:** \`${outputPath(o.outDir, slot, batch.id, s.id)}\``, '', '### Candidates', '');
     for (const id of s.items) lines.push(`#### Item ${id}`, ...candidateLines(round.modules[round.items[id].code]), '');
     lines.push(`**Template for ${s.id}:**`, '', '```json', template(s.items), '```', '');
   }
@@ -476,7 +450,7 @@ export function validateSectionOutput(expected, text) {
 export function collectOutputs(batches, store, read, who) {
   /** @type {string[]} */
   const problems = [];
-  let sections = 0, fresh = 0;
+  let sections = 0;
   for (const b of batches) {
     for (const s of b.sections) {
       sections++;
@@ -489,10 +463,9 @@ export function collectOutputs(batches, store, read, who) {
         continue;
       }
       Object.assign(store, r.grades);
-      fresh++;
     }
   }
-  return { problems, sections, collected: fresh };
+  return { problems, sections };
 }
 
 /**
@@ -638,7 +611,7 @@ export function renderAdjudicationPacket(round, batchId, pass, o) {
   ];
   for (const s of batch.sections) {
     const q = /** @type {EvalQuery} */ (byId.get(s.queryId));
-    lines.push(...queryHeader(round, q, `Section ${s.id}`), `**Write to:** \`${outputPath(o.outDir, `${ADJUDICATOR}/p${pass}`, batch.id, s.id)}\``, '', '### Candidates', '');
+    lines.push(...queryHeader(q, `Section ${s.id}`), `**Write to:** \`${outputPath(o.outDir, `${ADJUDICATOR}/p${pass}`, batch.id, s.id)}\``, '', '### Candidates', '');
     for (const id of s.items) {
       const it = adj.items[id];
       lines.push(`#### Item ${id}`, ...candidateLines(round.modules[it.code]));
@@ -660,11 +633,11 @@ export function renderAdjudicationPacket(round, batchId, pass, o) {
  */
 export function finalJudgments(round) {
   const a = slotPairGrades(round, 'A'), b = slotPairGrades(round, 'B');
+  /** @type {ReturnType<typeof finalJudgments>} */
+  const out = new Map();
+  for (const [key, g] of Object.entries(round.rule)) out.set(key, { grade: 0, source: 'rule', judges: { [RULE]: { slot: RULE, grade: g.grade, rationale: g.rationale } } });
   if (isSingleJudge(round)) {
-    /** @type {ReturnType<typeof finalJudgments>} */
-    const out = new Map();
     let ungraded = 0;
-    for (const [key, g] of Object.entries(round.rule)) out.set(key, { grade: 0, source: 'rule', judges: { [RULE]: { slot: RULE, grade: g.grade, rationale: g.rationale } } });
     for (const key of judgedPairKeys(round)) {
       const ga = a.get(key);
       if (!ga) { ungraded++; continue; }
@@ -676,10 +649,7 @@ export function finalJudgments(round) {
   const adj = round.adjudication;
   /** @type {Map<string, string>} */
   const adjByPair = new Map(Object.entries(adj?.items ?? {}).map(([id, it]) => [pairKey(it.queryId, it.code), id]));
-  /** @type {ReturnType<typeof finalJudgments>} */
-  const out = new Map();
   let ungraded = 0, unadjudicated = 0;
-  for (const [key, g] of Object.entries(round.rule)) out.set(key, { grade: 0, source: 'rule', judges: { [RULE]: { slot: RULE, grade: g.grade, rationale: g.rationale } } });
   for (const key of judgedPairKeys(round)) {
     const ga = a.get(key), gb = b.get(key);
     if (!ga || !gb) { ungraded++; continue; }
@@ -811,7 +781,6 @@ export function allocate(sizes, total, weights, minEach = 0) {
       if (alloc[i] >= sizes[i]) continue;
       if (best < 0 || target[i] - alloc[i] > target[best] - alloc[best]) best = i;
     }
-    if (best < 0) break;
     alloc[best]++;
     left--;
   }
@@ -908,9 +877,8 @@ export function calibrationCsv(pairs, queries, modules) {
   const byId = new Map(queries.map((q) => [q.id, q]));
   const rows = pairs.map((p, i) => {
     const q = /** @type {EvalQuery} */ (byId.get(p.queryId));
-    const m = modules.get(p.code);
-    if (!m) throw new Error(`calibration pair code ${p.code} is not in the corpus`);
-    const v = judgeView(m);
+    const v = modules.get(p.code);
+    if (!v) throw new Error(`calibration pair code ${p.code} is not in the corpus`);
     const n = /** @type {Record<string, unknown>} */ (q.narrative && typeof q.narrative === 'object' ? q.narrative : { relevant: q.narrative ?? '' });
     return [
       `c${String(i + 1).padStart(3, '0')}`, q.id, q.text, String(n.relevant ?? ''), String(n.partial ?? ''), String(n.notRelevant ?? ''),
@@ -955,7 +923,7 @@ export function gradeBy(j, source) {
   if (source === 'final') return gradeOf(j);
   if (typeof j !== 'object') return null;
   const judges = /** @type {Record<string, any>} */ (j.judges ?? {});
-  if (isRuleJudgment(j)) return 0;
+  if (isRuleJudgment(j)) return gradeOf(j);
   const hit = Object.values(judges).find((x) => x && x.slot === source);
   return hit ? gradeOf(hit) : null;
 }

@@ -9,7 +9,6 @@
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
-    "allowJs": true,
     "checkJs": true,
     "strict": true,
     "noEmit": true,

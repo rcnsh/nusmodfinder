@@ -8,9 +8,9 @@ import { EvalReporter } from './reporter.mjs';
  *   root: string,
  *   perQueryOutput: boolean,
  *   payload: EvalPayload,
- *   reporter: Omit<import('./reporter.mjs').EvalReporterOptions, 'log' | 'key'> & { key: Uint8Array | null },
+ *   reporter: Omit<import('./reporter.mjs').EvalReporterOptions, 'key'> & { key: Uint8Array | null },
  * }} ChildRequest
- * @typedef {{ type: 'log', line: string } | { type: 'outcome', outcome: { ok: boolean, written: string | null, problems: string[] } }} ChildMessage
+ * @typedef {{ type: 'outcome', outcome: { ok: boolean, written: string | null, problems: string[] } }} ChildMessage
  */
 
 /** @param {ChildMessage} msg */
@@ -20,7 +20,6 @@ process.once('message', async (/** @type {ChildRequest} */ req) => {
   const reporter = new EvalReporter({
     ...req.reporter,
     key: req.reporter.key ? Buffer.from(req.reporter.key) : null,
-    log: (line) => { void send({ type: 'log', line }); },
   });
   let outcome;
   try {

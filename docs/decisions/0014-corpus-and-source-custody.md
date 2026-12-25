@@ -52,8 +52,8 @@ attributed quotes of NUS's rules are a separate matter.
 - `fetchAcadYearFile` serves or revalidates a cache entry only when its sidecar's sha256 matches
   the body; otherwise it does a full GET with no validators, so a 304 can't bless a truncated or
   edited body. It writes the body before the sidecar, each atomically, so a sidecar never vouches
-  for a body that isn't on disk. A failed revalidation throws; `offline` is the only way to use a
-  stale copy.
+  for a body that isn't on disk. A failed revalidation throws, so a stale copy is
+  never used.
 - The builders write committed JSON one row per line (`corpusFiles` in
   `scripts/build-catalogue-data.mjs`, `scripts/build-fixture.mjs`), so a corpus change diffs row
   by row. `--check` compares bytes, so a reformat changes the builder and its outputs together.

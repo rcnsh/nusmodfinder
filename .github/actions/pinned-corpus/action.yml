@@ -1,0 +1,38 @@
+name: Pinned corpus
+description: Restore the pinned moduleInfo.json from the cache or its release (never api.nusmods.com) and check its sha256
+inputs:
+  release:
+    description: The release that holds the corpus
+    default: data-2026-2027-20260904
+  path:
+    description: Where the corpus goes
+    default: .data/2026-2027-moduleInfo.json
+  sha256:
+    description: The sha256 of the raw corpus
+    default: 2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1
+runs:
+  using: composite
+  steps:
+    - id: corpus
+      uses: actions/cache@v6
+      with:
+        path: ${{ inputs.path }}
+        key: corpus-${{ inputs.sha256 }}
+    - name: Download from the release
+      if: steps.corpus.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE: ${{ inputs.release }}
+        CORPUS: ${{ inputs.path }}
+      run: |
+        dl="$(mktemp -d)"
+        gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '2026-2027-moduleInfo.json.gz' --dir "$dl"
+        mkdir -p "$(dirname "$CORPUS")"
+        gunzip -c "$dl/2026-2027-moduleInfo.json.gz" > "$CORPUS"
+    - name: Verify raw sha256
+      shell: bash
+      env:
+        CORPUS: ${{ inputs.path }}
+        SHA256: ${{ inputs.sha256 }}
+      run: echo "$SHA256  $CORPUS" | sha256sum -c -

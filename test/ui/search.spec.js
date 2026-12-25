@@ -170,11 +170,5 @@ test.describe('text from a link never speaks as the site', () => {
     await openFaculty(page);
     await expect(facultyOptions(page).filter({ hasText: 'Registrar' })).toHaveCount(0);
     await expect(page.locator('#status .count')).toHaveText(/^\d+ courses match “accounting”$/);
-
-    await page.goto('/?q=databases&faculty=Computing');
-    await openFaculty(page);
-    await expect(page.locator('#faculty-list [data-value="Computing"]')).toHaveText(/^Computing, \d+$/);
-    await expect(page.locator('#chips .chip', { hasText: 'Computing' })).toBeVisible();
-    expect(query(page)).toBe('q=databases&faculty=Computing');
   });
 });

@@ -14,7 +14,6 @@ export function groups() {
       const m = members.get(key);
       if (m) m.push(code); else members.set(key, [code]);
     }
-    for (const m of members.values()) m.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     parsed = { groupOf, members };
   }
   return parsed;
