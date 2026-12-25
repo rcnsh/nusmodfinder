@@ -1,6 +1,6 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { activate, at, live, query, rowsIn, searches, settled } from './support.mjs';
+import { SL_VIEW, activate, at, live, query, rowsIn, searches, settled } from './support.mjs';
 
 /** @param {import('@playwright/test').Page} page */
 const view = (page) => page.locator('#slView');
@@ -566,6 +566,17 @@ test.describe('the export question, Copy link, the invitation, the device\'s lis
     await expect(field).toHaveValue(first.t);
     await focusOn(page, '#slLinkField');
     expect(await page.evaluate(() => { const f = /** @type {HTMLInputElement} */ (document.activeElement); return (f.selectionEnd ?? 0) - (f.selectionStart ?? 0); })).toBe(first.t.length);
+  });
+
+  test('a total of one is "1 unit" on each line of the totals', async ({ page }) => {
+    await page.route(/\/module\/[A-Z0-9]+$/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), credits: 1 } });
+    });
+    await page.goto(at(SL_VIEW));
+    await rowsIn(page);
+    await expect(page.locator('#slTotals .sl-sum')).toContainText('plus 1 unit to confirm with NUS');
+    await expect(page.locator('#slTotals .sl-sum')).toContainText('plus 1 unit only if invited');
   });
 
   test('the invitation checkbox: only for the faculty the list holds; ticking counts Business and says so', async ({ page }) => {
