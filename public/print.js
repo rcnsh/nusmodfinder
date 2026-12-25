@@ -2,6 +2,7 @@
 import { h, setChildren } from './dom.js';
 import { SITE_NAME, SITE_URL } from './export.js';
 import { stamp } from './render.js';
+import { unitsLabel } from './state.js';
 
 /** @typedef {import('./export.js').Doc} Doc */
 /** @typedef {import('./export.js').Entry} Entry */
@@ -54,7 +55,7 @@ function course(e, doc) {
     } else if (c[key]) dd = c[key];
     if (dd !== null) facts.push(h('dt', null, dt), h('dd', null, dd));
   }
-  const where = [`${c.list} ${c.rank}`, c.sem, c.units ? `${c.units} units` : ''].filter(Boolean).join(' · ');
+  const where = [`${c.list} ${c.rank}`, c.sem, c.units ? unitsLabel(c.units) : ''].filter(Boolean).join(' · ');
   return h('article', { class: 'pp-course', attrs: { 'data-code': e.code } },
     h('div', { class: 'pp-ch' },
       h('h4', null, h('span', { class: 'code' }, e.code), ' ', h('span', { class: 'title' }, c.title)),

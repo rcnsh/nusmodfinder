@@ -4,7 +4,7 @@ import { NOT_OFFERED_STAMP, boxNotOffered, codesCount, codesOnly, noteLead, note
 import { examParts, quoteUser, semLabel } from './format.js';
 import { icon } from './icons.js';
 import { degradedNote, noMatchSentence } from './messages.js';
-import { isCode } from './state.js';
+import { isCode, unitsLabel } from './state.js';
 
 /** @typedef {{ status: HTMLElement, results: HTMLElement }} Targets */
 /**
@@ -225,7 +225,7 @@ function card(m, filters, cards, ctx) {
   const fac = m.department && m.faculty && m.faculty !== m.department ? String(m.faculty) : '';
   return h('li', { class: 'card entry' },
     h('h2', { class: 'card-head' }, button),
-    h('div', { class: 'unitcol' }, h('p', { class: 'units' }, `${m.credits ?? '?'} units`), shortlistToggle(code, ctx.listed(code))),
+    h('div', { class: 'unitcol' }, h('p', { class: 'units' }, unitsLabel(String(m.credits ?? '?'))), shortlistToggle(code, ctx.listed(code))),
     h('p', { class: 'meta' },
       h('span', { class: 'dept' }, dept, fac ? h('span', { class: 'fac' }, ` · ${fac}`) : null),
       h('span', { class: 'sems' }, semesters.length ? `Taught in ${semesters.map(semLabel).join(', ')}` : 'No classes listed on NUSMods'),

@@ -177,7 +177,10 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   `hiddenPins` and `notOffered`, never the ranking; only the first `MAX_PINS` offered codes pin.
   `public/explain.js` `unpinnedLine` explains codes past the limit only when the pin list is full,
   because the page's `typedCodes` can't check prefixes against the catalogue and would otherwise
-  name code-shaped words that aren't courses.
+  name code-shaped words that aren't courses. `typedCodes` skips the ones it can know: words and
+  date words that are no prefix ("in 2026", "AY2026"), and, as `joinCodes` does, "an", "is", "it"
+  and "me" before a spaced number unless they are the whole query. `test/web/explain.node.test.js`
+  fails if a prefix in `data/prefixes.json` joins the skipped words.
 - `parseWithCorpus` (`src/search.js`) answers "offered" from the bundle's code list, then from D1
   for any code the bundle lacks: between a D1-only ingest and the deploy that bundles its vectors,
   a new module is in D1 but not the bundle and must still pin. When the bundle doesn't parse,

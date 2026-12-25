@@ -4,7 +4,7 @@ import { noteText, reasonLine, sourceNote, stampText, statusText } from './expla
 import { cleanPrereq, codeSegments, examLines, prereqView, semLabel, workloadText } from './format.js';
 import { icon } from './icons.js';
 import { noteItem, searchLink, stamp } from './render.js';
-import { STUDIES } from './state.js';
+import { STUDIES, unitsLabel } from './state.js';
 
 /**
  * @typedef {import('./explain.js').Source} Source
@@ -153,7 +153,7 @@ export function renderDetail(region, m, ctx) {
     ? h('p', { class: 'kicker opened-from' }, 'Opened from ', h('span', { class: 'mono' }, ctx.from), ': another code for the same course')
     : h('p', { class: 'kicker' }, 'Course details');
   const dept = [m.department, m.faculty].filter((x, i, a) => typeof x === 'string' && x && a.indexOf(x) === i).join(', ');
-  const units = typeof m.credits === 'number' ? `${m.credits} unit${m.credits === 1 ? '' : 's'}` : '';
+  const units = typeof m.credits === 'number' ? unitsLabel(String(m.credits)) : '';
   const exchangeMode = ctx.filters.ng === true && typeof ctx.filters.study === 'string' && ctx.filters.study !== '';
   setChildren(region,
     h('div', { class: 'sheet-head' }, kicker, h('div', { class: 'sheet-acts' }, code && ctx.toggle ? ctx.toggle(code) : null, close)),

@@ -1,5 +1,6 @@
 // @ts-check
 import { semLabel } from './format.js';
+import { unitsLabel } from './state.js';
 
 /**
  * @typedef {{ id: string, kind: string, text: string }} Reason
@@ -122,7 +123,7 @@ export function filterMisses(m, filters) {
   const sems = Array.isArray(m.semesters) ? m.semesters.map(String) : [];
   if (filters.sem !== undefined && filters.ng !== true && !sems.includes(String(filters.sem))) out.push(`it isn't offered in ${semLabel(String(filters.sem))}`);
   if (filters.level !== undefined && !echoHas(filters.level, m.level)) out.push(`it is a level ${m.level}000 course`);
-  if (filters.credits !== undefined && !echoHas(filters.credits, m.credits)) out.push(`it is ${m.credits} units`);
+  if (filters.credits !== undefined && !echoHas(filters.credits, m.credits)) out.push(typeof m.credits === 'number' ? `it is ${unitsLabel(String(m.credits))}` : 'NUS lists no units for it');
   if (filters.faculty !== undefined && m.faculty !== filters.faculty) out.push(`it is in ${m.faculty}`);
   return out;
 }
@@ -219,17 +220,32 @@ export function partialCodeLine({ prefix, sem, study, otherHasResults }) {
 export const MAX_PINS = 3;
 export const MAX_CODES = 10;
 
+const CODE_WORD = /\b([A-Za-z]{1,4})( ?)(\d{4}[A-Za-z0-9]{0,5})\b/g;
+const NEVER_PREFIXES = new Set(['a', 'and', 'are', 'as', 'at', 'be', 'by', 'do', 'for', 'from', 'how', 'i', 'in', 'my', 'of', 'on', 'or', 'own', 'the', 'to', 'with', 'you', 'your',
+  'ay', 'year', 'sem', 'term', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'june', 'jul', 'july', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec']);
+const WORDS_AND_PREFIXES = new Set(['an', 'is', 'it', 'me']);
+
+/**
+ * @param {string} query
+ * @param {string} match
+ * @param {string} letters
+ * @param {string} space
+ */
+function isTypedCode(query, match, letters, space) {
+  const word = letters.toLowerCase();
+  if (NEVER_PREFIXES.has(word)) return false;
+  return !space || !WORDS_AND_PREFIXES.has(word) || match === query.trim();
+}
+
 /** @param {string} query */
 export function typedCodes(query) {
-  const seen = [...query.matchAll(/\b([A-Za-z]{1,4}) ?(\d{4}[A-Za-z0-9]{0,5})\b/g)].map((m) => `${m[1]}${m[2]}`.toUpperCase());
+  const seen = [...query.matchAll(CODE_WORD)].filter((m) => isTypedCode(query, m[0], m[1], m[2])).map((m) => `${m[1]}${m[3]}`.toUpperCase());
   return [...new Set(seen)].slice(0, MAX_CODES);
 }
 
-const CODE_WORD = /\b[A-Za-z]{1,4} ?\d{4}[A-Za-z0-9]{0,5}\b/g;
-
 /** @param {string} query */
 export function codesOnly(query) {
-  return typedCodes(query).length > 0 && query.replace(CODE_WORD, '').replace(/[\s,;+&/]+/g, '') === '';
+  return typedCodes(query).length > 0 && query.replace(CODE_WORD, (match, letters, space) => (isTypedCode(query, match, letters, space) ? '' : match)).replace(/[\s,;+&/]+/g, '') === '';
 }
 
 /**

@@ -143,6 +143,8 @@ describe('hiddenCodeLine (each hidden typed code, with its own stored reasons)',
     const mod = { code: 'X', semesters: [1], level: 2, credits: 4, faculty: 'Computing' };
     expect(filterMisses(mod, { sem: 1, level: 2, credits: 4, faculty: 'Computing' })).toEqual([]);
     expect(filterMisses(mod, { sem: 2, faculty: 'Science' })).toEqual(["it isn't offered in Sem 2", 'it is in Computing']);
+    expect(filterMisses({ ...mod, credits: 1 }, { credits: 4 })).toEqual(['it is 1 unit']);
+    expect(filterMisses({ ...mod, credits: null }, { credits: 4 })).toEqual(['NUS lists no units for it']);
     expect(filterMisses({ ...mod, level: 1 }, { sem: 2, ng: true, study: 'ug2', level: 2 })).toEqual(['it is a level 1000 course']);
   });
 });
@@ -195,6 +197,16 @@ describe('typed codes past the three that pin (/search says nothing about a 4th 
     expect(typedCodes('cs2030 CS3244 and cs2030 MA1301 machine learning cs2040s')).toEqual(['CS2030', 'CS3244', 'MA1301', 'CS2040S']);
     expect(typedCodes('CS1010 cs 3244 LC6009GRSII')).toEqual(['CS1010', 'CS3244', 'LC6009GRSII']);
     expect(typedCodes('machine learning')).toEqual([]);
+  });
+
+  it('a word before a year is not a code, as /search reads it; every offered prefix still is', () => {
+    expect(typedCodes('CS2030S in 2026')).toEqual(['CS2030S']);
+    expect(typedCodes('CS 2030 for AY2026')).toEqual(['CS2030']);
+    expect(typedCodes('CS2030 is 2026 ok')).toEqual(['CS2030']);
+    expect(typedCodes('is 1103')).toEqual(['IS1103']);
+    expect(codesOnly('CS3244 in 2026')).toBe(false);
+    const { prefixes } = JSON.parse(readFileSync(fileURLToPath(new URL('../../data/prefixes.json', import.meta.url)), 'utf8'));
+    for (const p of Object.keys(prefixes)) expect(typedCodes(`x ${p}1101`), p).toEqual([`${p}1101`]);
   });
 
   const RULE = 'The results put at most three of the codes you type at the top: the first three that NUS offers this year.';

@@ -7,7 +7,7 @@ import { noteItem, stamp } from './render.js';
 import {
   APPLICANT_LINES, COURSEREG_BOX, FORM_LINES, GRO_POPULAR, TOTAL_LINES,
 } from './shortlist.js';
-import { STUDIES } from './state.js';
+import { STUDIES, unitsLabel } from './state.js';
 
 /** @typedef {import('./shortlist.js').Result} Result */
 /** @typedef {import('./shortlist.js').Worked} Worked */
@@ -324,7 +324,7 @@ export function createShortlistView(root, on) {
     const facts = [];
     if (c) {
       const level = Number(c.level);
-      facts.push(h('p', null, [`${w.units ?? '?'} units`, c.department || c.faculty || '', Number.isFinite(level) && level > 0 ? `Level ${level}000` : ''].filter(Boolean).join(' · ')));
+      facts.push(h('p', null, [unitsLabel(String(w.units ?? '?')), c.department || c.faculty || '', Number.isFinite(level) && level > 0 ? `Level ${level}000` : ''].filter(Boolean).join(' · ')));
       const exams = Array.isArray(c.examDates) ? c.examDates : [];
       if (w.kind === 'ng-listed') facts.push(h('p', { class: 'exam' }, 'Exam timetable not published in NUSMods'));
       else if (w.sem) {
