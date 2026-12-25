@@ -988,7 +988,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
   const pinnedCodes = new Set(pinned.map((p) => p.code));
   const fused = fuse(lists).filter((f) => !pinnedCodes.has(f.code));
 
-  let results = [...pinned];
+  let results = pinned.slice(0, topK);
   const lexicalSet = new Set(lexicalCodes);
   const denseOnly = new Set([...vectorCodes, ...(codeByDense ? codeCodes ?? [] : [])].filter((c) => !lexicalSet.has(c)));
   /** @type {string[]} */

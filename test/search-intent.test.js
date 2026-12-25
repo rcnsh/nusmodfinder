@@ -46,6 +46,15 @@ beforeAll(async () => {
   if (res.status !== 200) throw new Error(`catalogue seed: HTTP ${res.status}`);
 });
 
+describe('topK', () => {
+  it('counts pinned codes, keeping the first typed', async () => {
+    for (const mode of ['hybrid', 'vector', 'lexical']) {
+      const { body } = await callJson(`/search?q=cs1010s%20cs3244&topK=1&mode=${mode}`, { fakes });
+      expect(codes(body), mode).toEqual(['CS1010S']);
+    }
+  });
+});
+
 describe('interpreted', () => {
   it('is on every response, with the eight keys in order', async () => {
     for (const path of ['/search?q=machine%20learning', '/search?q=machine%20learning&mode=lexical', '/search?q=CS9999', '/search?q=cs2']) {

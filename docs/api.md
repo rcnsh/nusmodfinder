@@ -40,6 +40,7 @@ answer is in [architecture.md](architecture.md).
   A level is read only from a prefix-level code such as `CS3000`. `ignore=` names parsed phrases to undo, as the page's chips do
   (`parseFilters`, `parseIgnore` in `src/search.js`). Every one is part of the cache key.
 - `topK`: results returned, 20 by default, at most 50 (the candidate depth of each retriever).
+  Pinned codes count towards it.
 - `mode`: `hybrid` (default), `vector` or `lexical`. It lets the eval measure each retriever on
   its own.
 
