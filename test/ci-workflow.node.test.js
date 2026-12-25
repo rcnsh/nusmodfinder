@@ -159,7 +159,7 @@ describe('the oracle job runs on the live year', () => {
   });
 
   it('runs both projects into one report, and fails unless every test passed (none skipped)', () => {
-    expect(oracle).toMatch(/npx vitest run --project oracle --project oracle-node --reporter=default --reporter=json --outputFile="\$RUNNER_TEMP\/oracle\.json"/);
+    expect(oracle).toMatch(/npx vitest run --config vitest\.full\.config\.mjs --project oracle --project oracle-node --reporter=default --reporter=json --outputFile="\$RUNNER_TEMP\/oracle\.json"/);
     expect(oracle).toMatch(/r\.numPassedTests === 0 \|\| r\.numPassedTests !== r\.numTotalTests/);
   });
 
@@ -169,6 +169,6 @@ describe('the oracle job runs on the live year', () => {
   });
 
   it('npm run test:oracle runs both projects', () => {
-    expect(JSON.parse(read('package.json')).scripts['test:oracle']).toBe('vitest run --project oracle --project oracle-node');
+    expect(JSON.parse(read('package.json')).scripts['test:oracle']).toBe('vitest run --config vitest.full.config.mjs --project oracle --project oracle-node');
   });
 });
