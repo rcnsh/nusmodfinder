@@ -324,7 +324,7 @@ export function reminderIssue({ month, today, lastCommit, ngUpdatedAsAt }) {
  * @param {{ today: Date, lastCommit: { sha: string, date: Date } }} o
  * @returns {{ title: string, body: string, labels: string[] } | null}
  */
-export function quietIssue({ today, lastCommit }) {
+function quietIssue({ today, lastCommit }) {
   const note = quietNote(lastCommit.date, today);
   if (!note) return null;
   return {

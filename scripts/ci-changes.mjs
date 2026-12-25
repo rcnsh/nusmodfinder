@@ -48,7 +48,7 @@ export function decide(files) {
  * @param {Inputs} i
  * @returns {{ base: string } | { base: null, reason: string }}
  */
-export function resolveBase(i) {
+function resolveBase(i) {
   if (i.event === 'workflow_dispatch') return { base: null, reason: 'a manual run runs everything' };
   if (i.event === 'pull_request') return i.prBase ? { base: i.prBase } : { base: null, reason: 'the PR event names no base sha' };
   let shas;

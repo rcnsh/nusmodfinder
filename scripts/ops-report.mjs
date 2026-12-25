@@ -19,7 +19,7 @@ export const ANALYTICS_RETENTION_DAYS = 31;
 export const MIN_COMPARED_SHARE = 0.25;
 const DAY_MS = 86_400_000;
 
-export const ALLOWANCES = Object.freeze({
+const ALLOWANCES = Object.freeze({
   workerRequests: 10_000_000,
   workerCpuMs: 30_000_000,
   d1RowsRead: 25_000_000_000,
