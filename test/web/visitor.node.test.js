@@ -102,6 +102,7 @@ describe('the privacy note', () => {
   });
 
   it('says what stays on the device and how to clear it, and what a copied link carries', () => {
+    expect(text).toMatch(/Whether you search as an NUS student or an exchange student/);
     expect(text).toMatch(/year of study/);
     expect(text).toMatch(/Forget this list on this device/);
     expect(text).toMatch(/site data/);
