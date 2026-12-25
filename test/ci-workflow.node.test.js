@@ -1,5 +1,5 @@
 // @ts-check
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PINNED_MODULE_INFO_SHA256, PINNED_RELEASE } from '../scripts/pinned-corpus.mjs';
 
@@ -46,15 +46,16 @@ describe('the ui CI job', () => {
   });
 });
 
-describe('the workflow is valid YAML', () => {
+describe('the workflows are valid YAML', () => {
   it('no unquoted one-line run, name or if value holds ": " or " #"', () => {
-    const bad = [workflow, pinnedCorpus].join('\n').split('\n').map((line, i) => ({ line, n: i + 1 }))
+    const files = [...readdirSync(new URL('../.github/workflows', import.meta.url)).map((f) => `workflows/${f}`), 'actions/pinned-corpus/action.yml'];
+    const bad = files.flatMap((f) => read(`.github/${f}`).split('\n').map((line, i) => ({ line, at: `${f}:${i + 1}` })))
       .filter(({ line }) => {
         const m = line.match(/^\s*(?:- )?(?:run|name|if): (.+)$/);
         if (!m || /^['"|>]/.test(m[1])) return false;
         return /: | #/.test(m[1].replace(/\$\{\{.*?\}\}/g, ''));
       });
-    expect(bad.map(({ n, line }) => `${n}: ${line.trim()}`)).toEqual([]);
+    expect(bad.map(({ at, line }) => `${at}: ${line.trim()}`)).toEqual([]);
   });
 });
 
