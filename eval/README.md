@@ -320,9 +320,8 @@ removes them once `merge` has run.
 - **Query suite** (`test/query-suite/queries.json`, the query-understanding acceptance suite run
   by `test/full/query-suite.test.js`): add items with the existing `row` and `rule` shapes,
   update the row counts in `test/query-suite/suite-files.node.mjs` and the pinned sha256 in
-  `test/query-suite/suite.node.test.js`, list each new text in
-  `test/query-suite/needs-embedding.txt`, embed every form `queryTextForms` gives into
-  `test/query-suite/embeddings.json` (`npm run eval:embed -- --texts <file.json> --out
+  `test/query-suite/suite.node.test.js`, embed every form `queryTextForms` gives of each new
+  text into `test/query-suite/embeddings.json` (`npm run eval:embed -- --texts <file.json> --out
   test/query-suite/embeddings.json`), then have the custodian run
   `node eval/suite-custody.mjs --custodian` (exit 0: no holdout text or code target overlaps).
 - **Dev or fixture set:** a new query changes the ranking lock's lists, and the lock has no

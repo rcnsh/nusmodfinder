@@ -462,10 +462,10 @@ Constraints the code keeps that a tidy-up would break.
 - The query suite carries dev text only in the four items of `ALLOWED_DEV`
   (`test/query-suite/suite-files.node.mjs`), verbatim and in their rows; every other suite or
   gibberish text is held off dev by the token rule and query-embedding cosine ≥ 0.9, so the
-  suite measures understanding, not dev memorisation. `needs-embedding.txt` lists every text
-  exactly, so `embeddings.json` covers each form. `test/query-suite/suite.node.test.js` pins
-  `queries.json` by `SUITE_SHA256`, so an edit to the acceptance set shows in the PR that makes
-  it.
+  suite measures understanding, not dev memorisation.
+  `test/query-suite/embeddings.node.test.js` fails on a text with no committed vector for any of
+  its forms. `test/query-suite/suite.node.test.js` pins `queries.json` by `SUITE_SHA256`, so an
+  edit to the acceptance set shows in the PR that makes it.
 - The Worker tests (`test/regressions/` and neighbours) run the fixture with a hash embedder, so
   they check query handling, filtering and exchange mode, never ranking quality; an asserted
   ranked order there pins the fake embedder.

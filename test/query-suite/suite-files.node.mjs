@@ -5,7 +5,6 @@ import { REPO } from '../../eval/lib/sets.mjs';
 
 export const SUITE_PATH = join(REPO, 'test/query-suite/queries.json');
 export const GIBBERISH_PATH = join(REPO, 'eval/dev/gibberish.json');
-export const NEEDS_EMBEDDING_PATH = join(REPO, 'test/query-suite/needs-embedding.txt');
 export const SUITE_EMBEDDINGS_PATH = join(REPO, 'test/query-suite/embeddings.json');
 
 /** @returns {any} */
