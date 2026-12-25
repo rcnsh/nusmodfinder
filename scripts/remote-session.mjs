@@ -191,9 +191,9 @@ export async function withRemoteSession(fn, o = {}) {
         ]).finally(() => { clearTimeout(timer); ctl.abort(); });
         if (ok) { result = 'answered'; break; }
         if (has10021()) { result = RETRY_CODE; break; }
-        if (c.exitCode !== null) {
+        if (c.exitCode !== null || c.signalCode !== null) {
           await closed;
-          result = has10021() ? RETRY_CODE : `exited (${c.exitCode}) before answering`;
+          result = has10021() ? RETRY_CODE : `exited (${c.exitCode ?? c.signalCode}) before answering`;
           break;
         }
         if (Date.now() > deadline) { result = `did not answer /health within ${healthTimeoutMs / 1000}s`; break; }

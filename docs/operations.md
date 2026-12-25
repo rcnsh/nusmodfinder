@@ -307,7 +307,8 @@ line at the end. A 429 is waited out and re-sent twice at most. Against `npm run
 shortlist's 8 `/module` answers and 3 404 codes' (one `ng-listed`, one `catalogue-only`, `CS9999`
 as `unknown`), one call in flight. Then Chromium and WebKit load the page, their `/module` and
 `/facets` calls served from that memory (any other API call is refused and fails the run), so the
-page's 10 s timeout never fires and nothing is sent twice. The page's files come from the network
+page's 10 s timeout never fires and nothing is sent twice, but for a 429, which is waited out and
+re-sent twice at most (a path still answering 429 then fails the run). The page's files come from the network
 through the same queue, once each. The shortlist is drawn with seed 6 from the
 production-normalised modules: 6 picks and 2 backups over Sem 1 and Sem 2 at `ug2`, with a
 counted, a to-confirm, a Business ("only if invited") and a closed entry, no two in one group.
@@ -462,8 +463,10 @@ needs no secret but the run's `GITHUB_TOKEN`.
     start hours late, so one save a week loses the cache before the next weekly check and leaves its
     `drift:pending` row with "no earlier copy was cached to compare with".
   - **`drift:pending`:** one issue, kept updated while they differ, with a row per check: courses
-    added, removed and changed against the copy the check before saw, the D1 columns that changed,
-    and catalogue-only counts. The check closes it once production's data version matches. The
+    added, removed and changed against the copy the last recorded check saw, the D1 columns that
+    changed, and catalogue-only counts. That copy (`<year>-recorded.json` in the cache) moves only
+    once the issue is written, so a change fetched by a run that then fails is in the next run's
+    row. The check closes it once production's data version matches. The
     issue links the corpus-only refresh in `docs/year-refresh/README.md`.
   - **`drift:next-year`:** opened once when next year's list appears. The check never closes it.
   - **`drift:failure`:** its own failure (a NUSMods shape change, an HTTP error, or a failed step

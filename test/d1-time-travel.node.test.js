@@ -61,6 +61,12 @@ describe('npm run d1:bookmark', () => {
     }
     expect(records().map((r) => [r.outcome, r.bookmark])).toEqual([['failed', null], ['failed', null]]);
   });
+
+  it('a wrangler that cannot start leaves a failed record, and the error still escapes', async () => {
+    const exec = async () => { throw new Error('spawn npx ENOENT'); };
+    await expect(bookmark({ argv: [], exec, log: () => {}, error: () => {}, runsDir, now: () => NOW })).rejects.toThrow('spawn npx ENOENT');
+    expect(records()).toEqual([expect.objectContaining({ script: 'd1:bookmark', outcome: 'failed', exitCode: 1, message: 'spawn npx ENOENT' })]);
+  });
 });
 
 describe('npm run d1:restore', () => {
@@ -98,6 +104,15 @@ describe('npm run d1:restore', () => {
       outcome: 'ok', bookmark: B_NEW, details: { previousBookmark: B_UNDO, bookmarkRecord: '20261112T110000Z-d1-bookmark-bbbb.json' },
       versions: { dataVersion: DV, catalogueKey: CATALOGUE_KEY }, written: [expect.objectContaining({ what: expect.stringMatching(/Time Travel restore/) })],
     });
+  });
+
+  it('an aborted prompt or a wrangler that cannot start leaves a failed record, and the error still escapes', async () => {
+    const exec = async () => { throw new Error('spawn npx ENOENT'); };
+    await expect(run(exec, ['--yes', '--bookmark', B_NEW])).rejects.toThrow('spawn npx ENOENT');
+    await expect(run(exec, ['--bookmark', B_NEW], async () => { throw new Error('Aborted with Ctrl+C'); })).rejects.toThrow('Aborted with Ctrl+C');
+    expect(records().map((r) => [r.script, r.outcome, r.message]).sort()).toEqual([
+      ['d1:restore', 'failed', 'Aborted with Ctrl+C'], ['d1:restore', 'failed', 'spawn npx ENOENT'],
+    ]);
   });
 
   it('--bookmark overrides the records', async () => {

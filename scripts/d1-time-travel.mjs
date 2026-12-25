@@ -50,6 +50,9 @@ export async function bookmark({ argv = process.argv.slice(3), exec = run, log =
     log(`d1:bookmark: ${databaseName} is at bookmark ${id}`);
     log(`d1:bookmark: recorded in ${record.path}; the next ingest copies it, and \`npm run d1:restore\` returns to it (for ${TIME_TRAVEL_DAYS} days).`);
     return 0;
+  } catch (err) {
+    record.finish('failed', { exitCode: 1, message: String(/** @type {Error} */ (err)?.message ?? err).split('\n')[0] });
+    throw err;
   } finally {
     unguard();
   }
@@ -121,6 +124,9 @@ export async function restore({ argv = process.argv.slice(3), exec = run, log = 
     record.finish('ok', { exitCode: 0 });
     log(`d1:restore: run record ${record.path}`);
     return 0;
+  } catch (err) {
+    record.finish('failed', { exitCode: 1, message: String(/** @type {Error} */ (err)?.message ?? err).split('\n')[0] });
+    throw err;
   } finally {
     unguard();
   }

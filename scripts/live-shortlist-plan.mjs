@@ -14,6 +14,30 @@ export const STUDY = 'ug2';
 const UNKNOWN = 'CS9999';
 const BIZ = 'NUS Business School';
 
+/** @param {string} path */
+export const isApi = (path) => path === '/search' || path === '/facets' || path === '/health' || path.startsWith('/module/') || path.startsWith('/admin');
+
+/**
+ * @param {{ network: { path: string, status: number | null }[], unplanned: string[], planned: number }} o
+ * @returns {{ problems: string[], api: number, files: number, waited: number }}
+ */
+export function sendProblems({ network, unplanned, planned }) {
+  const kept = network.filter((c, i) => c.status !== 429 || !network.slice(i + 1).some((later) => later.path === c.path));
+  /** @type {Map<string, number>} */
+  const times = new Map();
+  for (const c of kept) times.set(c.path, (times.get(c.path) ?? 0) + 1);
+  const api = kept.filter((c) => isApi(c.path.split('?')[0])).length;
+  return {
+    problems: [
+      ...unplanned.map((u) => `the page asked for ${u}, not fetched first`),
+      ...[...times].filter(([, k]) => k > 1).map(([path, k]) => `sent twice: ${path} ×${k}`),
+      ...kept.filter((c) => c.status === 429).map((c) => `still 429: ${c.path}`),
+      ...(api === planned ? [] : [`${api} API calls sent, ${planned} planned`]),
+    ],
+    api, files: kept.length - api, waited: network.length - kept.length,
+  };
+}
+
 /**
  * @param {string[]} argv
  * @returns {{ url: string, log: string, corpus: 'production' | 'fixture', seed: number, plan: boolean }}

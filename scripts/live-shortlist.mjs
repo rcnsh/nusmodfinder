@@ -7,15 +7,12 @@ import { chromium, devices, webkit } from '@playwright/test';
 import { hasStructTree, pdfPages, squash } from '../test/ui/pdf-text.mjs';
 import { axeViolations } from '../test/ui/support.mjs';
 import { parseCsv } from '../test/web/rfc4180.node.mjs';
-import { GAP_MS, STUDY, csvTotals, loadData, makePlan, parseArgs, readTotals, totalsProblems } from './live-shortlist-plan.mjs';
+import { GAP_MS, STUDY, csvTotals, isApi, loadData, makePlan, parseArgs, readTotals, sendProblems, totalsProblems } from './live-shortlist-plan.mjs';
 import { recordedLiveRun } from './run-record.mjs';
 
 const UA = devices['Desktop Chrome'].userAgent;
 const PAGE_TIMEOUT_MS = 180_000;
 const WIRE = ['content-encoding', 'content-length', 'transfer-encoding'];
-
-/** @param {string} path */
-const isApi = (path) => path === '/search' || path === '/facets' || path === '/health' || path.startsWith('/module/') || path.startsWith('/admin');
 
 /** @param {unknown} err */
 const firstLine = (err) => String(/** @type {Error} */ (err)?.message ?? err).split('\n')[0];
@@ -405,19 +402,13 @@ async function run(opts) {
     record(`the run (stopped at ${now})`, [firstLine(err)]);
   }
 
-  /** @type {Map<string, number>} */
-  const times = new Map();
-  for (const c of site.network) times.set(c.path, (times.get(c.path) ?? 0) + 1);
-  const twice = [...times].filter(([, k]) => k > 1).map(([path, k]) => `${path} ×${k}`);
-  const apiSent = site.network.filter((c) => isApi(new URL(c.path, opts.url).pathname)).length;
-  record('every API call fetched first, and no call sent twice', [
-    ...site.unplanned.map((u) => `the page asked for ${u}, not fetched first`), ...twice.map((t) => `sent twice: ${t}`),
-    ...(apiSent === plan.calls.length ? [] : [`${apiSent} API calls sent, ${plan.calls.length} planned`]),
-  ], `${apiSent} API calls and ${site.network.length - apiSent} page files sent`);
+  const sends = sendProblems({ network: site.network, unplanned: site.unplanned, planned: plan.calls.length });
+  record('every API call fetched first, and no call sent twice', sends.problems,
+    `${sends.api} API calls and ${sends.files} page files sent${sends.waited ? `, ${sends.waited} 429s waited out` : ''}`);
 
   const failed = out.filter((o) => !o.pass).length;
-  site.log({ check: 'summary', url: opts.url, corpus: opts.corpus, seed: opts.seed, sent: site.network.length, api: apiSent, files: site.network.length - apiSent, pass: out.length - failed, fail: failed, failures: out.filter((o) => !o.pass) });
-  console.log(`\nlive-shortlist: ${out.length - failed} of ${out.length} checks pass, ${failed} fail; ${site.network.length} requests sent (${apiSent} API, ${site.network.length - apiSent} page files), one at a time, at least ${GAP_MS / 1000} s apart; log ${opts.log}`);
+  site.log({ check: 'summary', url: opts.url, corpus: opts.corpus, seed: opts.seed, sent: site.network.length, api: sends.api, files: sends.files, waited: sends.waited, pass: out.length - failed, fail: failed, failures: out.filter((o) => !o.pass) });
+  console.log(`\nlive-shortlist: ${out.length - failed} of ${out.length} checks pass, ${failed} fail; ${site.network.length} requests sent (${sends.api} API, ${sends.files} page files, ${sends.waited} 429s waited out), one at a time, at least ${GAP_MS / 1000} s apart; log ${opts.log}`);
   return out;
 }
 

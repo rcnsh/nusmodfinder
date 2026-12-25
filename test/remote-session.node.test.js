@@ -26,6 +26,7 @@ appendFileSync(join(here, 'starts.jsonl'), JSON.stringify({
 const what = prior < (mode.failFirst ?? 0) ? 'fail10021' : mode.what;
 const err10021 = 'X [ERROR] A request to the Cloudflare API (/accounts/x/workers/scripts/y/edge-preview) failed.\n  binding DB of type d1 failed to generate [code: 10021]\n';
 if (what === 'fail10021') { process.stderr.write(err10021); process.exit(1); }
+if (what === 'killed') process.kill(process.pid, 'SIGKILL');
 if (what === 'other') { process.stderr.write('X [ERROR] Authentication error [code: 10000]\n'); process.exit(1); }
 // Listens and never answers, as wrangler's proxy holds requests while a session it can't start is paused.
 if (what === 'hang10021') { createServer(() => {}).listen(port, '127.0.0.1', () => { setTimeout(() => process.stderr.write(err10021), 200); }); }
@@ -167,6 +168,11 @@ describe('the remote session', () => {
     mode({ what: 'other' });
     await expect(withRemoteSession(async () => 'ran', opts(fakeClock()).o)).rejects.toThrow(/exited \(1\) before answering/);
     expect(starts()).toHaveLength(1);
+  });
+
+  it('reports a wrangler killed by a signal at once, not at the health deadline', async () => {
+    mode({ what: 'killed' });
+    await expect(withRemoteSession(async () => 'ran', opts().o)).rejects.toThrow(/exited \(SIGKILL\) before answering/);
   });
 
   it('always kills the child: when the command throws, and when the child ignores SIGTERM', async () => {

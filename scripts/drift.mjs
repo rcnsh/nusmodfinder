@@ -1,6 +1,6 @@
 // @ts-check
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -477,14 +477,15 @@ async function nextYearCount(year, fetchImpl) {
 }
 
 /**
- * @param {string} cacheDir
- * @param {string} acadYear
+ * @param {string} path
+ * @returns {Promise<{ text: string, records: any[] } | null>}
  */
-async function cachedRecords(cacheDir, acadYear) {
+async function readRecorded(path) {
   try {
-    const records = JSON.parse(await readFile(resolve(cacheDir, `${acadYear}-moduleInfo.json`), 'utf8'));
+    const text = await readFile(path, 'utf8');
+    const records = JSON.parse(text);
     assertExpectedShape(records);
-    return /** @type {any[]} */ (records);
+    return { text, records };
   } catch {
     return null;
   }
@@ -500,17 +501,19 @@ export async function weeklyCheck(o) {
   const { acadYear = DEFAULT_ACAD_YEAR, cacheDir, fetchImpl = fetch, github, now = () => new Date(), committed, runUrl, log = console.log } = o;
   const checkedAt = now();
   try {
-    const previous = await cachedRecords(cacheDir, acadYear);
+    const recordedPath = resolve(cacheDir, `${acadYear}-recorded.json`);
+    const recorded = await readRecorded(recordedPath);
     await mkdir(cacheDir, { recursive: true });
     const info = await fetchAcadYearFile(acadYear, 'moduleInfo.json', {
       cacheDir: pathToFileURL(`${resolve(cacheDir)}/`), fetchImpl, maxAgeMs: 0, now: () => checkedAt.getTime(),
     });
     assertExpectedShape(info.data);
-    const unchanged = info.cached && info.revalidated;
+    const text = JSON.stringify(info.data);
+    const unchanged = recorded?.text === text;
     const ng = o.ngCourses ?? await loadNgCourses(acadYear);
     const current = await summarise(info.data, acadYear, ng);
-    const comparison = !unchanged && previous ? compareSummaries(await summarise(previous, acadYear, ng), current) : null;
-    log(`NUSMods ${acadYear}: ${unchanged ? 'unchanged (304)' : `fetched, ${fmt(info.bytes)} B`}; data version ${current.dataVersion}, production ${committed.dataVersion}`);
+    const comparison = !unchanged && recorded ? compareSummaries(await summarise(recorded.records, acadYear, ng), current) : null;
+    log(`NUSMods ${acadYear}: ${info.cached && info.revalidated ? 'unchanged (304)' : `fetched, ${fmt(info.bytes)} B`}; data version ${current.dataVersion}, production ${committed.dataVersion}`);
     const next = nextAcadYear(acadYear);
     const nextCount = await nextYearCount(next, fetchImpl);
     log(`NUSMods ${next}: ${nextCount === null ? 'not published' : `${fmt(nextCount)} courses`}`);
@@ -523,12 +526,8 @@ export async function weeklyCheck(o) {
       log(`closed #${open.number}: production matches NUSMods`);
     } else if (pending) {
       const history = open ? parseState(open.body).history : [];
-      const today = day(checkedAt);
       if (!unchanged || !history.length) {
-        /** @type {HistoryEntry} */
-        const entry = { date: today, dataVersion: current.dataVersion, comparison, ...(unchanged ? { unchanged: true } : {}) };
-        if (history.at(-1)?.date === today) history[history.length - 1] = entry;
-        else history.push(entry);
+        history.push({ date: day(checkedAt), dataVersion: current.dataVersion, comparison, ...(unchanged ? { unchanged: true } : {}) });
       }
       const issue = pendingIssue({ acadYear, production: committed, nusmods: current, checkedAt, history });
       if (open) {
@@ -539,6 +538,7 @@ export async function weeklyCheck(o) {
         log(`opened #${(await github.createIssue(issue)).number}: a refresh is pending`);
       }
     }
+    if (!unchanged) await writeFile(recordedPath, text);
 
     if (nextCount !== null) {
       const seen = await findIssue(github, { label: LABELS.nextYear, marker: MARKERS.nextYear(next), state: 'all' });

@@ -268,6 +268,38 @@ describe('the weekly check', () => {
     expect(gh.issues[0].body).toMatch(/Last checked 2026-11-30 01:17 UTC/);
   });
 
+  for (const [what, fail, mend] of /** @type {[string, (nm: ReturnType<typeof fakeNusMods>, gh: ReturnType<typeof fakeGitHub>) => void, (nm: ReturnType<typeof fakeNusMods>, gh: ReturnType<typeof fakeGitHub>) => void][]} */ ([
+    ['next year\'s list', (nm) => { nm.state.next = { status: 500 }; }, (nm) => { nm.state.next = { status: 404 }; }],
+    ['a GitHub call', (_nm, gh) => {
+      const { listIssues } = gh;
+      gh.listIssues = async (q) => { if (q.label === LABELS.pending) { gh.listIssues = listIssues; throw new Error('HTTP 502'); } return listIssues(q); };
+    }, () => {}],
+  ])) {
+    it(`a change fetched by a run that fails on ${what} is in the next run's row, though NUSMods then answers 304`, async () => {
+      const nm = fakeNusMods();
+      const gh = fakeGitHub();
+      await weekly(nm, gh, { now: new Date('2026-11-02T01:17:00Z') });
+      nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+      fail(nm, gh);
+      expect(await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') })).toMatchObject({ exitCode: 1 });
+      mend(nm, gh);
+      expect(await weekly(nm, gh)).toMatchObject({ exitCode: 0 });
+      const pending = gh.issues.find((i) => i.labels.includes(LABELS.pending));
+      expect(pending?.body).toMatch(/\| 2026-11-16 \| `[0-9a-f]{12}` \| \+1 −1 ~3 \|/);
+    });
+  }
+
+  it('two changed checks on one day keep a row each', async () => {
+    const nm = fakeNusMods();
+    const gh = fakeGitHub();
+    await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') });
+    nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+    await weekly(nm, gh);
+    nm.state.info = { status: 200, body: [...AFTER, rec('CS6000')], etag: '"v3"' };
+    await weekly(nm, gh, { now: new Date('2026-11-16T08:00:00Z') });
+    expect(gh.issues[0].body).toMatch(/\| 2026-11-16 \|[^\n]* \+1 −1 ~3 \|[^\n]*\n\| 2026-11-16 \|[^\n]* \+1 −0 ~0 \|/);
+  });
+
   it('closes the pending issue once production matches NUSMods again', async () => {
     const nm = fakeNusMods();
     const gh = fakeGitHub();

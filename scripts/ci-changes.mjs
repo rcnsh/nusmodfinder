@@ -10,7 +10,10 @@ const UI = [
   'test/wrangler.ui.jsonc', 'playwright.config.mjs', 'migrations', 'test/fixtures', 'data', 'package.json',
   'package-lock.json', '.nvmrc',
 ];
-const GRID = ['src', 'migrations', 'scripts', 'test/full', 'vitest.config.mjs', 'test/wrangler.test.jsonc', 'package-lock.json'];
+const GRID = [
+  'src', 'migrations', 'scripts', 'test/full', 'test/fixtures/lexical-queries.json', 'test/helpers.js', 'test/fakes.js', 'vitest.config.mjs',
+  'test/wrangler.test.jsonc', 'package-lock.json',
+];
 
 /** @param {string} file @param {string[]} paths */
 const under = (file, paths) => paths.some((p) => file === p || file.startsWith(`${p}/`));
