@@ -18,16 +18,12 @@ export const QUERIES = [
   'quantum mechanics', 'psychology', 'supply chain management', 'materials science',
 ];
 
-/**
- * @param {any} body
- * @returns {string[]}
- */
-export const shownCodes = (body) => body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)]);
-
 /** @type {Record<string, string>} */
 const ENTRIES = { ...devEmbeddings.entries, ...sc4Embeddings.entries, .../** @type {Record<string, string>} */ (correctedEmbeddings.entries) };
 
 export class CacheAI {
+  /** @type {string[]} */
+  missing = [];
   /** @param {string} model @param {{ text: string | string[] }} input */
   async run(model, input) {
     const texts = Array.isArray(input.text) ? input.text : [input.text];
@@ -35,7 +31,7 @@ export class CacheAI {
     const data = [];
     for (const text of texts) {
       const b64 = ENTRIES[await sha256Hex(`${model}\n${text}`)];
-      if (!b64) throw new Error('no committed embedding for this text');
+      if (!b64) { this.missing.push(text); throw new Error('no committed embedding for this text'); }
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);

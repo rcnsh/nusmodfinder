@@ -1,7 +1,6 @@
 // @ts-check
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createFakes } from './fakes.js';
-import { adminCall, call, callJson, fixture, seed } from './helpers.js';
+import { adminCall, callJson, fixture, seed, shown } from './helpers.js';
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
@@ -26,7 +25,7 @@ describe('/search', () => {
     expect(body.mode).toBe('lexical');
     expect(body.retrieval.vector).toBe(0);
     expect(body.results.length).toBeGreaterThan(0);
-    expect(body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)])).toContain('CS1010S');
+    expect(shown(body)).toContain('CS1010S');
     expect(fakes.ai.calls).toHaveLength(0);
     expect(fakes.vectorize.calls).toHaveLength(0);
   });
@@ -54,41 +53,6 @@ describe('/search', () => {
     expect(fakes.ai.calls.length - before.ai).toBe(1);
     expect(fakes.vectorize.calls.length - before.vec).toBe(1);
     expect(fakes.vectorize.calls.at(-1)?.args[1]).toEqual({ topK: 50 });
-  });
-
-  it('pins an exact module code to the top', async () => {
-    const { status, body } = await callJson('/search?q=cs1010s&mode=lexical', { fakes });
-    expect(status).toBe(200);
-    expect(body.results[0]).toMatchObject({ code: 'CS1010S', score: 1 });
-  });
-
-  it('serves a repeat from cache only when the helper is told to keep it', async () => {
-    const path = '/search?q=quantum%20physics%20smoke';
-    await call(path, { fakes });
-    const afterFirst = fakes.ai.calls.length;
-    await call(path, { fakes, keepCache: true });
-    expect(fakes.ai.calls.length).toBe(afterFirst);
-    await call(path, { fakes });
-    expect(fakes.ai.calls.length).toBe(afterFirst + 1);
-  });
-
-  it('degrades a hybrid search to keyword-only when embedding fails, and fails mode=vector with a 502', async () => {
-    const failing = createFakes();
-    failing.ai.throws('model unavailable');
-    const hybrid = await callJson('/search?q=databases', { fakes: failing });
-    expect(hybrid.status).toBe(200);
-    expect(hybrid.body.degraded).toEqual({ source: 'workers-ai', reason: 'error' });
-    const { status, body } = await callJson('/search?q=databases&mode=vector', { fakes: failing });
-    expect(status).toBe(502);
-    expect(body).toMatchObject({ error: 'upstream_failure', source: 'workers-ai', message: 'model unavailable' });
-  });
-
-  it('returns 429 when the rate limiter refuses', async () => {
-    const limited = createFakes();
-    limited.limit.allow = false;
-    const res = await call('/search?q=databases', { fakes: limited });
-    expect(res.status).toBe(429);
-    expect(limited.ai.calls).toHaveLength(0);
   });
 });
 

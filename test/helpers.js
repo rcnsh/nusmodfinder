@@ -6,8 +6,10 @@ import { DEFAULT_MODEL } from '../src/embedding.js';
 import { forgetEmbedding } from '../src/embedding-cache.js';
 import { forgetCardsMatch, parseSearch, searchCacheKey } from '../src/search.js';
 import { denseCircuit } from '../src/upstream.js';
+import { parseGroupsFile } from '../src/groups.js';
 import { createFakes } from './fakes.js';
 import fixtureJson from './fixtures/corpus.json';
+import groupsFile from './fixtures/groups.json';
 
 /** @typedef {import('./fakes.js').Fakes} Fakes */
 
@@ -121,3 +123,26 @@ export async function seed(options = {}) {
   for (const fake of [fakes.ai, fakes.vectorize, fakes.limit]) fake.calls.length = 0;
   return fakes;
 }
+
+/**
+ * @param {Fakes} fakes
+ * @param {(string | null)[][]} rows
+ * @param {string} [acadYear]
+ */
+export async function seedCatalogue(fakes, rows, acadYear = fixture.modules[0].acadYear) {
+  for (let i = 0; i < rows.length; i += 100) {
+    const upsert = rows.slice(i, i + 100).map(([code, title, description]) => ({ code, title, description, acadYear }));
+    const res = await adminCall('/admin/catalogue', fakes, { upsert });
+    if (res.status !== 200) throw new Error(`catalogue_only load: HTTP ${res.status} ${await res.text()}`);
+  }
+}
+
+/** @returns {string[]} */
+export const codes = (/** @type {any} */ body) => body.results.map((/** @type {any} */ r) => r.code);
+/** @returns {string[]} */
+export const shown = (/** @type {any} */ body) => body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)]);
+
+export const groupOf = parseGroupsFile(/** @type {any} */ (groupsFile));
+export const groupKey = (/** @type {string} */ code) => groupOf.get(code) ?? code;
+/** @param {string[]} list */
+export const firstPerGroup = (list) => list.filter((c, i) => list.findIndex((x) => groupKey(x) === groupKey(c)) === i);

@@ -134,7 +134,7 @@ them the way they get the stored notes.
 
 **The oracle and its tests**
 - `test/oracle/oracle-shared.node.mjs` holds the oracle's year-invariant readings, imported by
-  every year's oracle and re-exported by `test/oracle/oracle.mjs`. `prereqYears()` reads the
+  every year's oracle; `test/oracle/oracle.mjs` passes on its two notes. `prereqYears()` reads the
   year-of-study note with its own tokenizer:
   - Y1: only unambiguous texts. No "if undertaking" and no graduate degree named, or exactly one
     "if undertaking (an) Undergraduate Degree then" at the start.

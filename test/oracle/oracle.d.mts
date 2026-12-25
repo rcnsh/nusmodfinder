@@ -17,7 +17,6 @@ export type Oracle = {
   explainShown(m: OracleModule, ctx: Ctx): Explained,
   oracleShown(m: OracleModule, ctx: Ctx): 'open' | 'note' | 'closed',
   // The year-of-study note (ADR 0007), read from the prerequisite on the oracle's own.
-  prereqYears(prerequisite: string | null | undefined): number[] | null,
   yearNoteOf(m: OracleModule, study: Ctx['study']): string | null,
   // GRO's level 4000 note (ADR 0007), read from the code and faculty on the oracle's own.
   levelNoteOf(m: OracleModule, study: Ctx['study']): string | null,
@@ -28,8 +27,6 @@ export function oracleFor(year: string): Promise<Oracle>;
 export const oracleYear: string;
 export const oracle: Oracle['oracle'];
 export const explain: Oracle['explain'];
-export const explainShown: Oracle['explainShown'];
 export const oracleShown: Oracle['oracleShown'];
-export const prereqYears: Oracle['prereqYears'];
 export const yearNoteOf: Oracle['yearNoteOf'];
 export const levelNoteOf: Oracle['levelNoteOf'];

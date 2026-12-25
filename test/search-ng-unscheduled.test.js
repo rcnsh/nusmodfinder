@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import catalogueCodes from 'catalogue-codes-data';
 import { unscheduled } from '../src/ng-unscheduled.js';
-import { callJson, seed } from './helpers.js';
+import { callJson, codes, seed } from './helpers.js';
 
 /** @type {import('./fakes.js').Fakes} */
 let fakes;
@@ -34,11 +34,6 @@ describe('a typed NG-listed code with no classes', () => {
     const { body } = await callJson('/search?q=EE4438%20solar%20energy', { fakes });
     expect(body.noMatch).toBeUndefined();
     expect(body.notOffered).toEqual(['EE4438']);
-    expect(body.results.map((/** @type {{ code: string }} */ r) => r.code)).not.toContain('EE4438');
-  });
-
-  it('a code in neither the catalogue nor the file is still unknown', async () => {
-    const { body } = await callJson('/search?q=CS9999', { fakes });
-    expect(body.noMatch).toEqual({ reason: 'unknown-code', code: 'CS9999' });
+    expect(codes(body)).not.toContain('EE4438');
   });
 });

@@ -6,16 +6,13 @@ import { runStandby } from '../scripts/vectors-core.mjs';
 import { runPreDeployVerify, runVerify } from '../scripts/verify-core.mjs';
 import { EMBEDDING_TEXT_VERSION } from '../src/embedding-text-version.js';
 import { dataVersion, fieldsFromRow, rowHash, sha256Hex, vectorizeMetadata } from '../src/rowhash.js';
-import { encodeBundle, float32ToBase64, parseBundle } from '../src/vector-bundle.js';
-import manifest from '../data/vectors.json';
+import { float32ToBase64 } from '../src/vector-bundle.js';
 import ngReasons from '../data/ng-reasons.json';
-import fixtureUnscheduled from './fixtures/ng-unscheduled.json';
 import { hashEmbed } from './fakes.js';
 import { adminCall, fixture, seed } from './helpers.js';
-import { adminApi } from './ingest-support.js';
+import { adminApi, bundleFor, dataFiles, fixtureEntry, knownReason, unscheduledCodes } from './ingest-support.js';
 import reference from '../docs/data.md?raw';
 
-const knownReason = (/** @type {string} */ id) => Object.hasOwn(ngReasons.reasons, id);
 const MODEL = '@cf/baai/bge-small-en-v1.5';
 const facetsBody = { ngList: { updatedAsAt: null, source: null, count: 0 } };
 
@@ -43,12 +40,6 @@ const withText = async (m, text) => ({
   ...m, text, description: `${m.description} (revised)`,
   textHash: (await sha256Hex(JSON.stringify([MODEL, EMBEDDING_TEXT_VERSION, text]))).slice(0, 32),
 });
-
-/** @param {NormalisedModule[]} modules */
-const bundleFor = async (modules) => {
-  const bytes = await encodeBundle({ corpus: 'production', embedding: 'fake-hash-embed', model: 'fake', modules, vectorOf: (m) => hashEmbed(/** @type {NormalisedModule} */ (m).text) });
-  return parseBundle(/** @type {ArrayBuffer} */ (bytes.buffer));
-};
 
 /** @param {NormalisedModule[]} modules */
 const versionOf = async (modules) => dataVersion(await Promise.all(modules.map(async (m) => ({ code: m.code, rowHash: await rowHash(m) }))));
@@ -117,15 +108,8 @@ describe('runbook step 4: D1-only mode', () => {
 });
 
 describe('runbook step 5: verify --pre-deploy', () => {
-  const fixtureEntry = /** @type {any} */ (manifest).bundles.fixture;
   const fixtureBundle = async () => bundleFor(fixture.modules);
-  const unscheduledCodes = fixtureUnscheduled.modules.map((e) => e.code);
   const catalogue = { codes: /** @type {string[]} */ ([]) };
-  const dataFiles = {
-    ngReasonsAcadYear: ngReasons.acadYear,
-    unscheduled: { acadYear: fixtureUnscheduled.acadYear, codes: unscheduledCodes },
-    ngCodes: [...fixture.modules.filter((m) => m.ng).map((m) => m.code), ...unscheduledCodes],
-  };
 
   it('D1 as seeded agrees with the fixture bundle and its manifest entry, and Vectorize is not read', async () => {
     const bundle = await fixtureBundle();

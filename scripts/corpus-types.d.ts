@@ -40,7 +40,6 @@ interface NormalisedModule {
 interface FullCorpus {
   acadYear: string;
   moduleInfoSha256: string;
-  recordCount: number;
   /** Codes of every record with at least one semesterData entry. */
   offeredCodes: string[];
   modules: NormalisedModule[];

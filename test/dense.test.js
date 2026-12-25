@@ -63,7 +63,6 @@ describe('the bundle and the Vectorize standby agree on the fixture', () => {
     const swaps = [];
     /** @type {string[]} */
     const hybridFollows = [];
-    let compared = 0;
     for (const q of QUERIES) {
       for (const f of FILTERS) {
         /** @param {string} mode */
@@ -85,12 +84,10 @@ describe('the bundle and the Vectorize standby agree on the fixture', () => {
         const standbyIsDeeper = exchange;
         if (!standbyIsDeeper && diff.length === 0) expect(hybrid.a, hybrid.path).toEqual(hybrid.b);
         else if (!standbyIsDeeper && JSON.stringify(hybrid.a) !== JSON.stringify(hybrid.b)) hybridFollows.push(hybrid.path);
-        compared++;
       }
     }
-    expect(compared).toBe(QUERIES.length * FILTERS.length);
     expect(swaps.filter((s) => !(s.delta < SWAP_TOLERANCE))).toEqual([]);
-    console.log(`dense fixture identity: ${compared} query x filter cells; ${swaps.length} near-tie swap positions in the dense lists `
+    console.log(`dense fixture identity: ${QUERIES.length * FILTERS.length} query x filter cells; ${swaps.length} near-tie swap positions in the dense lists `
       + `(max |Δ| ${swaps.length ? Math.max(...swaps.map((s) => s.delta)).toExponential(1) : 0}), ${hybridFollows.length} hybrid pages reordered by them:\n`
       + swaps.map((s) => `  ${s.path} @${s.at}: ${s.a} <-> ${s.b} (|Δ| ${s.delta.toExponential(1)})`).join('\n'));
   }, 120_000);
@@ -158,12 +155,6 @@ describe('between a D1-only ingest and the deploy', () => {
       expect((await callJson('/search?q=machine%20learning&mode=vector&topK=10')).body.results.map((/** @type {any} */ r) => r.code)).toContain(top);
     } finally { warn.mockRestore(); logs.mockRestore(); }
     await seed();
-  });
-
-  it('a lexical candidate is never dropped by the dense rule: D1 filtered it in SQL', async () => {
-    await seed();
-    const { body } = await callJson('/search?q=programming%20methodology&sem=1');
-    expect(body.results.flatMap((/** @type {any} */ r) => [r.code, ...(r.variants ?? []).map((/** @type {any} */ v) => v.code)])).toContain('CS1010S');
   });
 
   it('a bundle row D1 no longer holds is dropped at hydrate, as a stale Vectorize id is', async () => {

@@ -53,8 +53,7 @@ name fixture codes, so the fixture corpus must not move under them.
   `seed()` loads modules through the Worker's own `/admin/ingest`, so D1 and the fake index hold
   what production would.
 - Over real corpora, Workers AI answers only from committed embedding caches and throws on a text
-  with none, never inventing a vector (`SuiteAI` in `test/full/query-suite.test.js`, `CacheAI` in
-  `test/oracle/shared.js`).
+  with none, never inventing a vector (`CacheAI` in `test/oracle/shared.js`).
 
 **test/full and test/oracle never pass by skipping.**
 - Without their data both suites skip locally. With `FULL_CORPUS=1` or `PRODUCTION_CORPUS=1`,

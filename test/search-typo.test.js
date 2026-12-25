@@ -7,11 +7,9 @@ import { mergeDense } from '../src/search.js';
 import { EMBED_CORRECTED, correctQuery } from '../src/typo.js';
 import { dfOf, parseVocabulary } from '../src/vocabulary.js';
 import { createFakes } from './fakes.js';
-import { callJson, fixture, seed } from './helpers.js';
+import { callJson, codes, fixture, seed } from './helpers.js';
 
 const vocab = parseVocabulary(/** @type {import('../src/vocabulary.js').VocabularyFile} */ (/** @type {unknown} */ (vocabFile)));
-/** @returns {string[]} */
-const codes = (/** @type {any} */ body) => body.results.map((/** @type {{ code: string }} */ r) => r.code);
 
 function typoPair() {
   for (const m of fixture.modules) {

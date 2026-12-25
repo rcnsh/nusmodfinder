@@ -1,6 +1,6 @@
 import { levelNoteOf, yearNoteOf } from './oracle-shared.node.mjs';
 
-export { levelNoteOf, prereqYears, yearNoteOf } from './oracle-shared.node.mjs';
+export { levelNoteOf, yearNoteOf } from './oracle-shared.node.mjs';
 
 const RANK = { open: 0, note: 1, closed: 2 };
 
