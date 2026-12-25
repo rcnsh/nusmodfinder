@@ -71,6 +71,8 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   - **Year as a level window.** `3rd year` means 3 ≤ level ≤ 4, because the judged answers to a
     "3rd year" query are level 4000 courses as well as 3000. `level 3000`, `3000 level` and `3k`
     stay exact. Several level phrases take the union.
+  - The Worker's level window is one level, with both ends set, so reading these phrases also adds
+    the union and the graduate window's open upper end to the parser and the three filters.
 - **Constraints are hard filters.** `exam=0`, `su=1`, `hoursBelow=N` and `prereq=none` filter
   exactly, as params and as phrases read from the query (*no final exam*, *S/U*, *light
   workload*). Each parsed phrase is echoed so the page can show a chip that undoes it
@@ -109,7 +111,9 @@ were the account's binding allowance (about 4,100 uncached searches a day).
   `src/lexical.js` (SQL), `compileMask` in `src/vector-bundle.js` (the filter table, keeping the
   semantics of the Vectorize metadata filter it replaced: every given filter must hold, a null
   field never matches) and `localMatchesFilters` in `src/search.js` (the post-hydrate recheck). A
-  change to one is a change to all three. D1, not the bundle, decides membership at hydrate: a
+  change to one is a change to all three. `prereq=none` keeps a course with no prerequisite or a
+  cohort-only one in all three; `INTENT.prereq` (`src/intents.js`), `ii`, only names that reading
+  in `interpreted` and to the compliance rule. D1, not the bundle, decides membership at hydrate: a
   bundle row whose D1 row has since moved is dropped only by a filter that now fails on D1's
   values.
 - `exactSearch` keeps the top `depth` by score, ties in row order, which is code order, so exact

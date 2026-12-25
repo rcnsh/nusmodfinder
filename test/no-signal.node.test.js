@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildIntentContext, parseQuery } from '../src/query-intent.js';
 import { buildVocabulary, parseVocabulary } from '../src/vocabulary.js';
-import { NO_SIGNAL_TAU, NO_SIGNAL_VARIANT, NO_SIGNAL_VARIANTS, noSignalCandidates } from '../src/no-signal.js';
+import { noSignalCandidates } from '../src/no-signal.js';
 
 const MODULES = [
   { title: 'Psychology of Learning and Memory', description: 'How memory works. Psychology and learning.' },
@@ -62,10 +62,5 @@ describe('the τ candidates', () => {
     const xs = Array.from({ length: 20 }, (_, i) => 0.5 + i / 100);
     expect(noSignalCandidates([...xs].reverse())).toEqual([xs[17], xs[18], xs[19]].map((x) => x + 1e-6));
     expect(noSignalCandidates([0.4, 0.4, 0.4])).toEqual([0.4 + 1e-6]);
-  });
-
-  it('the variant in force names its τ', () => {
-    expect(Object.keys(NO_SIGNAL_VARIANTS)).toContain(NO_SIGNAL_VARIANT);
-    expect(NO_SIGNAL_TAU).toBe(NO_SIGNAL_VARIANTS[NO_SIGNAL_VARIANT]);
   });
 });

@@ -11,14 +11,13 @@ import { intentContext } from './intent-data.js';
 import { keywordIndexUsable, searchKeywords } from './keywords.js';
 import { lexicalSearch, rangeMembers } from './lexical.js';
 import { RESULT_COLUMNS, d1Timed, readSession, rowToModule } from './modules.js';
-import { INTENT } from './intents.js';
 import { NO_SIGNAL_TAU } from './no-signal.js';
 import { STUDIES, bitOf, ngBit } from './ng-bit.js';
 import { unscheduled } from './ng-unscheduled.js';
 import { canonicalQuery, parseIgnore, parseQuery } from './query-intent.js';
 import { denseTexts } from './query-texts.js';
 import { storedVersionStatement } from './stored-version.js';
-import { filterValues, hasCode } from './vector-bundle.js';
+import { filterValues, hasCode, suGrading } from './vector-bundle.js';
 import {
   AI_TIMEOUT_MS, D1_TIMEOUT_MS, TimeoutError, VECTORIZE_TIMEOUT_MS, denseCircuit, withTimeout,
 } from './upstream.js';
@@ -263,16 +262,16 @@ export function localMatchesFilters(row, echo) {
   if (echo.faculty !== undefined && row.faculty !== echo.faculty) return false;
   if (echo.levelWindow) {
     const { min, max } = echo.levelWindow;
-    if (row.level === null || row.level < min || (max !== null && row.level > max)) return false;
+    if (row.level === null || row.level < min || row.level > max) return false;
   }
   if (echo.ranges && !echo.ranges.some(([lo, hi]) => row.code >= lo && row.code < hi)) return false;
   if (echo.exam === 0) {
     const exams = JSON.parse(row.exam_semesters ?? '[]');
     if (echo.sem !== undefined ? exams.includes(echo.sem) : exams.length > 0) return false;
   }
-  if (echo.su === 1 && row.su !== 1 && row.grading_basis !== 'Completed Satisfactory/Unsatisfactory') return false;
+  if (echo.su === 1 && row.su !== 1 && !suGrading(row.grading_basis)) return false;
   if (echo.hoursBelow !== undefined && !(row.workload_hours != null && row.workload_hours < echo.hoursBelow)) return false;
-  if (echo.prereq === 'none' && !(row.prereq_none === 1 || (INTENT.prereq === 'ii' && row.prereq_cohort_only === 1))) return false;
+  if (echo.prereq === 'none' && !(row.prereq_none === 1 || row.prereq_cohort_only === 1)) return false;
   return true;
 }
 
@@ -552,7 +551,6 @@ function withGroupMembers(codes) {
 const noSignalTau = (env) => {
   const v = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (env)).NO_SIGNAL_TAU;
   if (v === 'off') return null;
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
   return typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : NO_SIGNAL_TAU;
 };
 
@@ -607,12 +605,11 @@ async function attachVariants(reader, results, echo, swap = null) {
     let r = result;
     let others = want.get(r.code) ?? [];
     if (swap && !swap.pinned.has(r.code) && !r.semesters.includes(swap.sem)) {
-      const s = swap;
-      const passing = others.filter((c) => { const row = rows.get(c); return row !== undefined && localMatchesFilters(row, s.constraints); });
-      const rep = semesterRepresentative(r.code, passing, s.rank, (c) => c !== result.code && offeredIn(/** @type {ResultRow} */ (rows.get(c)), s.sem));
+      const passing = others.filter((c) => { const row = rows.get(c); return row !== undefined && localMatchesFilters(row, swap.constraints); });
+      const rep = semesterRepresentative(r.code, passing, swap.rank, (c) => c !== result.code && offeredIn(/** @type {ResultRow} */ (rows.get(c)), swap.sem));
       if (rep !== r.code) {
         others = [...others.filter((c) => c !== rep), r.code].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-        r = s.toModule(/** @type {ResultRow} */ (rows.get(rep)), r.score);
+        r = swap.toModule(/** @type {ResultRow} */ (rows.get(rep)), r.score);
       }
     }
     const variants = others.flatMap((code) => {
@@ -774,14 +771,14 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     ? { 1: bitOf(1, echo.study), 2: bitOf(2, echo.study) } : null;
   /** @param {ResultRow} row @param {number} [score] */
   const toModule = (row, score) => rowToModule(row, score, bit, semBits);
-  const typed = new Set(parsed.codes.filter((t) => t.status === 'offered').map((t) => t.code));
+  const lookup = [...new Set([...parsed.pins, ...parsed.codes.filter((t) => t.status === 'offered').map((t) => t.code)])];
   /**
    * @param {Constraints} resultConstraints
    * @param {string[]} ranked
    * @returns {SemesterSwap | null}
    */
   const semesterSwap = (resultConstraints, ranked) => (echo.sem === undefined ? null : {
-    sem: echo.sem, constraints: resultConstraints, rank: new Map(ranked.map((c, i) => [c, i])), pinned: new Set([...typed, ...parsed.pins]), toModule,
+    sem: echo.sem, constraints: resultConstraints, rank: new Map(ranked.map((c, i) => [c, i])), pinned: new Set(lookup), toModule,
   });
 
   if (parsed.kind === 'no-match') {
@@ -880,7 +877,6 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     return respond(results, { vector: hits ? order.length : 0, lexical: hits ? 0 : order.length, fused: results.length });
   }
 
-  const lookup = [...new Set([...parsed.pins, ...parsed.codes.filter((t) => t.status === 'offered').map((t) => t.code)])];
   const pinning = lookup.length
     ? settle(d1Timed(trace, 'pin', () => db.prepare(lookup.length === 1
       ? `SELECT ${RESULT_COLUMNS} FROM modules WHERE code = ?`
@@ -892,16 +888,15 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     ? { ...constraints, ranges: parsed.ranges ? intersectRanges(parsed.codeList, parsed.ranges) : parsed.codeList }
     : null;
   const codeByDense = codeConstraints !== null && denseBackend(env) === 'bundle';
-  const codeCons = codeConstraints;
   /** @returns {Promise<string[]>} */
-  const codeOrder = () => withTimeout('D1', D1_TIMEOUT_MS, () => rangeMembers(db, /** @type {Constraints & { ranges: CodeRange[] }} */ (codeCons), depth, trace));
+  const codeOrder = () => withTimeout('D1', D1_TIMEOUT_MS, () => rangeMembers(db, /** @type {Constraints & { ranges: CodeRange[] }} */ (codeConstraints), depth, trace));
 
   let topCosine = Infinity;
   const tau = noSignalTau(env);
   const dense = tryDense
     ? settle(denseRun(env, denseTexts(parsed), trace, embeddings, async (vs) => ({
       main: await vectorSearch(env, vs, constraints, filter, depth, trace, parsed.noSignal && tau !== null ? (s) => { topCosine = s; } : undefined),
-      code: codeByDense && codeCons ? await bundleHits(vs, codeCons, depth, trace) : null,
+      code: codeByDense && codeConstraints ? await bundleHits(vs, codeConstraints, depth, trace) : null,
     })))
     : null;
 
@@ -913,7 +908,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
         : withTimeout('D1', D1_TIMEOUT_MS, () => lexicalSearch(db, parsed.lexical, constraints, depth, trace, parsed.fts));
     }))
     : null;
-  const codeEarly = codeCons && (!tryDense || !codeByDense) ? settle(codeOrder()) : null;
+  const codeEarly = codeConstraints && (!tryDense || !codeByDense) ? settle(codeOrder()) : null;
 
   const [pin, vec, lex, early] = await Promise.all([pinning, dense, lexical, codeEarly]);
 
@@ -972,7 +967,7 @@ async function runSearch({ q, echo: requestEcho, filter, mode, topK, ignore }, e
     return respond([], { vector: denseHits.length, lexical: lexicalCodes.length, fused: 0 }, { noMatch: { reason: 'no-signal' } });
   }
 
-  if (codeCons && codeCodes === null) {
+  if (codeConstraints && codeCodes === null) {
     const got = early ?? await settle(codeOrder());
     if (!got.ok) return { response: upstream('d1-fts', got.error), degraded: null };
     codeCodes = got.value;
@@ -1065,10 +1060,8 @@ export async function searchRoute(request, env, ctx, trace) {
   };
 
   if (crossSite(request.headers)) {
-    return finish(new Response(
-      JSON.stringify({ error: 'cross_site', message: 'Searches sent from another site\'s page are refused. Search on this site instead.' }, null, 2),
-      { status: 403, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' } },
-    ), 'bypass');
+    const body = { error: 'cross_site', message: 'Searches sent from another site\'s page are refused. Search on this site instead.' };
+    return finish(withHeaders(json(body, 403), { 'cache-control': 'no-store' }), 'bypass');
   }
 
   if (!parsed.query) {
@@ -1099,23 +1092,15 @@ export async function searchRoute(request, env, ctx, trace) {
       console.error(JSON.stringify({ event: 'limiter_error', message: /** @type {any} */ (a.reason)?.message ?? String(a.reason) }));
     }
     if (!allowed) {
-      return finish(new Response(
-        JSON.stringify({ error: 'rate_limited', message: 'Too many searches from this address. Try again in a minute.' }, null, 2),
-        { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '60', 'access-control-allow-origin': '*' } },
-      ), 'miss');
+      const body = { error: 'rate_limited', message: 'Too many searches from this address. Try again in a minute.' };
+      return finish(withHeaders(json(body, 429), { 'retry-after': '60' }), 'miss');
     }
   }
 
   const { response, degraded } = await runSearch(parsed.query, env, trace, log, embeddings);
-  if (tracing) {
-    const traced = new Response(response.body, response);
-    traced.headers.set('cache-control', 'no-store');
-    return finish(traced, 'bypass');
-  }
+  if (tracing) return finish(withHeaders(response, { 'cache-control': 'no-store' }), 'bypass');
   if (response.status === 200) {
-    const cacheable = new Response(response.body, response);
-    cacheable.headers.set('cache-control', cacheControl(degraded !== null));
-    if (degraded) cacheable.headers.set(DEGRADED_HEADER, '1');
+    const cacheable = withHeaders(response, { 'cache-control': cacheControl(degraded !== null), ...(degraded ? { [DEGRADED_HEADER]: '1' } : {}) });
     ctx.waitUntil(cache.put(cacheKey, cacheable.clone()));
     return finish(cacheable, 'miss');
   }

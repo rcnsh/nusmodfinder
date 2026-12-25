@@ -120,11 +120,11 @@ A 404 is `{ error: "not_found", kind, message, acadYear, … }`, `kind` one of:
   the same function a row's uses, so it reads like a row with no classes;
 - `catalogue-only`: a `catalogue_only` row (in the catalogue, not offered this year), with its
   `code`, `title` and `description`;
-- `unknown`: neither, or no `catalogue_only` table yet.
+- `unknown`: neither.
 
 `acadYear` is the file's, the catalogue row's, else `data/ng-reasons.json`'s. A row always wins
-over the file. A 404 not in the file costs a second D1 read, timed under the same `d1` span; any
-failed read but a missing table is a 5xx with `no-store`. An answer without `kind` reads as
+over the file. A 404 not in the file costs a second D1 read, timed under the same `d1` span; a
+failed read is a 5xx with `no-store`. An answer without `kind` reads as
 `unknown`. The page's fetch layer (`public/api.js`) passes a JSON error body's fields, its
 `message` left out, through as `error.detail`, and keeps a 404 as final.
 

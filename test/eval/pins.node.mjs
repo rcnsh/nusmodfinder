@@ -10,9 +10,6 @@ import { HASHED, treeHash } from '../../eval/lib/workspace.mjs';
 /** @typedef {{ ref: string, sha: string }} Pin */
 
 /** @type {Pin} */
-export const TEST_SET_PIN = { ref: 'eval-v0', sha: '5c5cce441bd33c8f66bb2857e4d7f5584cbc20ed' };
-
-/** @type {Pin} */
 export const SHIPPED_PIN = (() => {
   const adr = readFileSync(join(REPO, 'docs', 'decisions', '0003-eval-holdout-and-gate.md'), 'utf8');
   const section = adr.split(/^## /m).find((/** @type {string} */ s) => s.startsWith('Shipped-ranker pin')) ?? '';

@@ -1,5 +1,5 @@
 // @ts-check
-import { CATALOGUE_ROWS_SQL, adminHashes, d1Query, storedCatalogueKey, verifiedCatalogueHash } from './admin-hashes.js';
+import { adminHashes, d1Query, storedCatalogueKey } from './admin-hashes.js';
 import { DEFAULT_MODEL, EMBEDDING_DIMS } from './embedding.js';
 import { bad, json, upstream } from './http.js';
 import { computeFacets } from './modules.js';
@@ -309,7 +309,7 @@ export async function handleVerify(request, env) {
           acadYear: r.acad_year,
         }] : [];
       }),
-      meta: metaOf(catalogue.result ? [rows, /** @type {D1Result} */ (catalogue.result)] : [rows]),
+      meta: metaOf([rows, /** @type {D1Result} */ (catalogue.result)]),
     });
   }
 
@@ -464,12 +464,7 @@ export async function handleCatalogueHashes(request, env) {
   const denied = ingestGuard(request, env);
   if (denied) return denied;
   try {
-    const table = await env.DB.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'catalogue_only'").first();
-    if (!table) return json({ ok: false, rows: null });
-    const { results } = /** @type {D1Result<{ code: string, title: string, description: string | null, acad_year: string, row_hash: string | null }>} */ (
-      await env.DB.prepare(CATALOGUE_ROWS_SQL).all());
-    const hashes = await Promise.all(results.map((r) => verifiedCatalogueHash(r)));
-    return json({ ok: true, rows: Object.fromEntries(results.map((r, i) => [r.code, hashes[i]])) });
+    return json({ ok: true, rows: (await storedCatalogueKey(d1Query(env.DB))).hashes });
   } catch (err) {
     return upstream('d1', err);
   }

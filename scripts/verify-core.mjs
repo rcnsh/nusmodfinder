@@ -165,7 +165,7 @@ export function formatPreDeployReport(r) {
     `bundle rows        ${r.bundleRows}`,
     `rowsKey            ${agree(r.rowsKey)}  ${Object.entries(r.rowsKey).map(([k, v]) => `${k} ${v.slice(0, 12)}`).join(', ')}`,
     `data version       ${agree(r.dataVersion)}  ${Object.entries(r.dataVersion).map(([k, v]) => `${k} ${v}`).join(', ')}`,
-    `catalogueKey       ${r.catalogueKey.d1 !== null && agree(r.catalogueKey) === 'agree' ? 'agree' : 'DIFFER'}  d1 ${r.catalogueKey.d1 ?? 'none (no catalogue_only, or a Worker without the catalogueKey check)'}, file ${r.catalogueKey.file}`,
+    `catalogueKey       ${r.catalogueKey.d1 !== null && agree(r.catalogueKey) === 'agree' ? 'agree' : 'DIFFER'}  d1 ${r.catalogueKey.d1 ?? 'none (a Worker without the catalogueKey check)'}, file ${r.catalogueKey.file}`,
     line('missing in bundle', r.missingInBundle),
     line('extra in bundle', r.extraInBundle),
     line('field drift', r.fieldDrift, (d) => d.code),

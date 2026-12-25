@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { INTENT_VARIANT, INTENT_VARIANTS, compileConstraintPhrases, passA } from '../src/intents.js';
+import { compileConstraintPhrases, passA } from '../src/intents.js';
 import { buildIntentContext, parseQuery } from '../src/query-intent.js';
 import { buildVocabulary, parseVocabulary } from '../src/vocabulary.js';
 
@@ -13,14 +13,13 @@ const MODULES = [
   { title: 'Final Year Project', description: 'An independent project.' },
 ];
 const vocabulary = parseVocabulary(buildVocabulary(MODULES, { corpus: 'fixture', dataVersion: 'x' }));
-/** @param {Partial<{ prereq: 'i' | 'ii', dense: 'raw' | 'stripped' }>} [variant] */
-const ctxOf = (variant = {}) => buildIntentContext({
+const ctx = buildIntentContext({
   prefixes: ['CS', 'SC'], catalogueCodes: [], collision: [],
   ge: { prefixes: [], genericPhrases: [], pillars: [] }, stopwords: [],
   isOffered: (/** @type {string} */ c) => ['CS1231', 'CS1231S'].includes(c), vocabulary,
-  constraintPhrases: phrases, intentVariant: { prereq: 'i', dense: 'stripped', ...variant },
+  constraintPhrases: phrases,
 });
-const parse = (/** @type {string} */ q, /** @type {string[]} */ ignore = [], variant = {}) => parseQuery(q, ctxOf(variant), ignore);
+const parse = (/** @type {string} */ q, /** @type {string[]} */ ignore = []) => parseQuery(q, ctx, ignore);
 
 describe('passA', () => {
   it('reads each family and strips its phrase', () => {
@@ -55,9 +54,8 @@ describe('parseQuery step 4', () => {
   it('echoes the intents in `interpreted`, with the prereq semantics in force', () => {
     const p = parse('sociology s/u no prereq without final exam under 8 hours');
     expect(p.interpreted).toMatchObject({
-      exam: 0, su: { value: 1, basis: ['CS/CU', 'su'] }, hoursBelow: 8, prereq: { value: 'none', semantics: 'i' },
+      exam: 0, su: { value: 1, basis: ['CS/CU', 'su'] }, hoursBelow: 8, prereq: { value: 'none', semantics: 'ii' },
     });
-    expect(parse('linguistics no prerequisite', [], { prereq: 'ii' }).interpreted.prereq).toEqual({ value: 'none', semantics: 'ii' });
     expect(p.constraints).toEqual({ exam: 0, su: 1, hoursBelow: 8, prereq: 'none' });
     expect(parse('sociology').constraints).toEqual({});
   });
@@ -72,21 +70,12 @@ describe('parseQuery step 4', () => {
     expect(p.interpreted.su).not.toBeNull();
   });
 
-  it('the dense query is stripped or raw by the variant; never empty', () => {
-    expect(parse('no finals creative writing', [], { dense: 'stripped' }).dense).toBe('creative writing');
-    expect(parse('no finals creative writing', [], { dense: 'raw' }).dense).toBe('no finals creative writing');
-    expect(parse('no exams', [], { dense: 'stripped' }).dense).toBe('no exams');
+  it('the dense query is stripped too, but never empty', () => {
+    expect(parse('no finals creative writing').dense).toBe('creative writing');
+    expect(parse('no exams').dense).toBe('no exams');
   });
 
   it('a constraint intent is a signal: the no-signal check never fires on it', () => {
     expect(parse('xqzv no exam').noSignal).toBe(false);
-  });
-});
-
-describe('the variants', () => {
-  it('are the four points the eval screened (prerequisite semantics i or ii, dense query stripped or raw), and the variant in force is one of them', () => {
-    const pooled = [['i', 'stripped'], ['i', 'raw'], ['ii', 'stripped'], ['ii', 'raw']];
-    expect(Object.values(INTENT_VARIANTS).map((v) => [v.prereq, v.dense])).toEqual(pooled);
-    expect(Object.keys(INTENT_VARIANTS)).toContain(INTENT_VARIANT);
   });
 });

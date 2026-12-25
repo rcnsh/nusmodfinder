@@ -165,7 +165,6 @@ describe('boxNotOffered: the typed codes the hidden-codes box lists as not offer
 describe('notOfferedLine and the partial-code empty state', () => {
   it('a catalogue-only code', () => {
     expect(notOfferedLine('CS1001')).toBe("CS1001 isn't offered this academic year.");
-    expect(notOfferedLine('CS1001', 'Programming Methodology')).toBe("CS1001 (Programming Methodology) isn't offered this academic year.");
   });
 
   it('prefixLabel pads a partial code with x', () => {

@@ -132,7 +132,7 @@ describe.skipIf(!corpus || bundleKind !== 'pinned')('the query suite over the pi
       if (k === 'exam') return m.examSemesters.length === 0;
       if (k === 'su') return m.su || m.gradingBasis === 'Completed Satisfactory/Unsatisfactory';
       if (k === 'hoursBelow') return m.workloadHours !== null && m.workloadHours < Number(v);
-      if (k === 'prereq') return m.prereqNone || (SELECTED_PREREQ === 'ii' && m.prereqCohortOnly);
+      if (k === 'prereq') return m.prereqNone || m.prereqCohortOnly;
       throw new Error(`unknown constraint param ${k}`);
     });
   };
@@ -244,7 +244,7 @@ describe.skipIf(!corpus || bundleKind !== 'pinned')('the query suite over the pi
         case 'top10-level-window':
           for (const code of top10) {
             const level = /** @type {number} */ (moduleOf.get(code)?.level);
-            expect(level >= p.min && (p.max === null || level <= p.max), code).toBe(true);
+            expect(level >= p.min && (level <= p.max), code).toBe(true);
           }
           break;
         case 'beginner':

@@ -12,7 +12,7 @@
    "pass B, parse step 7: every `level` phrase and the GE phrases (eval/query-rules/ge-pillars.json), on the text left after steps 4-6"
   ],
   "shared": "`no background` is in both `constraints.prereq` and `level.beginner`: pass A matches and strips it, and it sets the beginner intent as if pass B had read it",
-  "strip": "matched phrases are stripped from the lexical query only; the dense query stays raw for level and GE phrases, and is stripped for constraint phrases (src/intents.js INTENT_VARIANT)",
+  "strip": "matched phrases are stripped from the lexical query only; the dense query stays raw for level and GE phrases, and is stripped for constraint phrases",
   "negation": "pass B only: a level phrase with a negator among the two tokens before it (tokens as src/fts-query.js queryTokens splits them) sets no intent and stays in the query text"
  },
  "negators": ["not", "non", "except", "beyond"],
@@ -38,7 +38,7 @@
    "param": "prereq=none",
    "phrases": ["no prereq", "no prereqs", "no prerequisite", "no prerequisites", "no background"],
    "interpreted": { "value": "none", "semantics": "$selected" },
-   "notes": "`$selected` stands for the prereq semantics in force (\"i\" or \"ii\", src/intents.js INTENT_VARIANT); the query-suite harness substitutes it"
+   "notes": "`$selected` stands for the prereq semantics in force (src/intents.js INTENT); the query-suite harness substitutes it"
   }
  },
  "level": {

@@ -2,6 +2,7 @@
 import { ftsPhrases } from './fts-query.js';
 import { ftsTerm } from './porter.js';
 import { compileMask, rowBlocks } from './vector-bundle.js';
+import { lowerBound } from './vocabulary.js';
 
 export const KEYWORD_INDEX_MAGIC = 'VNMKEY01';
 export const KEYWORD_INDEX_SCHEMA = 'vnm-keyword-index/1';
@@ -100,17 +101,6 @@ export function parseKeywordIndex(buffer) {
   const terms = new TextDecoder().decode(new Uint8Array(buffer, termsAt, header.termBytes)).split('\n');
   if (terms.length !== header.terms || buffer.byteLength !== postingsAt + offsets[header.terms]) throw new Error('keyword index: size does not match its header');
   return { header, terms, offsets, lengths: new Uint32Array(buffer, lengthsAt, header.count), postings: new Uint8Array(buffer, postingsAt) };
-}
-
-/** @param {string[]} terms @param {string} term */
-function lowerBound(terms, term) {
-  let lo = 0;
-  let hi = terms.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (terms[mid] < term) lo = mid + 1; else hi = mid;
-  }
-  return lo;
 }
 
 /**

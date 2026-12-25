@@ -1,10 +1,8 @@
 // @ts-check
 import { FTS_SEPARATORS } from './fts-separators.js';
 
-const STOPWORDS = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'do', 'for', 'from',
+export const STOPWORDS_CURRENT = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'do', 'for', 'from',
   'how', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'on', 'or', 'own', 'the', 'to', 'with', 'you', 'your']);
-
-export const STOPWORDS_CURRENT = STOPWORDS;
 
 export const STOPWORDS_V2 = new Set([...STOPWORDS_CURRENT,
   'class', 'course', 'courses', 'module', 'modules', 'nus', 'something', 'teach']);

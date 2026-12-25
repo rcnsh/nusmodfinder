@@ -35,11 +35,10 @@ export function withTimeout(what, ms, start) {
 }
 
 export class Circuit {
-  /** @param {{ threshold?: number, coolMs?: number, now?: () => number }} [options] */
-  constructor({ threshold = 3, coolMs = 30_000, now = () => Date.now() } = {}) {
-    this.threshold = threshold;
-    this.coolMs = coolMs;
-    this.now = now;
+  constructor() {
+    this.threshold = 3;
+    this.coolMs = 30_000;
+    this.now = () => Date.now();
     this.failures = 0;
     this.openUntil = 0;
     /** @type {string | null} */

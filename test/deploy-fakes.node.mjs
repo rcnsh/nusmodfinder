@@ -1,5 +1,5 @@
 // @ts-check
-import { CATALOGUE_ROWS_SQL, CATALOGUE_TABLE_SQL, HASHES_SQL, REQUIRED_TRIGGERS } from '../src/admin-hashes.js';
+import { CATALOGUE_ROWS_SQL, HASHES_SQL, REQUIRED_TRIGGERS } from '../src/admin-hashes.js';
 import { boundTuple, catalogueKey, catalogueRowHash, dataVersion, ROW_COLUMNS, rowHash } from '../src/rowhash.js';
 import { rowsKey } from '../src/vector-bundle.js';
 import { d1RestClient } from '../scripts/d1-rest.mjs';
@@ -123,11 +123,10 @@ export const HEALTHY_SCHEMA = {
 
 /**
  * @param {{ modules?: readonly Record<string, unknown>[], rowsRead?: number, extra?: Record<string, Record<string, unknown>[]>,
- *   status?: number, token?: string, catalogue?: readonly string[] | null }} [o]
+ *   status?: number, token?: string, catalogue?: readonly string[] }} [o]
  */
 export function fakeD1(o = {}) {
-  const { modules = D1_MODULES, rowsRead = 6800, extra = {}, status = 200, token = TOKEN } = o;
-  const catalogue = o.catalogue === undefined ? CATALOGUE : o.catalogue;
+  const { modules = D1_MODULES, rowsRead = 6800, extra = {}, status = 200, token = TOKEN, catalogue = CATALOGUE } = o;
   /** @type {{ url: string, sql: string, params: unknown[], auth: string | null }[]} */
   const sent = [];
   /** @type {typeof fetch} */
@@ -140,8 +139,7 @@ export function fakeD1(o = {}) {
     let read = 1;
     if (/FROM meta WHERE key = 'schema'/.test(body.sql)) results = [HEALTHY_SCHEMA];
     else if (body.sql === HASHES_SQL) { results = [...modules]; read = rowsRead; }
-    else if (body.sql === CATALOGUE_TABLE_SQL) results = catalogue ? [{ name: 'catalogue_only' }] : [];
-    else if (body.sql === CATALOGUE_ROWS_SQL && catalogue) {
+    else if (body.sql === CATALOGUE_ROWS_SQL) {
       results = await Promise.all(catalogue.map(async (code) => {
         const row = { code, title: `Title of ${code}`, description: null, acad_year: '2026-2027' };
         return { ...row, row_hash: await catalogueRowHash({ code, title: row.title, description: null, acadYear: row.acad_year }) };

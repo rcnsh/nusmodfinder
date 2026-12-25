@@ -89,7 +89,7 @@ describe('npm run rollback', () => {
     expect(out).toContain(`npm run smoke -- --expect ${PREV_COMMIT}`);
     expect(records()).toEqual([expect.objectContaining({
       script: 'rollback', outcome: 'ok', versions: expect.objectContaining({ versionId: PREV, previousVersionId: LIVE, dataVersion: DV, catalogueKey: CATALOGUE_KEY }),
-      read: [expect.objectContaining({ what: expect.stringMatching(/D1 rows/), actual: 6800 + 1 + 1 + 2 })],
+      read: [expect.objectContaining({ what: expect.stringMatching(/D1 rows/), actual: 6800 + 1 + 2 })],
     })]);
   });
 
