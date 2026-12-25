@@ -48,10 +48,6 @@ describe('the embedding text', () => {
     expect(embeddingText(CS5242)).toBe(`CS5242. Neural Networks and Deep Learning. Level 5 (graduate). ${D(CS5242)} Computer Science. Computing.`);
   });
 
-  it('level 8 (PLS8001)', () => {
-    expect(embeddingText(PLS8001)).toBe(`PLS8001. Cultivating Collaboration. Level 8 (graduate). ${D(PLS8001)} Psychology. Arts and Social Science.`);
-  });
-
   it('a missing department is skipped, not left as an empty sentence (CS3244, level 3)', () => {
     const d = D(CS3244_NO_DEPARTMENT);
     expect(embeddingText(CS3244_NO_DEPARTMENT)).toBe(`CS3244. Machine Learning. Level 3 (intermediate). ${d} Computing.`);

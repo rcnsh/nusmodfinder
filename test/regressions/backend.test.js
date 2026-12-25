@@ -415,7 +415,7 @@ describe('NG list date', () => {
 });
 
 describe('handlers', () => {
-  it('the Worker exports only fetch: scheduled checks run in GitHub Actions, not a cron trigger', () => {
+  it('the Worker exports only fetch: the uptime cron is its own Worker (ADR 0019)', () => {
     expect(Object.keys(worker)).toEqual(['fetch']);
   });
 });

@@ -18,7 +18,7 @@ const collapse = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim();
  * @param {string} md
  * @returns {Block[]}
  */
-export function blocks(md) {
+function blocks(md) {
   /** @type {Block[]} */
   const out = [];
   /** @type {{ level: number, history: boolean }[]} */
@@ -61,7 +61,7 @@ const MARKER = /<!--\s*(year:live|year:pinned|pointer)\s*-->/g;
  * @param {string} md
  * @returns {{ kind: string, text: string }[]}
  */
-export function marked(md) {
+function marked(md) {
   const out = [];
   for (const b of blocks(md)) {
     if (b.fence) continue;
@@ -83,7 +83,7 @@ const prose = (/** @type {string} */ s) => s.replace(/`[^`]*`/g, '').replace(/\]
  * @param {string} year
  * @returns {string[]}
  */
-export function yearProblems(sentences, year) {
+function yearProblems(sentences, year) {
   const [from, to] = year.split('-');
   const problems = [];
   for (const s of sentences) {
@@ -107,7 +107,7 @@ const num = (/** @type {string} */ s) => Number(s.replace(/,/g, ''));
  * @param {{ semesters: Record<string, string[]>, allCodes: string[] }} list
  * @returns {{ checked: number, problems: string[] }}
  */
-export function ngProblems(sentences, list) {
+function ngProblems(sentences, list) {
   const problems = [];
   let checked = 0;
   for (const s of sentences) {
@@ -243,6 +243,7 @@ describe('volatile values are pointers, never stated', () => {
     expect(names('EVAL.md')).toContain('eval/lib/baseline.mjs');
     const docsDir = DOCS.filter((d) => d.startsWith('docs/')).map(names).join(' ');
     for (const file of ['data/vectors.json', 'data/ng-unscheduled.json']) expect(docsDir).toContain(file);
+    expect(names('docs/cost.md')).toMatch(/standby .*data\/vectors\.json/);
   });
 
   it('the README gives no bundle size and README and EVAL.md never spell the shipped pin', () => {

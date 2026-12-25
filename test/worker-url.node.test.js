@@ -22,10 +22,6 @@ const fresh = async () => {
   for (const f of files) seen.add(f);
   return Promise.all(files.map(async (f) => JSON.parse(await readFile(join(dir, 'runs', f), 'utf8'))));
 };
-const records = async () => {
-  const files = await readdir(join(dir, 'runs')).catch(() => /** @type {string[]} */ ([]));
-  return Promise.all(files.map(async (f) => JSON.parse(await readFile(join(dir, 'runs', f), 'utf8'))));
-};
 
 describe('workerUrl', () => {
   it('takes --url, else WORKER_URL, strips a trailing slash, and has no default', () => {
@@ -54,7 +50,7 @@ describe('ingest, verify and standby with no URL or a reserved port', () => {
       const code = await ingestMain([...argv], { fetchImpl: noFetch, log: (l) => lines.push(l), envVars: { ...envVars }, statePath: join(dir, 'state.json'), runsDir: join(dir, 'runs') });
       expect(code).toBe(1);
       expect(lines.join('\n')).toMatch(/no --url and no WORKER_URL|reserved/);
-      expect(await records()).toEqual([]);
+      expect(await fresh()).toEqual([]);
     });
 
     it(`verify refuses ${name}, sends nothing and writes no record`, async () => {
@@ -63,7 +59,7 @@ describe('ingest, verify and standby with no URL or a reserved port', () => {
       const code = await verifyMain([...argv], { fetchImpl: noFetch, log: (l) => lines.push(l), envVars: { ...envVars }, runsDir: join(dir, 'runs') });
       expect(code).toBe(2);
       expect(lines.join('\n')).toMatch(/no --url and no WORKER_URL|reserved/);
-      expect(await records()).toEqual([]);
+      expect(await fresh()).toEqual([]);
     });
 
     it(`vectors standby refuses ${name}, sends nothing and writes no record`, async () => {
@@ -72,7 +68,7 @@ describe('ingest, verify and standby with no URL or a reserved port', () => {
       const code = await vectorsMain(['standby', ...argv], (l) => lines.push(l), { fetchImpl: noFetch, envVars: { ...envVars }, runsDir: join(dir, 'runs') });
       expect(code).toBe(2);
       expect(lines.join('\n')).toMatch(/no --url and no WORKER_URL|reserved/);
-      expect(await records()).toEqual([]);
+      expect(await fresh()).toEqual([]);
     });
   }
 });
@@ -149,10 +145,10 @@ describe('each writer leaves one record on success and one on failure', () => {
       formatReport: () => ['ok'],
     });
     expect(await vectorsMain(['standby', '--url', URL_], () => {}, deps('refused'))).toBe(1);
-    const [refused] = await fresh();
+    const [refused, ...more] = await fresh();
     expect(await vectorsMain(['standby', '--url', URL_], () => {}, deps('done'))).toBe(0);
-    const [done] = await fresh();
-    expect(await records()).toHaveLength(2);
+    const [done, ...more2] = await fresh();
+    expect([...more, ...more2]).toEqual([]);
     expect(refused).toMatchObject({ script: 'vectors standby', target: URL_, outcome: 'refused', exitCode: 1 });
     expect(done).toMatchObject({ script: 'vectors standby', target: URL_, outcome: 'ok', exitCode: 0 });
   });

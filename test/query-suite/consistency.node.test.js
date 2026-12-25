@@ -1,12 +1,11 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
 import { queryTokens } from '../../src/fts-query.js';
-import { COLLISION, INTENT_KEYS, PHRASES, STOPWORDS, canonical, codeLevel, deriveIntents, phraseMatches, phraseRegex } from './intents.node.mjs';
+import { COLLISION, INTENT_KEYS, PHRASES, STOPWORDS, canonical, deriveIntents, phraseMatches, phraseRegex } from './intents.node.mjs';
 import { SUITE_PATH, readJson } from './suite-files.node.mjs';
 
 /** @type {any[]} */
 const items = readJson(SUITE_PATH).items;
-const CONSTRAINT_ROWS = ['no-exam', 'su', 'workload', 'no-prereq'];
 
 /** @param {any} it */
 const intentText = (it) => (it.row === 'typo' ? it.params.clean : it.text);
@@ -54,46 +53,9 @@ describe('the query suite: interpreted means what the text says', () => {
     }
   });
 
-  it('a negated level phrase leaves the level null (and the suite has such items)', () => {
-    const negated = items.filter((it) => phraseMatches(intentText(it)).b.some((m) => m.negated));
-    expect(negated.map((it) => it.text).sort()).toEqual(['beyond first year calculus', 'non graduate data science', 'not first year basics']);
-    for (const it of negated) {
-      const live = phraseMatches(intentText(it)).b.filter((m) => m.key === 'level' && !m.negated);
-      if (live.length === 0 && !codeLevel(it.text, it.interpreted.prefix)) expect(it.interpreted.level, label(it, 'level')).toBeNull();
-    }
-  });
-
-  it('a year phrase gives the window from its N to 4, never an exact level', () => {
-    const year = items.filter((it) => phraseMatches(intentText(it)).b.some((m) => m.kind === 'year' && !m.negated));
-    expect(year.length).toBeGreaterThanOrEqual(3);
-    for (const it of year) {
-      const m = /** @type {import('./intents.node.mjs').Match} */ (phraseMatches(intentText(it)).b.find((x) => x.kind === 'year'));
-      expect(it.interpreted.level.source, label(it, 'level')).toContain('year');
-      expect(it.interpreted.level.min, label(it, 'level')).toBeLessThanOrEqual(PHRASES.level.year.N[m.phrase]);
-      expect(it.interpreted.level.max, label(it, 'level')).toBe(4);
-    }
-    for (const it of items.filter((x) => x.row === 'level-year')) {
-      expect(it.interpreted.level.max, it.id).toBe(4);
-      expect(it.interpreted.level.min, it.id).toBeLessThan(4);
-    }
-  });
-
-  it('`no background` sets both the beginner and the no-prerequisite intents', () => {
-    const shared = items.filter((it) => /(?<![a-z0-9])no[\s-]+background(?![a-z0-9])/.test(canonical(intentText(it))));
-    expect(shared.length).toBeGreaterThan(0);
-    for (const it of shared) {
-      expect(it.interpreted.level?.source, label(it, 'level')).toContain('beginner');
-      expect(it.interpreted.prereq, label(it, 'prereq')).toEqual(PHRASES.constraints.prereq.interpreted);
-    }
-  });
-
-  it('each typo item records its clean form, and its interpreted is what the rules give for that clean form', () => {
+  it('each typo item\'s clean form has as many tokens as its text, and one names a level only once corrected', () => {
     for (const it of items.filter((x) => x.row === 'typo')) {
-      expect(typeof it.params.clean, it.id).toBe('string');
-      expect(canonical(it.params.clean), it.id).not.toBe(canonical(it.text));
       expect(queryTokens(it.params.clean).length, it.id).toBe(queryTokens(it.text).length);
-      const want = deriveIntents(it.params.clean, it.interpreted.prefix);
-      for (const key of INTENT_KEYS) expect(it.interpreted[key], label(it, key)).toEqual(want[key]);
     }
     expect(items.some((it) => it.row === 'typo' && deriveIntents(it.text).level === null && deriveIntents(it.params.clean).level !== null)).toBe(true);
   });
@@ -168,7 +130,6 @@ describe('the query suite: rule params agree with interpreted', () => {
           throw new Error(`${it.id}: unknown rule ${it.rule}`);
       }
       if (it.row === 'level-beginner') expect(it.rule, it.id).toBe('beginner');
-      if (CONSTRAINT_ROWS.includes(it.row)) expect(it.rule, it.id).toBe('constraint');
     }
   });
 

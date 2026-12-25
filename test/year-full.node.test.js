@@ -19,12 +19,8 @@ let keyFile;
 /** @type {ReturnType<typeof fakeReleases>} */
 let releases;
 
-/** @param {{ restrictionsText?: string }} [o] */
-async function setup(o = {}) {
-  dir = mkdtempSync(join(tmpdir(), 'vnm-year-full-'));
-  root = copyTree(join(dir, 'repo'));
-  const docs = join(dir, 'docs');
-  useFakeDocuments(root, fakeDocuments(docs, o));
+/** @param {string} docs */
+async function publishToFakeOrigin(docs) {
   keyFile = throwawayKey(join(dir, 'test.key'));
   releases = fakeReleases(join(dir, 'releases'));
   writeFileSync(join(root, 'README.md'), 'fake\n');
@@ -34,6 +30,15 @@ async function setup(o = {}) {
   git(root, ['tag', '-a', '-m', 'live', 'deploy/20261111T235933Z-b0834844']);
   git(root, ['push', '-q', 'origin', 'main', '--tags']);
   await publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: join(dir, 'publish-runs'), log: () => {} });
+}
+
+/** @param {{ restrictionsText?: string }} [o] */
+async function setup(o = {}) {
+  dir = mkdtempSync(join(tmpdir(), 'vnm-year-full-'));
+  root = copyTree(join(dir, 'repo'));
+  const docs = join(dir, 'docs');
+  useFakeDocuments(root, fakeDocuments(docs, o));
+  await publishToFakeOrigin(docs);
   git(root, ['commit', '-q', '-am', 'publish the sources archive']);
 }
 
@@ -171,15 +176,7 @@ describe('--full and last year\'s NG list, while Sem 2 is unpublished', () => {
         }],
       });
     }
-    keyFile = throwawayKey(join(dir, 'test.key'));
-    releases = fakeReleases(join(dir, 'releases'));
-    writeFileSync(join(root, 'README.md'), 'fake\n');
-    const origin = join(dir, 'origin.git');
-    mkdirSync(origin);
-    gitInit(root, origin);
-    git(root, ['tag', '-a', '-m', 'live', 'deploy/20261111T235933Z-b0834844']);
-    git(root, ['push', '-q', 'origin', 'main', '--tags']);
-    await publish({ from: docs, root, key: keyFile, upload: releases.upload, runsDir: join(dir, 'publish-runs'), log: () => {} });
+    await publishToFakeOrigin(docs);
     if (lastArchive) await publish({ from: lastDocs, year: LAST, root, key: keyFile, upload: releases.upload, runsDir: join(dir, 'publish-runs'), log: () => {} });
     commit('publish the sources archives');
   }
@@ -212,7 +209,7 @@ describe('--full and last year\'s NG list, while Sem 2 is unpublished', () => {
   });
 });
 
-describe.skipIf(Boolean(process.env.CI))('year check --full (on the Mac)', () => {
+describe('year check --full', () => {
   it('fails on a missing quote: rule E is not in the restrictions text', async () => {
     await setup({ restrictionsText: 'Course restrictions\nSome other sentence entirely.\n' });
     const r = await full();

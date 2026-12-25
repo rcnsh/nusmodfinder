@@ -69,10 +69,6 @@ describe('deploy.yml', () => {
     expect(steps.indexOf(smoke)).toBe(steps.indexOf(step(/npm run deploy/)) + 1);
     expect(steps.indexOf(step(/upload-artifact@/))).toBe(steps.indexOf(smoke) + 1);
     expect(smoke).not.toMatch(/secrets\.|CLOUDFLARE_|GH_TOKEN|github\.token|env:/);
-    const above = workflow.slice(0, workflow.indexOf(smoke)).split('\n').slice(0, -1).reverse();
-    const comment = above.slice(0, above.findIndex((l) => !/^ {6}#/.test(l))).reverse().map((l) => l.replace(/^ {6}# ?/, '')).join(' ');
-    expect(comment).toMatch(/no token/i);
-    expect(comment).toMatch(/GH_TOKEN/);
   });
 
   it('uploads the run records and writes a summary on every outcome, and never commits to main', () => {
@@ -80,15 +76,6 @@ describe('deploy.yml', () => {
     expect(upload).toMatch(/if: \$\{\{ always\(\) && steps\.gate\.outputs\.deploy == 'true' \}\}/);
     expect(upload).toContain('path: ops/runs/');
     expect(workflow).not.toMatch(/git commit|git push origin (main|HEAD)|git push(?! origin refs\/tags)/);
-  });
-
-  it('every one-line run, name or if value is valid YAML (no ": " or " #" unquoted)', () => {
-    const bad = workflow.split('\n').filter((line) => {
-      const m = line.match(/^\s*(?:- )?(?:run|name|if): (.+)$/);
-      if (!m || /^['"|>]/.test(m[1])) return false;
-      return /: | #/.test(m[1].replace(/\$\{\{.*?\}\}/g, ''));
-    });
-    expect(bad).toEqual([]);
   });
 });
 

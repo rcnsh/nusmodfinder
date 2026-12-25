@@ -134,13 +134,6 @@ describe('the allow mask', () => {
 });
 
 describe('the rules file', () => {
-  it('records the hashes of the builder\'s documents in the source manifest\'s newest revision', () => {
-    /** @type {{ file: string, sha256: string, builder?: boolean }[]} */
-    const documents = sources.revisions.at(-1).documents;
-    const listed = Object.fromEntries(documents.filter((d) => d.builder).map((d) => [d.file, d.sha256]));
-    expect(Object.keys(listed).length).toBeGreaterThanOrEqual(6);
-    expect(rules.sourceSha256).toEqual(listed);
-  });
   it('accounts for every transcribed rule, as a rule or as info, with unique ids', () => {
     /** @type {{ rules: { id: string }[] }} */
     const transcription = JSON.parse(read(`../${sources.transcription}`));

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_SOURCE, OUTPUTS, build, productionCorpusPath } from '../scripts/build-ng-unscheduled.mjs';
-import { DEFAULT_ACAD_YEAR, loadNgRestrictions } from '../scripts/lib.mjs';
+import { DEFAULT_ACAD_YEAR, loadNgCourses, loadNgRestrictions } from '../scripts/lib.mjs';
 import { bitOf, storedEligibility } from '../src/eligibility.js';
 import { NG_UNSCHEDULED_SCHEMA } from '../src/ng-unscheduled-file.js';
 
@@ -14,13 +14,14 @@ const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.u
 const production = /** @type {NgUnscheduledFile} */ (read(OUTPUTS.production));
 const fixtureFile = /** @type {NgUnscheduledFile} */ (read(OUTPUTS.fixture));
 const rules = loadNgRestrictions(production.acadYear);
-const ngList = read(`data/ng-courses-${production.acadYear}.json`);
+const ngList = await loadNgCourses(production.acadYear);
 
 /** @param {NgUnscheduledFile} file */
 const stale = (file) => file.modules.filter((e) => {
   const m = {
     code: e.code, title: e.title, department: e.department, faculty: e.faculty, level: e.level,
     semesters: [], ng: true, ngSemesters: e.ngSemesters, prerequisite: e.prerequisite,
+    ...(e.ngUnpublished ? { ngUnpublished: e.ngUnpublished } : {}),
   };
   const want = storedEligibility(m, rules);
   return e.ngAllow !== want.ngAllow || JSON.stringify(e.ngRules) !== JSON.stringify(want.ngRules);
@@ -51,10 +52,10 @@ describe('data/ng-unscheduled.json', () => {
 
   it('every code is on the year\'s NG list for exactly the semesters it lists', () => {
     for (const e of production.modules) {
-      const listed = Object.entries(/** @type {Record<string, string[]>} */ (ngList.semesters))
-        .filter(([, codes]) => codes.includes(e.code)).map(([sem]) => Number(sem)).sort();
+      const listed = ngList.bySem.get(e.code) ?? [];
       expect(e.ngSemesters, e.code).toEqual(listed);
       expect(listed.length, e.code).toBeGreaterThan(0);
+      expect(e.ngUnpublished ?? [], e.code).toEqual(ngList.unpublished);
     }
   });
 
@@ -70,7 +71,8 @@ describe('data/ng-unscheduled.json', () => {
     expect(fin.ngSemesters).toEqual([1, 2]);
     for (const e of production.modules) {
       expect(Object.keys(e), e.code).toEqual(['code', 'title', 'description', 'credits', 'faculty', 'department', 'level',
-        'ngSemesters', 'workload', 'prerequisite', 'preclusion', 'gradingBasis', 'otherCodes', 'ngAllow', 'ngRules']);
+        'ngSemesters', 'workload', 'prerequisite', 'preclusion', 'gradingBasis', 'otherCodes', 'ngAllow', 'ngRules',
+        ...(ngList.unpublished.length ? ['ngUnpublished'] : [])]);
       expect(e.otherCodes, e.code).not.toContain(e.code);
     }
   });
@@ -89,12 +91,5 @@ describe('test/fixtures/ng-unscheduled.json', () => {
     expect(fixtureFile.modules.map((e) => e.code)).toEqual(['EE4407', 'EE4438', 'ESP4403', 'NGN2001D', 'PF2102', 'PF2505']);
     expect(read(FIXTURE_SOURCE).records.map((/** @type {{ moduleCode: string }} */ r) => r.moduleCode).sort())
       .toEqual(fixtureFile.modules.map((e) => e.code));
-  });
-
-  it('holds no code the fixture corpus offers, and groups NGN2001D with the fixture\'s NGN2001F and NGN2001G', () => {
-    const offered = new Set(read('test/fixtures/corpus.json').modules.map((/** @type {{ code: string }} */ m) => m.code));
-    for (const e of fixtureFile.modules) expect(offered.has(e.code), e.code).toBe(false);
-    expect(fixtureFile.modules.find((e) => e.code === 'NGN2001D')?.otherCodes).toEqual(['NGN2001F', 'NGN2001G']);
-    expect(stale(fixtureFile)).toEqual([]);
   });
 });

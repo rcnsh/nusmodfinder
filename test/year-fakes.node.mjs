@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_ACAD_YEAR } from '../scripts/lib.mjs';
 import { previousYear } from '../scripts/ng-sources.mjs';
+import { EXTRACT_NG } from '../scripts/year.mjs';
 
 export const REPO = fileURLToPath(new URL('..', import.meta.url));
 export const Y = DEFAULT_ACAD_YEAR;
@@ -40,8 +41,6 @@ export const writeJson = (root, rel, data, indent = 1) => {
 };
 /** @param {Buffer | string} b */
 export const sha = (b) => createHash('sha256').update(b).digest('hex');
-
-export const EXTRACT_NG = join(REPO, 'scripts/extract-ng.py');
 
 /** @param {{ acadYear: string, updatedAsAt: string, semesters: Record<string, string[]> }} courses */
 export function fakeNgPages(courses) {
@@ -103,7 +102,7 @@ export function useFakeDocuments(root, files) {
       ...(d.text ? { textSha256: files[d.text] ? sha(files[d.text]) : undefined } : {}),
     };
     return d.id === 'restrictions' ? out : { ...out, text: undefined };
-  }).map((/** @type {any} */ d) => JSON.parse(JSON.stringify(d)));
+  });
   m.quotes = m.quotes.filter((/** @type {any} */ q) => q.id === 'rule-e');
   writeJson(root, `data/ng-sources-${Y}.json`, m);
   const rules = readJson(root, `data/ng-restrictions-${Y}.json`);

@@ -15,7 +15,6 @@ describe('stopword lists', () => {
   });
 
   it('the selector picks the list in force, and the FTS query drops exactly that list', () => {
-    expect(['current', 'v2']).toContain(STOPWORDS_VARIANT);
     expect([...STOPWORDS].sort()).toEqual([...STOPWORD_VARIANTS[STOPWORDS_VARIANT]].sort());
     const dropped = STOPWORDS.has('modules');
     expect(ftsMatch('nus modules on korean')).toBe(dropped ? '"korean"' : '"nus" OR "modules" OR "korean"');

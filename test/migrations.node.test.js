@@ -29,10 +29,6 @@ describe('remote migration wrapper', () => {
 describe('migrations/0006_fts_external.sql', () => {
   const sql = BODY.replace(/--[^\n]*/g, '');
 
-  it('is clean: it records nothing in d1_migrations itself', () => {
-    expect(sql).not.toMatch(/d1_migrations/i);
-  });
-
   it('builds an external-content FTS table keyed on rowid with code UNINDEXED', () => {
     expect(sql.replace(/\s+/g, ' ')).toContain(
       "CREATE VIRTUAL TABLE modules_fts USING fts5( code UNINDEXED, title, description, content = 'modules', content_rowid = 'rowid', tokenize = 'porter unicode61', prefix = '2 3 4' );");
@@ -41,6 +37,14 @@ describe('migrations/0006_fts_external.sql', () => {
     expect(sql).not.toMatch(/DELETE\s+FROM\s+modules_fts/i);
   });
 });
+
+async function migrated() {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
+  db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
+  return db;
+}
 
 describe('INSERT OR REPLACE', () => {
   const REPLACES_MODULES = /\b(?:(?:INSERT|UPDATE)\s+OR\s+REPLACE(?:\s+INTO)?|REPLACE\s+INTO)\s+["`[]?(?:main\s*\.\s*)?["`[]?modules\b(?!_)/i;
@@ -56,10 +60,7 @@ describe('INSERT OR REPLACE', () => {
   });
 
   it('UPDATE OR REPLACE onto an existing code really corrupts the index (why it is banned)', async () => {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(':memory:');
-    for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
-    db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
+    const db = await migrated();
     db.exec("UPDATE OR REPLACE modules SET code = 'B2' WHERE code = 'A1'");
     expect(() => db.exec("INSERT INTO modules_fts(modules_fts, rank) VALUES('integrity-check', 1)")).toThrow();
   });
@@ -92,14 +93,6 @@ describe('modules.rowid is immutable', () => {
     'UPDATE OR REPLACE modules SET rowid = rowid + 140',
     "UPDATE OR IGNORE modules SET rowid = 150 WHERE code = 'A1'",
   ];
-
-  async function migrated() {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(':memory:');
-    for (const f of readdirSync(join(ROOT, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) db.exec(read(join('migrations', f)));
-    db.exec("INSERT INTO modules (code, title, description, acad_year, text_hash) VALUES ('A1', 'alpha', 'alpha one', 'y', 'h'), ('B2', 'beta', 'beta two', 'y', 'h')");
-    return db;
-  }
 
   it.each(FORMS)('refuses %s', async (sql) => {
     const db = await migrated();

@@ -47,7 +47,7 @@ function vectors(text, caches) {
   return queryTextForms(text).map((f) => {
     const k = embeddingKey(MODEL, f);
     const b64 = caches.map((c) => c[k]).find(Boolean);
-    if (!b64) throw new Error('suite-custody: a text has no embedding; embed the texts in test/query-suite/needs-embedding.txt first');
+    if (!b64) throw new Error('suite-custody: a text has no embedding; test/query-suite/embeddings.node.test.js names each suite and gibberish text without one');
     return base64ToF32(b64);
   });
 }

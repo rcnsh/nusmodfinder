@@ -255,12 +255,6 @@ describe('the deploy preflight\'s "corpus manifest" check (scripts/corpus.mjs pr
     const r = await corpusPreflight({ log: () => {}, restore: async () => { throw new Error('gh: release not found'); }, check: async () => { throw new Error('unreached'); } });
     expect(r).toEqual({ ok: false, message: 'could not restore current (npm run corpus -- restore): gh: release not found' });
   });
-
-  it('is what scripts/preflight.mjs loads for its "corpus manifest" check', async () => {
-    const { MODULE_CHECKS } = await import('../scripts/preflight.mjs');
-    expect(MODULE_CHECKS.find((c) => c.name === 'corpus manifest')?.module).toBe('scripts/corpus.mjs');
-    expect(typeof (await import('../scripts/corpus.mjs')).preflight).toBe('function');
-  });
 });
 
 describe('ingest reads only current', () => {

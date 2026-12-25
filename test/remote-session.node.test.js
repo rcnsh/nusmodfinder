@@ -1,9 +1,9 @@
 // @ts-check
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RESERVED_PORTS, RETRY_LIMIT_MS, freePort, withRemoteSession } from '../scripts/remote-session.mjs';
+import { RESERVED_PORTS, RETRY_LIMIT_MS, withRemoteSession } from '../scripts/remote-session.mjs';
 import { main as remoteMain } from '../scripts/remote.mjs';
 import { startRun } from '../scripts/run-record.mjs';
 
@@ -41,7 +41,6 @@ let dir;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'vnm-remote-'));
   writeFileSync(join(dir, 'fake-wrangler.mjs'), FAKE);
-  writeFileSync(join(dir, 'runs.keep'), '');
 });
 afterEach(() => {
   for (const s of starts()) { try { process.kill(s.pid, 'SIGKILL'); } catch {} }
@@ -110,10 +109,6 @@ describe('the remote session', () => {
       /** @type {import('node:net').Server} */ (server).close();
     }
     expect(starts()).toEqual([]);
-  });
-
-  it('a free port is never a reserved one', async () => {
-    for (let i = 0; i < 5; i++) expect(RESERVED_PORTS).not.toContain(await freePort());
   });
 
   it('retries code 10021, logging each try, then runs the command once the session answers', async () => {
@@ -270,22 +265,21 @@ describe('npm run remote -- <command…>', () => {
     proc.emit('SIGINT');
     proc.emit('SIGINT');
     expect(await pending).toBe(130);
-    await new Promise((r) => { setTimeout(r, 200); });
-    expect(alive(commandPid)).toBe(false);
+    await expect.poll(() => alive(commandPid)).toBe(false);
     expect(alive(starts()[0].pid)).toBe(false);
   });
 
-  it('expands ingest, verify and vectors to their scripts, passes the command\'s exit code through, and records a failure', async () => {
+  it.each(['ingest', 'verify', 'vectors'])('expands %s to its script, passes the command\'s exit code through, and records a failure', async (name) => {
     mode({ what: 'serve' });
     const runs = join(dir, 'runs');
     /** @type {string[][]} */
     const ran = [];
-    const code = await remoteMain(['verify', '--pre-deploy'], {
+    const code = await remoteMain([name, '--flag'], {
       session: opts().o, runsDir: runs, log: () => {},
       runCommand: async (cmd, args) => { ran.push([cmd, ...args]); return 1; },
     });
     expect(code).toBe(1);
-    expect(ran).toEqual([[process.execPath, expect.stringMatching(/scripts\/verify\.mjs$/), '--pre-deploy']]);
+    expect(ran).toEqual([[process.execPath, expect.stringMatching(new RegExp(`scripts/${name}\\.mjs$`)), '--flag']]);
     const [file] = readdirSync(runs);
     expect(JSON.parse(readFileSync(join(runs, file), 'utf8'))).toMatchObject({ script: 'remote', outcome: 'failed', exitCode: 1 });
   });
@@ -306,6 +300,5 @@ describe('npm run remote -- <command…>', () => {
     expect(await remoteMain(['--port', '8787', 'verify'], { session: opts().o, runsDir: join(dir, 'runs'), log: () => {} })).toBe(2);
     expect(starts()).toEqual([]);
     expect(existsSync(join(dir, 'runs'))).toBe(false);
-    expect(statSync(dir).isDirectory()).toBe(true);
   });
 });

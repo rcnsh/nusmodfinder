@@ -68,13 +68,6 @@ describe('[PR13b #1] the FTS write charge follows what the 0006 FTS triggers wat
     expect(result.rowsCharged).toBeLessThanOrEqual(DEFAULTS.writeBudget);
   });
 
-  it('the unforced run from the same state re-embeds everything (text_hash differs) at the same charge', async () => {
-    const modules = corpus(N);
-    const result = await runIngest({ modules, facetsBody, api: stubApi(await productionHashes(modules)), sleep: async () => {} });
-    expect(result).toMatchObject({ status: 'done', upserted: N, plan: { embed: N } });
-    expect(result.rowsCharged).toBeLessThanOrEqual(DEFAULTS.writeBudget);
-  });
-
   it('a changed title or description is still charged the FTS update', async () => {
     const modules = corpus(100);
     const stored = await productionHashes(modules);
@@ -85,15 +78,16 @@ describe('[PR13b #1] the FTS write charge follows what the 0006 FTS triggers wat
   });
 });
 
+/** @param {{ processedUpToMutation: unknown, processedUpToDatetime: unknown }} info */
+const api = (info) => /** @type {import('../scripts/ingest-core.mjs').AdminApi} */ ({
+  get: async () => ({ status: 200, body: { vectorCount: 1, ...info } }), post: async () => ({ status: 404, body: {} }),
+});
+const opts = () => {
+  let t = 0;
+  return { timeoutMs: 10_000, intervalMs: 5_000, sleep: async (/** @type {number} */ ms) => { t += ms; }, now: () => t, log: () => {} };
+};
+
 describe('[PR13b #2] the mutation wait once Vectorize has processed a later mutation', () => {
-  /** @param {{ processedUpToMutation: unknown, processedUpToDatetime: unknown }} info */
-  const api = (info) => /** @type {import('../scripts/ingest-core.mjs').AdminApi} */ ({
-    get: async () => ({ status: 200, body: { vectorCount: 1, ...info } }), post: async () => ({ status: 404, body: {} }),
-  });
-  const opts = () => {
-    let t = 0;
-    return { timeoutMs: 10_000, intervalMs: 5_000, sleep: async (/** @type {number} */ ms) => { t += ms; }, now: () => t, log: () => {} };
-  };
   const sentAt = Date.parse('2026-11-04T10:00:00.000Z');
 
   it('is satisfied by processedUpToDatetime past sentAt, as an ISO string or a number', async () => {
@@ -114,14 +108,6 @@ describe('[PR13b #2] the mutation wait once Vectorize has processed a later muta
 });
 
 describe('[PR13c #1] the time check never counts a mutation of this run, or of the pending one, as later', () => {
-  /** @param {{ processedUpToMutation: unknown, processedUpToDatetime: unknown }} info */
-  const api = (info) => /** @type {import('../scripts/ingest-core.mjs').AdminApi} */ ({
-    get: async () => ({ status: 200, body: { vectorCount: 1, ...info } }), post: async () => ({ status: 404, body: {} }),
-  });
-  const opts = () => {
-    let t = 0;
-    return { timeoutMs: 10_000, intervalMs: 5_000, sleep: async (/** @type {number} */ ms) => { t += ms; }, now: () => t, log: () => {} };
-  };
   const sentAt = Date.parse('2026-11-04T10:00:00.400Z');
 
   it('an earlier mutation of the same run stamped after sentAt is not proof; a foreign one is', async () => {

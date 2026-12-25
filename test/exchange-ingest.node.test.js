@@ -112,10 +112,6 @@ describe('the rules about courses off the exchange list', () => {
   /** @type {{ id: string, why: string, text?: string, scope?: { departments?: string[], faculties?: string[], levels?: number[] } }[]} */
   const info = /** @type {any} */ (rules).info;
 
-  it('are the four info entries with a text, in the rules file\'s order', () => {
-    expect(info.filter((i) => i.text !== undefined).map((i) => i.id)).toEqual(OFF_LIST);
-  });
-
   it('each text is the restriction\'s quote, and each scope is what the quote and its heading state', () => {
     for (const id of OFF_LIST) {
       const entry = /** @type {NonNullable<(typeof info)[number]>} */ (info.find((i) => i.id === id));

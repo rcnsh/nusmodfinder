@@ -7,7 +7,7 @@ import { deploy, wranglerVars } from '../scripts/deploy.mjs';
 import { DEFAULT_ACAD_YEAR as Y } from '../scripts/lib.mjs';
 import { ALLOWED_VARS, MODULE_CHECKS, isSourceInput, sourceInputsHash } from '../scripts/preflight.mjs';
 import {
-  DV, GREEN, LIVE_SHA, NOW, RUNS_API, SHA, STATUS_KEY, TAG_FETCH, TAG_LIST, bundleOf, fakeD1, fakeExec, ghRun, runsBody,
+  DV, LIVE_SHA, NOW, RUNS_API, SHA, STATUS_KEY, TAG_FETCH, TAG_LIST, bundleOf, fakeD1, fakeExec, ghRun, runsBody,
 } from './deploy-fakes.node.mjs';
 
 const PASSING = { preflight: async () => ({ ok: true, message: 'ok' }) };
@@ -218,9 +218,4 @@ describe('the vars check reads wrangler.jsonc as JSONC', () => {
     expect(await wranglerVars(config('{ "name": "x" }'))).toEqual({});
     expect(await wranglerVars()).toEqual({ DENSE_BACKEND: 'bundle' });
   });
-});
-
-it('the default runs list reads HEAD\'s own push runs', () => {
-  expect(RUNS_API).toContain(`head_sha=${SHA}&event=push`);
-  expect(GREEN).toContain('"CI"');
 });

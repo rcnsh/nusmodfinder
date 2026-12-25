@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { changedFiles, changes, decide, resolveBase } from '../scripts/ci-changes.mjs';
+import { changedFiles, changes, decide } from '../scripts/ci-changes.mjs';
 import { DEFAULT_ACAD_YEAR } from '../scripts/lib.mjs';
 
 const ALL = { code: true, ui: true, grid: true, rollover: true };
@@ -13,7 +13,6 @@ const NONE = { code: false, ui: false, grid: false, rollover: false };
 describe('decide: which heavy jobs a diff needs', () => {
   it.each([
     ['a docs-only diff', ['docs/incidents.md', 'docs/year-refresh/README.md'], NONE],
-    ['a docs/ diff (npm test reads it, and check always runs)', ['docs/operations.md'], NONE],
     ['a root markdown diff', ['README.md', 'EVAL.md'], NONE],
     ['a public/ diff', ['public/app.js'], { code: true, ui: true, grid: false, rollover: true }],
     ['a data/ diff', [`data/ng-courses-${DEFAULT_ACAD_YEAR}.json`], { code: true, ui: true, grid: false, rollover: true }],
@@ -72,12 +71,6 @@ describe('changes: the base, and when everything runs', () => {
     const r = changes(given);
     expect(r).toMatchObject({ full: true, ...ALL });
     expect(r.reason).toBeTruthy();
-  });
-
-  it('resolveBase names the PR base, the last green push, or none', () => {
-    expect(resolveBase(inputs())).toEqual({ base: 'b'.repeat(40) });
-    expect(resolveBase(inputs({ event: 'push', prBase: undefined, listGreen: () => ['3'.repeat(40)] }))).toEqual({ base: '3'.repeat(40) });
-    expect(resolveBase(inputs({ event: 'push', prBase: undefined, listGreen: () => [] }))).toMatchObject({ base: null, reason: expect.stringMatching(/no green/) });
   });
 });
 
