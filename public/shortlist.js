@@ -57,10 +57,6 @@ export const NOTES = Object.freeze({
 
 export const BIZ_LAW = Object.freeze({
   gro: `GRO: “${GRO_BIZ_LAW}”`,
-  question: Object.freeze({
-    biz: 'Did NUS Business School invite you to apply for its exchange programme (an invitation during the nomination period)?',
-    law: 'Did NUS Law invite you to apply for its exchange programme (an invitation during the nomination period)?',
-  }),
   invited: Object.freeze({
     biz: [
       'NUS Business School\'s exchange students add courses in CourseReg (NUS Business School\'s factsheet)',
@@ -138,9 +134,7 @@ const OFF_LIST_ROLE = 'off-list-rule';
 const UNPUBLISHED = 'ng:unpublished-sem';
 const UNPUBLISHED_UNLISTED = 'ng:unpublished-sem-unlisted';
 const FORM_TENTHS = 400;
-const HOURS_PER_UNIT = 2.5;
-
-export { yearLabel };
+export const HOURS_PER_UNIT = 2.5;
 
 /** @param {number} n */
 const tenths = (n) => Math.round(n * 10);
@@ -171,7 +165,7 @@ export function answerOf(outcome) {
     const d = outcome.error.detail && typeof outcome.error.detail === 'object' ? outcome.error.detail : {};
     const acadYear = typeof d.acadYear === 'string' ? d.acadYear : '';
     if (d.kind === 'ng-listed') {
-      const listed = nums(d.ngSemesters ?? d.ng_semesters ?? d.semesters);
+      const listed = nums(d.ngSemesters);
       return { kind: 'ng-listed', course: { ...d, ng: true, semesters: [], ng_semesters: listed, acad_year: acadYear } };
     }
     if (d.kind === 'catalogue-only') {
@@ -183,34 +177,19 @@ export function answerOf(outcome) {
 }
 
 /**
- * @param {Course} c
+ * @param {Course | null} c
  * @param {number} sem
  * @param {string} study
  */
-const exchangeAt = (c, sem, study) => (Array.isArray(c.exchange) ? c.exchange : []).find((x) => String(x.sem) === String(sem) && x.study === study);
+export const exchangeAt = (c, sem, study) => (Array.isArray(c?.exchange) ? c.exchange : []).find((x) => String(x.sem) === String(sem) && x.study === study);
 
 /**
- * @param {Answer} answer
- * @param {string} study
- * @returns {number[]}
- */
-export function openSems(answer, study) {
-  if (answer.kind !== 'row' && answer.kind !== 'ng-listed') return [];
-  const c = answer.course;
-  if (!study) return nums(c.semesters).filter((s) => s === 1 || s === 2);
-  return [1, 2].filter((s) => {
-    if (answer.kind === 'ng-listed' && !nums(c.ng_semesters).includes(s)) return false;
-    const x = exchangeAt(c, s, study);
-    return !!x && x.status !== 'closed';
-  });
-}
-
-/**
- * @param {Answer} answer
+ * @param {Answer | undefined} answer
  * @param {string} study
  * @returns {number[]}
  */
 export function semChoices(answer, study) {
+  if (!answer) return [];
   if (answer.kind === 'ng-listed') return nums(answer.course.ng_semesters).filter((s) => s === 1 || s === 2);
   if (answer.kind !== 'row') return [];
   const c = answer.course;
@@ -218,8 +197,8 @@ export function semChoices(answer, study) {
   return [1, 2].filter((s) => sems.has(s));
 }
 
-/** @param {Answer} answer */
-const specialOnly = (answer) => answer.kind === 'row' && nums(answer.course.semesters).length > 0 && nums(answer.course.semesters).every((s) => s >= 3);
+/** @param {{ kind: string, course?: Course | null }} w */
+export const specialOnly = (w) => w.kind === 'row' && nums(w.course?.semesters).length > 0 && nums(w.course?.semesters).every((s) => s >= 3);
 
 /**
  * @param {List} list
@@ -504,8 +483,7 @@ function formOrder(entries, exchange, nus) {
   /** @type {{ '1': { units: number, line: string } | null, '2': { units: number, line: string } | null }} */
   const out = { 1: null, 2: null };
   for (const sem of /** @type {('1' | '2')[]} */ (['1', '2'])) {
-    const order = [...entries.filter((w) => w.which === 'pick'), ...entries.filter((w) => w.which === 'alt')]
-      .filter((w) => w.sem === sem && (w.standing === 'counted' || w.standing === 'confirm') && !w.audition);
+    const order = entries.filter((w) => w.sem === sem && (w.standing === 'counted' || w.standing === 'confirm') && !w.audition);
     let units = 0;
     let n = 0;
     for (const w of order) {

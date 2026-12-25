@@ -1,7 +1,7 @@
 // @ts-check
 import { noteLead, reasonLine, stampText } from './explain.js';
-import { cleanPrereq, examLine, examLines, semLabel } from './format.js';
-import { APPLICANT_LINES, COURSEREG_BOX, FORM_LINES, TOTAL_LINES, totalLines } from './shortlist.js';
+import { MONTHS, cleanPrereq, examLine, examLines, lower, num, semLabel } from './format.js';
+import { APPLICANT_LINES, COURSEREG_BOX, FORM_LINES, HOURS_PER_UNIT, TOTAL_LINES, exchangeAt, specialOnly, totalLines } from './shortlist.js';
 
 /** @typedef {import('./shortlist.js').Result} Result */
 /** @typedef {import('./shortlist.js').Worked} Worked */
@@ -37,18 +37,12 @@ export const SECTION = Object.freeze({
 
 export const DESCRIPTION_LABEL = 'Course description (NUS, via NUSMods)';
 export const CANVAS_LINE = 'NUS posts each course\'s full syllabus on Canvas when the semester starts; the text here is NUS\'s course description (the Registrar\'s NG course list)';
-const HOURS_PER_UNIT = 2.5;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** @type {Readonly<Record<string, string>>} */
 const STUDY_YEAR = Object.freeze({ ug1: '1', ug2: '2', ug3: '3', ug4: '4 or later', grad: 'Graduate' });
 
-/** @param {number} n */
-const num = (n) => String(Math.round(n * 100) / 100);
 /** @param {string} s */
 const end = (s) => (/[.!?]["”)]?$/.test(s) ? s : `${s}.`);
-/** @param {string} s */
-const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 /**
  * @param {string} year
@@ -106,15 +100,9 @@ export function estimateLine(units, w, nus = false) {
 export const madeOn = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 
 /** @param {Source[] | null | undefined} sources @param {RegExp} name */
-const dateOf = (sources, name) => {
+export const dateOf = (sources, name) => {
   const s = (sources ?? []).find((x) => name.test(String(x?.name ?? '')));
   return typeof s?.updatedAsAt === 'string' ? s.updatedAsAt : '';
-};
-
-/** @param {Worked} w */
-const specialOnly = (w) => {
-  const sems = Array.isArray(w.course?.semesters) ? w.course.semesters.map(Number) : [];
-  return w.kind === 'row' && sems.length > 0 && sems.every((s) => s >= 3);
 };
 
 /**
@@ -147,20 +135,13 @@ function countsLine(w, exchange, nus) {
  * @param {Worked} w
  * @param {boolean} exchange
  */
-function formLine(w, exchange) {
+export function formLine(w, exchange) {
   if (!exchange) return '';
   if (w.form.number) return w.form.note ? `${w.form.text}. ${end(w.form.note)}` : w.form.text;
   if (w.form.text === 'Not on the form' && w.sem && w.status === 'closed') return `Not on the form: not open in ${semLabel(w.sem)}`;
   if (w.form.text === 'Not on the form' && !w.sem && (w.kind === 'row' || w.kind === 'ng-listed')) return 'Not on the form until you choose a semester';
   return w.form.text;
 }
-
-/**
- * @param {Course | null} c
- * @param {number} sem
- * @param {string} study
- */
-const exchangeAt = (c, sem, study) => (Array.isArray(c?.exchange) ? c.exchange : []).find((x) => String(x.sem) === String(sem) && x.study === study);
 
 /**
  * @param {Worked} w
@@ -331,8 +312,7 @@ export function buildExport({ result, list, study, sources, link, today, answers
   if (result.exchange) {
     for (const sem of /** @type {('1' | '2')[]} */ (['1', '2'])) {
       const t = result.sems[sem].form;
-      const order = [...result.entries.filter((w) => w.which === 'pick'), ...result.entries.filter((w) => w.which === 'alt')]
-        .filter((w) => w.sem === sem && (w.form.number || w.form.text === FORM_LINES.over));
+      const order = result.entries.filter((w) => w.sem === sem && (w.form.number || w.form.text === FORM_LINES.over));
       if (!t || !order.length) continue;
       tables.push({
         sem, caption: t.line, note: result.fullYear && sem === '2' ? end(FORM_LINES.fullYear) : '',

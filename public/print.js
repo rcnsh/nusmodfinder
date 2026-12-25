@@ -2,12 +2,13 @@
 import { h, setChildren } from './dom.js';
 import { SITE_NAME, SITE_URL } from './export.js';
 import { stamp } from './render.js';
+import { unitsLabel } from './state.js';
 
 /** @typedef {import('./export.js').Doc} Doc */
 /** @typedef {import('./export.js').Entry} Entry */
 
 const FACTS = /** @type {const} */ ([
-  'department', 'level', 'grading', 'counts', 'status', 'nus', 'exam', 'workload', 'estimate', 'flags', 'prerequisite', 'preclusion', 'nusmods',
+  'department', 'grading', 'counts', 'status', 'nus', 'exam', 'workload', 'estimate', 'flags', 'prerequisite', 'preclusion',
 ]);
 
 /** @param {string} text */
@@ -38,8 +39,6 @@ function course(e, doc) {
     if (key === 'department') {
       const v = [[c.department, c.faculty].filter(Boolean).join(', '), c.level].filter(Boolean).join(' · ');
       if (v) { dt = c.level ? 'Department, level' : 'Department, faculty'; dd = v; }
-    } else if (key === 'level') {
-      continue;
     } else if (key === 'status') {
       if (c.status) {
         dt = e.sem ? `Exchange status, ${c.sem}` : 'Exchange status';
@@ -49,12 +48,10 @@ function course(e, doc) {
       }
     } else if (key === 'nus' || key === 'flags') {
       if (c[key]) dd = list(lines(c[key]));
-    } else if (key === 'nusmods') {
-      continue;
     } else if (c[key]) dd = c[key];
     if (dd !== null) facts.push(h('dt', null, dt), h('dd', null, dd));
   }
-  const where = [`${c.list} ${c.rank}`, c.sem, c.units ? `${c.units} units` : ''].filter(Boolean).join(' · ');
+  const where = [`${c.list} ${c.rank}`, c.sem, c.units ? unitsLabel(c.units) : ''].filter(Boolean).join(' · ');
   return h('article', { class: 'pp-course', attrs: { 'data-code': e.code } },
     h('div', { class: 'pp-ch' },
       h('h4', null, h('span', { class: 'code' }, e.code), ' ', h('span', { class: 'title' }, c.title)),

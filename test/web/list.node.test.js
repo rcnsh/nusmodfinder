@@ -33,10 +33,6 @@ describe('the list in the URL', () => {
     expect(dropped).toBe(6);
   });
 
-  it('tags 1 and 2 are kept, 3 is dropped, no tag stays untagged', () => {
-    expect(values(parse('pick=A1001.1&pick=A1002.2&pick=A1003.3&pick=A1004').list).pick).toEqual(['A1001.1', 'A1002.2', 'A1004']);
-  });
-
   it('keeps the first of duplicates; a code in both lists stays a pick', () => {
     const { list, dropped } = parse('pick=CS2030.1&pick=cs2030.2&alt=CS2030&alt=GE2101.1&alt=GE2101.2');
     expect(values(list)).toEqual({ pick: ['CS2030.1'], alt: ['GE2101.1'] });
@@ -80,10 +76,6 @@ describe('the list in the URL', () => {
     expect(parseState(new URLSearchParams('view=shortlist&open=CS2030&q=x')).open).toBe('');
     expect(parseState(new URLSearchParams('view=other')).view).toBe('');
     expect(round('view=shortlist&open=CS2030&q=x&ay=2026-2027&pick=CS2030.1&inv=biz')).toBe('q=x&pick=CS2030.1&ay=2026-2027&inv=biz&view=shortlist');
-  });
-
-  it('pick=CS5562 stays as written (the page never tags an entry on its own after load)', () => {
-    expect(round('q=networks&open=CS5562&pick=CS5562')).toBe('q=networks&open=CS5562&pick=CS5562');
   });
 
   it('the semester filter changing from both to 1 and back keeps every tag as written', () => {

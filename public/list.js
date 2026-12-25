@@ -11,7 +11,7 @@
 export const MAX_PER_SEM = 20;
 export const MAX_ENTRIES = 40;
 /** @type {readonly Invite[]} */
-export const INVITES = Object.freeze(/** @type {Invite[]} */ (['biz', 'law']));
+const INVITES = Object.freeze(/** @type {Invite[]} */ (['biz', 'law']));
 
 export const CODE = /^[A-Z]{1,4}\d{4}[A-Z0-9]{0,5}$/;
 const VALUE = /^([A-Z]{1,4}\d{4}[A-Z0-9]{0,5})(?:\.([12]))?$/;
@@ -29,7 +29,7 @@ export const entryValue = (e) => (e.sem ? `${e.code}.${e.sem}` : e.code);
 export const entryCount = (list) => list.pick.length + list.alt.length;
 
 /** @param {string} v */
-export function isAcadYear(v) {
+function isAcadYear(v) {
   const m = /^(\d{4})-(\d{4})$/.exec(v);
   return !!m && Number(m[2]) === Number(m[1]) + 1;
 }
@@ -99,10 +99,7 @@ export function listPairs(list) {
  * @returns {Which | ''}
  */
 export function hasEntry(list, code) {
-  const c = code.trim().toUpperCase();
-  if (list.pick.some((e) => e.code === c)) return 'pick';
-  if (list.alt.some((e) => e.code === c)) return 'alt';
-  return '';
+  return find(list, code)?.which ?? '';
 }
 
 /** @param {List} list @param {string} code @returns {{ which: Which, index: number } | null} */

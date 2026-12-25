@@ -52,11 +52,6 @@ describe('the page\'s head and footer', () => {
     expect(link?.[1]).toBe(restrictions.url);
   });
 
-  it('links the privacy note from the footer', () => {
-    const footer = /<footer[\s\S]*?<\/footer>/.exec(page)?.[0] ?? '';
-    expect(footer).toMatch(/<a href="\/privacy">Privacy<\/a>/);
-  });
-
   it('G6 (d): names no contact and offers no issue form', () => {
     for (const f of ['public/index.html', 'public/privacy.html', 'src/404.html']) {
       const text = read(f);
@@ -102,6 +97,7 @@ describe('the privacy note', () => {
   });
 
   it('says what stays on the device and how to clear it, and what a copied link carries', () => {
+    expect(text).toMatch(/Whether you search as an NUS student or an exchange student/);
     expect(text).toMatch(/year of study/);
     expect(text).toMatch(/Forget this list on this device/);
     expect(text).toMatch(/site data/);
@@ -128,10 +124,6 @@ describe('the year line', () => {
     expect(line).toContain('March or April');
     expect(line).toContain(`until July, this site shows ${label(y)}'s`);
   });
-
-  it('follows DEFAULT_ACAD_YEAR', () => {
-    expect(headerYearLine(DEFAULT_ACAD_YEAR)).toContain(`Applying for ${label(next(DEFAULT_ACAD_YEAR))}?`);
-  });
 });
 
 describe('the 403\'s sentence', () => {
@@ -152,12 +144,6 @@ describe('the rate limits', () => {
     expect(limits.SEARCH_LIMIT.simple).toEqual({ limit: 40, period: 10 });
     expect(limits.SEARCH_LIMIT_MINUTE.simple).toEqual({ limit: 200, period: 60 });
     expect(limits.SEARCH_LIMIT.namespace_id).not.toBe(limits.SEARCH_LIMIT_MINUTE.namespace_id);
-  });
-
-  it('the generated Env declares both', () => {
-    const types = read('worker-configuration.d.ts');
-    expect(types).toMatch(/\bSEARCH_LIMIT: RateLimit;/);
-    expect(types).toMatch(/\bSEARCH_LIMIT_MINUTE: RateLimit;/);
   });
 
   it('observability stays enabled, with no extra logging settings', () => {

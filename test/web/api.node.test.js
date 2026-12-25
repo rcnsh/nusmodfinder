@@ -163,14 +163,6 @@ describe('/module/:code for the detail and the hidden-code lines', () => {
     expect(calls.map((c) => c.url)).toEqual(['/module/CS3244']);
   });
 
-  it('a failure is not kept: the next ask fetches again', async () => {
-    const { fetch, calls } = fakeFetch([jsonResponse({ error: 'upstream_failure' }, 502), jsonResponse({ code: 'CS3244' })]);
-    const modules = createModuleClient({ fetch });
-    expect(await modules.get('CS3244')).toEqual({ kind: 'error', error: { code: 'upstream_failure', status: 502 } });
-    expect(await modules.get('CS3244')).toEqual({ kind: 'ok', body: { code: 'CS3244' } });
-    expect(calls).toHaveLength(2);
-  });
-
   it('a 404\'s fields pass through as `detail`, and a 404 is kept as final; a 5xx is not', async () => {
     const notFound = { error: 'not_found', message: 'NUS lists EE4407 for Sem 1, but NUSMods shows no classes.', kind: 'ng-listed', code: 'EE4407', ngSemesters: [1] };
     const { fetch, calls } = fakeFetch([jsonResponse(notFound, 404), jsonResponse({ error: 'upstream_failure', source: 'd1' }, 502), jsonResponse({ code: 'CS3244' })]);
@@ -181,6 +173,20 @@ describe('/module/:code for the detail and the hidden-code lines', () => {
     expect(await modules.get('CS3244')).toEqual({ kind: 'error', error: { code: 'upstream_failure', status: 502, detail: { source: 'd1' } } });
     expect(await modules.get('CS3244')).toEqual({ kind: 'ok', body: { code: 'CS3244' } });
     expect(calls.map((c) => c.url)).toEqual(['/module/EE4407', '/module/CS3244', '/module/CS3244']);
+  });
+
+  it('a reload skips the browser\'s cache and replaces the kept answer; a failed reload keeps it', async () => {
+    const answers = [jsonResponse({ code: 'CS3244', v: 1 }), jsonResponse({ error: 'internal' }, 500), jsonResponse({ code: 'CS3244', v: 2 })];
+    /** @type {unknown[]} */
+    const caches = [];
+    const modules = createModuleClient({ fetch: async (_url, init) => { caches.push(/** @type {any} */ (init)?.cache); return /** @type {() => Promise<Response>} */ (answers.shift())(); } });
+    const first = await modules.get('CS3244');
+    expect(await modules.get('CS3244', { reload: true })).toMatchObject({ kind: 'error' });
+    expect(await modules.get('CS3244')).toBe(first);
+    const fresh = await modules.get('CS3244', { reload: true });
+    expect(fresh).toEqual({ kind: 'ok', body: { code: 'CS3244', v: 2 } });
+    expect(await modules.get('CS3244')).toBe(fresh);
+    expect(caches).toEqual([undefined, 'reload', 'reload']);
   });
 
   it('the code is encoded into the path, so a crafted one stays one segment', async () => {

@@ -11,8 +11,8 @@ describing the system as it is.
 - **Logging stays as it is, and the privacy note says so.** Workers Logs keep an invocation log
   for every Worker request (the URL, so the search text, and the headers, the IP among them) for 7
   days on Workers Paid, beside the site's own `search` line. `public/privacy.html` states that,
-  what stays on the device (the year of study and the last shortlist in `localStorage`) and that
-  there are no cookies or trackers. A change to any of these changes the note in the same PR.
+  what stays on the device (NUS or exchange student, the year of study and the last shortlist, in
+  `localStorage`) and that there are no cookies or trackers. A change to any of these changes the note in the same PR.
 - **No contact.** The site names no contact; the privacy note says who runs it and names no
   address. If NUS or NUSMods asks for a change or a removal, the change is made within a day and
   recorded in an ADR.

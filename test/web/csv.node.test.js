@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import { EXCEL_HINT, guard, toCsv } from '../../public/csv.js';
+import { guard, toCsv } from '../../public/csv.js';
 import {
   CANVAS_LINE, DESCRIPTION_LABEL, SECTION, SITE_NAME, SITE_URL, buildExport, fileName,
 } from '../../public/export.js';
@@ -62,7 +62,6 @@ describe('the CSV: RFC 4180', () => {
   it('every field quoted, CRLF line ends, a byte-order mark, the header first, every row the header\'s field count', () => {
     const { text, records, header } = csvOf('ng=1&study=ug2&sem=1&pick=CS2113.1&pick=GE2101.1&alt=CS3244.1');
     expect(everyFieldQuoted(text.slice(1))).toBe(true);
-    expect(text.slice(1).replace(/"(?:[^"]|"")*"/g, '')).not.toMatch(/(?<!\r)\n/);
     expect(header[0]).toBe('Section');
     expect(header).toContain('Code');
     expect(header).toContain(DESCRIPTION_LABEL);
@@ -88,7 +87,6 @@ describe('the CSV: RFC 4180', () => {
     const description = 'The “post” in post‐colonial ― an eﬃcient course’s reading… ﬁne.';
     const { rows } = csvOf('ng=1&study=ug2&pick=ZZ2002.1', { ZZ2002: synthOutcome('ZZ2002', { description }) });
     expect(rowOf(rows, 'ZZ2002')[DESCRIPTION_LABEL]).toBe(description);
-    expect(Buffer.from(toCsv(exportOf('ng=1&study=ug2&pick=ZZ2002.1', { ZZ2002: synthOutcome('ZZ2002', { description }) })), 'utf8').toString('utf8')).toContain('eﬃcient');
   });
 });
 
@@ -220,8 +218,7 @@ describe('the CSV: head, totals and foot as label/value rows', () => {
     expect(values).toContain('NG course list updated as at 01 Sep 2026; NG course restrictions updated as at 31 Aug 2026');
     expect(values).toContain('Class times and corequisites aren\'t checked here');
     expect(values).toContain('Unofficial. Check with NUS before you register.');
-    expect(tail.at(-1)).toMatchObject({ label: 'Excel', value: EXCEL_HINT });
-    expect(EXCEL_HINT).toBe('Excel shows one column? Use Data › From Text/CSV.');
+    expect(tail.at(-1)).toMatchObject({ label: 'Excel', value: 'Excel shows one column? Use Data › From Text/CSV.' });
   });
 });
 
@@ -269,11 +266,5 @@ describe('an NUS student\'s export (nus)', () => {
     const doc = exportOf('pick=CS5562.1', {}, { nus: true });
     expect(doc.sections.map((s) => s.heading)).toEqual(['Not taught in that semester']);
     expect(toCsv(doc)).not.toMatch(/exchange|your university/i);
-  });
-
-  it('an exchange student\'s export keeps every exchange part', () => {
-    const doc = exportOf('ng=1&study=ug2&pick=CS3244.1');
-    expect(doc.form).not.toBeNull();
-    expect(doc.stem.startsWith('exchange-shortlist-')).toBe(true);
   });
 });

@@ -172,7 +172,6 @@ button.chip { cursor: pointer; }
 .srct { width: 100%; border-collapse: collapse; }
 .srct th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--ink-2); padding: 0 0 6px; }
 .srct td { padding: 8px 0; border-top: 1px solid var(--rule); vertical-align: top; }
-.srct b { font-weight: 600; }
 .srct th:last-child, .srct td:last-child { text-align: right; white-space: nowrap; padding-left: 16px; }
 .srct td:last-child { font-family: var(--f-mono); font-size: 13px; }
 /* The warning is a <strong> in a <div>: a bold <p> reads to axe as a heading that isn't one. */
@@ -233,13 +232,11 @@ html[data-keys] :is(.tile, .pill, .seg-opt):has(input:focus) { outline: 2px soli
 .key { display: grid; gap: 12px; font-size: var(--t-small); line-height: 1.5; }
 .key .k { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; }
 .key .k .i { margin-top: 3px; }
-.key b { font-weight: 600; }
 .k-open .i { color: var(--open); } .k-note .i { color: var(--note); } .k-closed .i { color: var(--hide); }
 .key .gloss { color: var(--ink-2); }
 .key .gloss b { color: var(--ink); }
 
 .bar { display: flex; gap: 8px; }
-.bar .field { height: 44px; }
 .bar .btn { min-height: 44px; padding: 0 20px; }
 .filterrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .filterrow:not(:has(li)) { display: none; }
@@ -250,7 +247,6 @@ html[data-keys] :is(.tile, .pill, .seg-opt):has(input:focus) { outline: 2px soli
 .status.error { color: var(--ink); background: var(--hide-tint); border: 1px solid var(--hide); border-left-width: 3px; padding: 12px 14px; border-radius: 4px; }
 .countrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 4px 0 0; }
 .countrow strong, .countrow .q { color: var(--ink); }
-.countrow strong { font-weight: 600; }
 .degraded { margin-top: 8px; color: var(--ink); background: var(--note-tint); border-left: 1px solid var(--note); padding: 8px 12px; }
 .unpinned { margin-top: 8px; color: var(--ink-2); font-size: 13.5px; }
 .empty { display: grid; gap: 8px; padding: 18px 0 6px; color: var(--ink); font-size: var(--t-body); }
@@ -290,7 +286,7 @@ html[data-keys] :is(.tile, .pill, .seg-opt):has(input:focus) { outline: 2px soli
 /* A drawn chevron, no text: generated text would join the button's accessible name. */
 .card-toggle .title::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 3px 9px; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); transform: rotate(45deg); }
 .card-toggle[aria-expanded="true"] .title::after { transform: rotate(-135deg); margin-bottom: 0; }
-.units { grid-area: units; margin-top: 2px; font: 400 12.5px/1.5 var(--f-mono); color: var(--ink-2); }
+.units { margin-top: 2px; font: 400 12.5px/1.5 var(--f-mono); color: var(--ink-2); }
 .meta { grid-area: meta; display: grid; gap: 3px; font-size: 14px; color: var(--ink-2); align-content: start; margin-top: 4px; }
 .meta .exam { color: var(--ink); }
 .meta .exl { color: var(--ink-2); }
@@ -460,7 +456,6 @@ details[open] > summary::before { transform: rotate(90deg); }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 12px 16px 24px; }
   .rail { display: none; }
   .field { height: 42px; padding: 0 12px; }
-  .bar .field { height: 42px; }
   .bar .btn { min-height: 42px; padding: 0 16px; }
   /* One inline flow, so a second line of chips starts at the left edge, under "Filters". */
   .filterrow, .filterrow:not(:has(li)) { display: block; margin-top: 8px; }
@@ -507,7 +502,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* The card's toggle: "Shortlist", aria-pressed; pressed shows a filled bookmark (shape),
    a tint and an edge in the accent, never colour alone. Under the units on a wide screen. */
 .unitcol { grid-area: units; display: grid; gap: 10px; align-content: start; justify-items: start; }
-.unitcol .units { grid-area: auto; }
 .sl-toggle { min-height: 32px; padding: 0 11px 0 9px; font-size: var(--t-small); gap: 6px; }
 .sl-toggle .i { width: 13px; height: 13px; }
 .sl-toggle .i-mark-on { display: none; }
@@ -589,7 +583,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .sl-count { font-weight: 500; }
 .sl-guide { grid-area: guide; align-self: start; }
 .sl-guide:empty { display: none; }
-.sl-guide .notes-box .k { font-weight: 600; }
 .sl-nus { margin-top: 8px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
 .sl-nus li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 7px; }
 .sl-nus .i { width: 14px; height: 14px; margin-top: 3px; color: var(--ink-2); }
@@ -608,7 +601,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .sl-total h4 { font-size: var(--t-input); font-weight: 600; }
 .sl-sum { display: grid; gap: 3px; font-size: var(--t-body-s); }
 .sl-sum .big { font-size: var(--t-input); }
-.sl-sum .mono { font-feature-settings: "ss04"; }
 .sl-lines { display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--ink); margin-top: 14px; }
 .sl-lines li { padding-left: 14px; position: relative; }
 .sl-lines li::before { content: ""; position: absolute; left: 2px; top: .65em; width: 5px; height: 1px; background: var(--ink-2); }
@@ -624,7 +616,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .sl-ftab caption { text-align: left; font-weight: 600; font-size: var(--t-body-s); padding-bottom: 6px; }
 .sl-ftab th, .sl-ftab td { border-top: 1px solid var(--rule); padding: 6px 8px 6px 0; text-align: left; vertical-align: top; }
 .sl-ftab thead th { border-top: 0; font-weight: 500; color: var(--ink-2); font-size: 12.5px; }
-.sl-ftab .mono { font-family: var(--f-mono); font-feature-settings: "ss04"; }
 .sl-ftab .mark { color: var(--hide); font-weight: 500; }
 .sl-box { background: var(--panel); border-left: 1px solid var(--edge); padding: 14px 18px 16px; display: grid; gap: 10px; }
 .sl-box h3 { font-size: var(--t-input); font-weight: 600; }

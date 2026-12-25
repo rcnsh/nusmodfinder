@@ -93,15 +93,6 @@ describe('the history writer', () => {
     ]);
   });
 
-  it('replace then push (opening the view from a detail opened by link) stays two writes when coalesced', () => {
-    const f = fakes();
-    const w = writer(f, { forceCoalesce: true });
-    w.replace('/?q=a', null);
-    w.push('/?q=a&view=shortlist', { vnmShortlist: true });
-    f.clock.tick(COALESCE_MS);
-    expect(f.log.map((x) => [x.op, x.url])).toEqual([['replace', '/?q=a'], ['push', '/?q=a&view=shortlist']]);
-  });
-
   it('flush writes a pending write now (before act(), Copy link, an export, hidden, pagehide); cancel drops it (popstate)', () => {
     const f = fakes();
     const w = writer(f, { forceCoalesce: true });

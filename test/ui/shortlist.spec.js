@@ -161,6 +161,25 @@ test.describe('the toggle and the list', () => {
   });
 });
 
+test('a row from an older year than the newest is refetched once past the browser\'s cache, and kept if the server still says so', async ({ page }) => {
+  /** @type {Record<string, number>} */
+  const asked = {};
+  await page.route(/\/module\/(CS2030|CS2113|GE2101)$/, async (route) => {
+    const code = new URL(route.request().url()).pathname.slice('/module/'.length);
+    asked[code] = (asked[code] ?? 0) + 1;
+    const response = await route.fetch();
+    const fresh = code === 'CS2113' || (code === 'CS2030' && asked[code] > 1);
+    await route.fulfill({ response, json: { ...await response.json(), acad_year: fresh ? '2027-2028' : '2026-2027' } });
+  });
+  await page.goto(at('ng=1&study=ug2&pick=CS2030.1&pick=CS2113.1&pick=GE2101.1&view=shortlist'));
+  await expect(view(page).locator('.sl-sub')).toContainText('2027/28');
+  await expect.poll(() => asked).toEqual({ CS2030: 2, CS2113: 1, GE2101: 2 });
+  await activate(page, 'Move down, CS2030');
+  await page.waitForTimeout(300);
+  expect(asked).toEqual({ CS2030: 2, CS2113: 1, GE2101: 2 });
+  await expect(row(page, 'GE2101')).toContainText('Pick');
+});
+
 test.describe('the view at 1280 and 390×664', () => {
   for (const [label, width, height] of /** @type {const} */ ([['1280', 1280, 800], ['390×664', 390, 664]])) {
     test.describe(label, () => {

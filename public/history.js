@@ -93,14 +93,10 @@ export function createWriter({
   function write(op, url, data) {
     const resolved = data === KEEP ? state() : data;
     const last = queue[queue.length - 1];
-    if (delay) {
-      if (op === 'replace' && last) Object.assign(last, { url, data: resolved });
-      else queue.push({ op, url, data: resolved });
-      return;
-    }
     if (last || forceCoalesce || used() >= BUDGET) {
       if (op === 'replace' && last) Object.assign(last, { url, data: resolved });
       else queue.push({ op, url, data: resolved });
+      if (delay) return;
       clear();
       timer = setTimer(drain, COALESCE_MS);
       return;

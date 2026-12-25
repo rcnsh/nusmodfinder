@@ -137,6 +137,24 @@ test('opening a detail with none open pushes; Back closes it, with focus on its 
   await expect(toggle(page, 'CS3244')).toBeFocused();
 });
 
+test('Back while a reload\'s search is still loading: the answer opens no detail the URL does not name; Forward opens it', async ({ page }) => {
+  await page.goto('/?q=CS3244');
+  await toggle(page, 'CS3244').click();
+  await expect.poll(() => query(page)).toBe('q=CS3244&open=CS3244');
+  /** @type {import('@playwright/test').Route[]} */
+  const held = [];
+  await page.route('**/search?**', (route) => { held.push(route); });
+  await page.reload();
+  await expect.poll(() => held.length).toBe(1);
+  await page.goBack();
+  await expect.poll(() => query(page)).toBe('q=CS3244');
+  await held[0].continue();
+  await expect(toggle(page, 'CS3244')).toHaveAttribute('aria-expanded', 'false');
+  expect(held).toHaveLength(1);
+  await page.goForward();
+  await expect(toggle(page, 'CS3244')).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('opening another detail while one is open replaces: one open at a time, and Back goes to the list', async ({ page }) => {
   await browse(page);
   await submit(page, 'machine learning');
