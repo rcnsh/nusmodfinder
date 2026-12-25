@@ -220,7 +220,8 @@ other) and rerun the same command. It then has nothing to wait for and writes
 its pid and a nonce) until it exits. The first Ctrl-C (SIGINT), SIGTERM or SIGHUP (a closed
 terminal) stops the run after the requests in flight, records their mutation ids, releases the
 lock and exits 130/143/129; the rerun
-waits for those mutations. A second signal stops it at once (a mutation in flight may then go
+waits for those mutations. Under `npm run remote` a SIGHUP stops the session and the ingest at once
+instead ([operations.md](operations.md)), as a second signal does. A second signal stops it at once (a mutation in flight may then go
 unrecorded: run `npm run verify` after the rerun). A second `npm run ingest` from the same
 checkout refuses with exit 1 and names the pid. If no ingest is running (a run that crashed or was
 `kill -9`ed leaves the lock behind; the message says whether the pid is alive, but pids are

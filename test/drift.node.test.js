@@ -301,6 +301,16 @@ describe('the weekly check', () => {
     expect(gh.issues[0].body).toMatch(/\| 2026-11-16 \|[^\n]* \+1 −1 ~3 \|[^\n]*\n\| 2026-11-16 \|[^\n]* \+1 −0 ~0 \|/);
   });
 
+  it('with no recorded copy yet, the change is counted against the cached download', async () => {
+    const nm = fakeNusMods();
+    const gh = fakeGitHub();
+    await weekly(nm, gh, { now: new Date('2026-11-09T01:17:00Z') });
+    rmSync(join(dir, 'cache', `${YEAR}-recorded.json`));
+    nm.state.info = { status: 200, body: AFTER, etag: '"v2"' };
+    await weekly(nm, gh);
+    expect(gh.issues[0].body).toMatch(/\| 2026-11-16 \|[^\n]* \+1 −1 ~3 \|/);
+  });
+
   it('closes the pending issue once production matches NUSMods again', async () => {
     const nm = fakeNusMods();
     const gh = fakeGitHub();

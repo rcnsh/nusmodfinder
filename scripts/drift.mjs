@@ -471,10 +471,9 @@ async function nextYearCount(year, fetchImpl) {
  */
 async function readRecorded(path) {
   try {
-    const text = await readFile(path, 'utf8');
-    const records = JSON.parse(text);
+    const records = JSON.parse(await readFile(path, 'utf8'));
     assertExpectedShape(records);
-    return { text, records };
+    return { text: JSON.stringify(records), records };
   } catch {
     return null;
   }
@@ -491,7 +490,7 @@ export async function weeklyCheck(o) {
   const checkedAt = now();
   try {
     const recordedPath = resolve(cacheDir, `${acadYear}-recorded.json`);
-    const recorded = await readRecorded(recordedPath);
+    const recorded = await readRecorded(recordedPath) ?? await readRecorded(resolve(cacheDir, `${acadYear}-moduleInfo.json`));
     await mkdir(cacheDir, { recursive: true });
     const info = await fetchAcadYearFile(acadYear, 'moduleInfo.json', {
       cacheDir: pathToFileURL(`${resolve(cacheDir)}/`), fetchImpl, maxAgeMs: 0, now: () => checkedAt.getTime(),

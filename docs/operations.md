@@ -466,7 +466,7 @@ needs no secret but the run's `GITHUB_TOKEN`.
   - **`drift:pending`:** one issue, kept updated while they differ, with a row per check: courses
     added, removed and changed against the copy the last recorded check saw, the D1 columns that
     changed, and catalogue-only counts. That copy (`<year>-recorded.json` in the cache) moves only
-    once the issue is written, so a change fetched by a run that then fails is in the next run's
+    once the issue is written (until there is one, the last download stands in), so a change fetched by a run that then fails is in the next run's
     row. The check closes it once production's data version matches. The
     issue links the corpus-only refresh in `docs/year-refresh/README.md`.
   - **`drift:next-year`:** opened once when next year's list appears. The check never closes it.
