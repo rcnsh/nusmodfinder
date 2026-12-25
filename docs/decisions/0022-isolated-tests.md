@@ -13,7 +13,8 @@ name fixture codes, so the fixture corpus must not move under them.
 
 ## Decision
 **No test can reach a metered service or production.**
-- `vitest.config.mjs` runs every workerd project against `test/wrangler.test.jsonc` with
+- `vitest.config.mjs` (`npm test`) and `vitest.full.config.mjs` (`test/full` and `test/oracle`,
+  which load the corpora) run every workerd project against `test/wrangler.test.jsonc` with
   `remoteBindings: false`. That file is production's config minus `ai`, `vectorize` and
   `ratelimits`; it lives in `test/` so wrangler does not load the root `.dev.vars`, and its D1 id
   is not production's, so a `--remote` command pointed at it fails. `vitest.eval.config.mjs`
@@ -60,6 +61,9 @@ name fixture codes, so the fixture corpus must not move under them.
 - Without their data both suites skip locally. With `FULL_CORPUS=1` or `PRODUCTION_CORPUS=1`,
   set only by their CI jobs, a missing or sha-mismatched corpus or bundle fails the run on the
   Node side of the config, and those jobs fail on any skipped test (`.github/workflows/ci.yml`).
+- Their config, `vitest.full.config.mjs`, is apart from `vitest.config.mjs` because loading the corpora
+  takes over a minute, which every unit-test run paid. Vitest evaluates a config once per project in
+  one process, so `corporaOncePerProcess` keeps what the first evaluation loaded.
 - So nothing in them uses `it.skip`: query-suite items whose feature is not in force are listed
   as pending in one test, with what they wait for.
 - `LEXICAL_GRID=sample` runs a fixed 1-in-10 sample of `test/full/lexical.test.js`'s brute-force

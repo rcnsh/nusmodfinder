@@ -103,8 +103,8 @@ describe('the vocabulary-data and groups-data aliases', () => {
     expect(ui).toContain('"vectors-bundle": "./fixtures/vectors.js"');
   });
 
-  it('vitest.config.mjs aliases the bare names, not the relative paths', () => {
-    const config = read('vitest.config.mjs').toString();
+  it('vitest.shared.mjs aliases the bare names, not the relative paths', () => {
+    const config = read('vitest.shared.mjs').toString();
     expect(config).toContain("({ find: 'vocabulary-data', replacement: path })");
     expect(config).toContain("({ find: 'groups-data', replacement: path })");
     expect(config).toContain("({ find: 'ng-unscheduled-data', replacement: path })");
