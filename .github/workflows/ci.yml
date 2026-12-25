@@ -56,7 +56,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # db:rebuild-check rebuilds the old recipe from commit 9d48532;
           # test:eval overlays tag eval-v0.
           fetch-depth: 0
       - uses: actions/setup-node@v7

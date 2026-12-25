@@ -25,10 +25,11 @@ The schema lives only in `migrations/` (`0001_init.sql` onwards); there is no se
 database `nusmods-apac` was created empty and built with
 `npx wrangler d1 migrations apply nusmods-apac --remote`, so its `d1_migrations` table is complete
 for 0001–0006; 0007–0010 were applied with `scripts/remote-migration.mjs` (the body and its
-`d1_migrations` row in one file), 0008 before 0007. A local database needs no bootstrap:
+`d1_migrations` row in one file), 0008 before 0007. Build a local database with
 `npx wrangler d1 migrations apply nusmods-apac --local`.
 
-`npm run db:rebuild-check` rebuilds the schema three ways, locally, and diffs each (ADR 0001).
+`npm run db:rebuild-check` applies every migration to an empty local database and diffs the schema
+against the committed snapshot (ADR 0001).
 `node scripts/schema-snapshot.mjs --compare-remote <dir-or-file>` builds nothing: it diffs a saved
 production capture (the `wrangler d1 execute nusmods-apac --remote --command … --json` output of
 the pragma query, `sqlite_master`, `index_xinfo` and the `d1_migrations` names) against the
