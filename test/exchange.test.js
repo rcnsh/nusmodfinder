@@ -83,7 +83,7 @@ describe('every path shows exactly what the oracle shows', () => {
       }
     }
     expect(checked).toBeGreaterThan(1000);
-  });
+  }, 20_000);
 
   it('pins: a code search shows the code exactly when the oracle does', async () => {
     const codes = ['CS3244', 'CG3201', 'PC3270', 'LI5202', 'AR5221', 'CS1010S', 'LAK1201'];

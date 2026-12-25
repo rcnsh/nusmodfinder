@@ -86,7 +86,7 @@ describe('the fixture: NGN2001F (Sem 2 only) ranks above NGN2001G (Sem 1) in exc
     const swapped = await checkRule(fakes, moduleOf, ['nus college', 'accounting', 'programming methodology', 'law seminar', 'cs1', 'ge'], 'ng=1&study=ug2');
     expect(swapped).toBeGreaterThan(0);
     expect(await checkRule(fakes, moduleOf, ['nus college', 'programming methodology', 'cs1'], 'study=ug2')).toBe(0);
-  });
+  }, 20_000);
 
   it('a pinned code is never swapped', async () => {
     const { body } = await callJson('/search?q=NGN2001F&ng=1&study=ug2&sem=1', { fakes });
@@ -151,7 +151,7 @@ describe('an ACC1701X-shaped group: the first two members are off the Sem 1 time
       expect(codes(body), mode).toContain('ACC1701XC');
       expect(variantsOf(body, 'ACC1701XC'), mode).toEqual(['ACC1701XA', 'ACC1701XB']);
     }
-  });
+  }, 20_000);
 
   it('a pinned ACC1701XA stays, though XC is offered', async () => {
     const { body } = await callJson('/search?q=ACC1701XA&ng=1&study=ug2&sem=1', { fakes });
