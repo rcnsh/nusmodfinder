@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runVariant } from '../runner/run.mjs';
-import { MODES, SEEDS, queryHash } from './ranking-lock.mjs';
+import { LOCKED_SETS, MODES, queryHash } from './ranking-lock.mjs';
 import { layout } from './sets.mjs';
 
 /**
@@ -22,7 +22,7 @@ export async function computeLists(o = {}) {
     let embedding = '';
     /** @type {import('./ranking-lock.mjs').RankingLock['corpus']} */
     let corpus = { release: null, moduleInfoSha256: '' };
-    for (const set of Object.keys(SEEDS)) {
+    for (const set of LOCKED_SETS) {
       lists[set] = {};
       for (const [mode, opts] of Object.entries(MODES)) {
         const res = await runVariant({

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  LOCK_INPUTS, LOCK_PATH, NO_LOOK_ROUTES, checkGate, inputsHash, lockInputsProblems, queryHash,
+  LOCK_INPUTS, LOCK_PATH, checkGate, inputsHash, lockInputsProblems, queryHash,
 } from '../../eval/lib/ranking-lock.mjs';
 import { REPO } from '../../eval/lib/sets.mjs';
 
@@ -382,10 +382,6 @@ describe('the ranking lock gate: bootstrap', () => {
     const r = await gate(dir, undefined, notCalled());
     expect(r.ok).toBe(false);
     expect(r.problems.join('\n')).toMatch(/no eval\/ranking-lock\.json/);
-  });
-
-  it('no-look routes are ADR 0003\'s four', () => {
-    expect([...NO_LOOK_ROUTES].sort()).toEqual(['answerable-floor', 'gated-without-a-look', 'group-first', 'representative-only']);
   });
 });
 

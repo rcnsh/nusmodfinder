@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
-import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { appendCountRow, assertRoute } from './lib/count-log.mjs';
 import { CorpusMismatchError, errorClass, RunFileError } from './lib/errors.mjs';
 import { groupIndex, groupKeys, loadGroups } from './lib/groups.mjs';
 import { answerableCount, qrelsFor, scoredSet } from './lib/metrics.mjs';
-import { layout, loadQrels, loadQueries, readSetJson, runFile, setKey } from './lib/sets.mjs';
+import { layout, loadQrels, loadQueries, queriesSha256, readSetJson, runFile, setKey } from './lib/sets.mjs';
 
 const OPTIONS = /** @type {const} */ ({
   custodian: { type: 'boolean', default: false },
@@ -77,7 +76,7 @@ async function counted() {
   const verify = { verify: true };
   const querySet = await loadQueries(set, verify);
   if (a.answerable) return answerableCount(querySet.queries, await loadQrels(set, verify));
-  const sha = createHash('sha256').update(JSON.stringify(querySet.queries)).digest('hex');
+  const sha = queriesSha256(querySet.queries);
   /** @param {string} variant @returns {Promise<import('./lib/metrics.mjs').RunFile>} */
   const stored = async (variant) => {
     /** @type {import('./lib/metrics.mjs').RunFile} */

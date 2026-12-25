@@ -30,14 +30,7 @@ const COLUMNS = ['date', 'set', 'kind', 'run', 'count', 'route'];
  * @returns {CountLogRow[]}
  */
 export function countLogRows(text) {
-  const header = text.split('\n').map((l) => l.trim()).find((l) => l.startsWith('|'));
-  const names = header ? header.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()) : COLUMNS;
-  return ledgerRows(text).map((cells) => {
-    /** @type {Record<string, string>} */
-    const row = Object.fromEntries(COLUMNS.map((c) => [c, '']));
-    names.forEach((name, i) => { if (COLUMNS.includes(name)) row[name] = cells[i] ?? ''; });
-    return /** @type {CountLogRow} */ (row);
-  });
+  return ledgerRows(text).map((cells) => /** @type {CountLogRow} */ (Object.fromEntries(COLUMNS.map((c, i) => [c, cells[i] ?? '']))));
 }
 
 /** @param {string | undefined} route */

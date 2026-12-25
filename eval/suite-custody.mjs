@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { codeTokens } from './lib/code-rule.mjs';
-import { base64ToF32, embeddingKey, MODEL, queryTextForms, readCache } from './lib/embeddings.mjs';
+import { base64ToF32, cosine, embeddingKey, MODEL, queryTextForms, readCache } from './lib/embeddings.mjs';
 import { REPO, layout, loadQueries, setFile, setKey } from './lib/sets.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -51,14 +51,6 @@ function vectors(text, caches) {
     return base64ToF32(b64);
   });
 }
-/** @param {Float32Array} x @param {Float32Array} y */
-function cos(x, y) {
-  let d = 0;
-  let nx = 0;
-  let ny = 0;
-  for (let k = 0; k < x.length; k++) { d += x[k] * y[k]; nx += x[k] * x[k]; ny += y[k] * y[k]; }
-  return d / Math.sqrt(nx * ny);
-}
 const hVecs = holdout.map((/** @type {any} */ q) => vectors(q.text, [hCache]));
 
 const entries = [
@@ -73,7 +65,7 @@ const hits = new Set();
 for (const e of entries) {
   if (e.codes.some((/** @type {string} */ c) => targets.some((/** @type {string} */ t) => c.startsWith(t) || t.startsWith(c)))) hits.add(e.id);
   const mine = vectors(e.text, [suiteCache, devCache]);
-  if (hVecs.some((hv) => hv.some((h) => mine.some((m) => cos(m, h) >= 0.9)))) hits.add(e.id);
+  if (hVecs.some((hv) => hv.some((h) => mine.some((m) => cosine(m, h) >= 0.9)))) hits.add(e.id);
 }
 console.log(`checked ${entries.length} suite, comparison and gibberish texts against the ${a.against} set`);
 console.log(`hits: ${hits.size}${hits.size ? ` (${[...hits].join(', ')})` : ''}`);

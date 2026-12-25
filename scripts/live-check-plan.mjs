@@ -1,6 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { shuffle } from '../eval/lib/stats.mjs';
 import { bitOf, STUDIES } from '../src/ng-bit.js';
 import { moduleWorkload } from '../src/workload.js';
 import { oracle } from '../test/oracle/oracle.mjs';
@@ -58,12 +59,8 @@ export function rng(seed) {
  * @returns {T[]}
  */
 export function draw(list, n, r) {
-  const out = [...list].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out.slice(0, n);
+  const sorted = [...list].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  return shuffle(sorted, r).slice(0, n);
 }
 
 const NOT_LISTED = 'ng-list:not-listed';

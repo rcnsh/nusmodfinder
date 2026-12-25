@@ -10,11 +10,8 @@ export const RANKER = ['src', 'migrations', 'scripts/lib.mjs', 'data'];
 export const TEST_CONFIG = 'test/wrangler.test.jsonc';
 export const HASHED = [...RANKER, TEST_CONFIG];
 
-/**
- * @param {string} root
- * @param {string[]} [paths]
- */
-export async function treeHash(root, paths = HASHED) {
+/** @param {string} root */
+export async function treeHash(root) {
   /** @type {string[]} */
   const entries = [];
   /** @param {string} abs */
@@ -29,18 +26,15 @@ export async function treeHash(root, paths = HASHED) {
       entries.push(`${rel}\0file\0${createHash('sha256').update(await readFile(abs)).digest('hex')}`);
     }
   };
-  for (const p of paths) if (existsSync(join(root, p))) await visit(join(root, p));
+  for (const p of HASHED) if (existsSync(join(root, p))) await visit(join(root, p));
   entries.sort();
   return createHash('sha256').update(entries.join('\n')).digest('hex');
 }
 export const RUNNER = ['eval/runner/retrieval.eval.js', 'eval/runner/harness.js', 'eval/runner/lookup-ai.js', 'test/fakes.js'];
 
-/**
- * @param {string[]} args
- * @param {{ input?: Buffer, cwd?: string }} [options]
- */
-export function git(args, options = {}) {
-  const r = spawnSync('git', args, { cwd: options.cwd ?? REPO, input: options.input, maxBuffer: 1 << 30 });
+/** @param {string[]} args */
+export function git(args) {
+  const r = spawnSync('git', args, { cwd: REPO, maxBuffer: 1 << 30 });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.toString().trim()}`);
   return r.stdout;
 }

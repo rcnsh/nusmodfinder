@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { readEncryptedJson, readKey } from './lib/crypto.mjs';
 import { verbatimBlock } from './lib/judging.mjs';
 import { readLedger } from './lib/ledger.mjs';
-import { SHIPPED_BASELINE, pinLabel } from './lib/baseline.mjs';
+import { PINNED_BASELINE, SHIPPED_BASELINE, pinLabel, pinnedTreeHash } from './lib/baseline.mjs';
 import { HASHED, treeHash } from './lib/workspace.mjs';
 import { REPO } from './lib/sets.mjs';
 
@@ -72,14 +72,7 @@ assert.equal(v0.queries.sha256, golden.queries.sha256);
 for (const field of ['ranker', 'corpus', 'embedding', 'queries', 'config']) assert.ok(v0[field], `run file has ${field}`);
 assert.equal(v0.corpus.moduleInfoSha256, '2d138795d387d133237669a7f5a22c7c4d30b4a26bf82dad0a982636e80857b1');
 assert.equal(v0.embedding.model, '@cf/baai/bge-small-en-v1.5');
-const archiveDir = join(WORK, 'eval-v0-archive');
-await mkdir(archiveDir, { recursive: true });
-const atV0 = HASHED.filter((p) => spawnSync('git', ['cat-file', '-e', `eval-v0:${p}`], { cwd: REPO }).status === 0);
-const tar = spawnSync('git', ['archive', '--format=tar', 'eval-v0', '--', ...atV0], { cwd: REPO, maxBuffer: 1 << 30 });
-assert.equal(tar.status, 0, 'git archive eval-v0');
-assert.equal(spawnSync('tar', ['-x', '-C', archiveDir], { input: tar.stdout }).status, 0, 'extract eval-v0');
-const v0Tree = await treeHash(archiveDir);
-assert.match(v0.ranker.treeHash, /^[0-9a-f]{64}$/);
+const v0Tree = await pinnedTreeHash(PINNED_BASELINE.sha);
 assert.equal(v0.ranker.treeHash, v0Tree, '--ref eval-v0 must run exactly the ranker files of eval-v0');
 console.log(`ok: results identical to the golden run; ranker tree ${v0Tree.slice(0, 12)} = git archive eval-v0`);
 
@@ -169,7 +162,6 @@ await writeFile(wrongKey, `${'ab'.repeat(32)}\n`);
 const wrong = node(CLI, ['report', ...hargs, '--run', 'cand', '--baseline', 'base'], { VNM_HOLDOUT_KEY_FILE: wrongKey });
 assert.notEqual(wrong.code, 0);
 assert.equal(wrong.out, 'eval: selftest run failed (DecryptionError); details withheld\n', 'a holdout error prints only the generic line');
-assert.ok(!wrong.out.includes('abab'), 'key material printed');
 assert.equal((await readLedger(ledgerPath)).length, 1, 'a failed look is not recorded');
 
 const aborted = node(CLI, ['run', ...hargs, '--variant', 'cand-x', '--baseline', 'base', '--ref', 'no-such-ref-for-selftest'], env);
@@ -181,6 +173,7 @@ for (let i = 3; i <= 11; i++) await appendFile(ledgerPath, `| 2026-01-01 | selft
 assert.equal((await readLedger(ledgerPath)).length, 11);
 const parallel = await Promise.all([1, 2, 3].map(() => nodeAsync(CLI, ['report', ...hargs, '--run', 'cand', '--baseline', 'base'], env)));
 assert.deepEqual(parallel.map((r) => r.code).sort(), [0, 1, 1], `parallel looks:\n${parallel.map((r) => r.out).join('\n')}`);
+for (const r of parallel.filter((x) => x.code === 1)) assert.equal(r.out, 'eval: selftest run failed (LookLimitError); details withheld\n');
 assert.equal((await readLedger(ledgerPath)).length, 12, 'parallel looks cannot pass the limit');
 assert.ok(!existsSync(`${ledgerPath}.lock`), 'the ledger lock is released');
 

@@ -52,10 +52,11 @@ function output(key, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 }
 
-const recompute = async () => {
+/** @param {string} [ref] */
+const recompute = async (ref) => {
   const { computeLists } = await import('./lib/lock-runner.mjs');
   const started = Date.now();
-  const computed = await computeLists({ log: (l) => console.log(`  ${l}`) });
+  const computed = await computeLists({ ref, log: (l) => console.log(`  ${l}`) });
   for (const [run, sha] of Object.entries(computed.resultsSha256)) console.log(`  ${run}: results sha256 ${sha.slice(0, 16)}`);
   console.log(`  recomputed in ${Math.round((Date.now() - started) / 1000)} s`);
   return computed;
@@ -91,9 +92,7 @@ if (a['diff-ref']) {
   const ref = a['diff-ref'];
   const lock = readLockAt(REPO, 'HEAD');
   if (!lock) fail(`HEAD has no ${LOCK_PATH}`);
-  const { computeLists } = await import('./lib/lock-runner.mjs');
-  const computed = await computeLists({ ref, log: (l) => console.log(`  ${l}`) });
-  for (const [run, sha] of Object.entries(computed.resultsSha256)) console.log(`  ${run}: results sha256 ${sha.slice(0, 16)}`);
+  const computed = await recompute(ref);
   const diff = diffLists(lock.lists, computed.lists);
   const count = Object.values(lock.lists).reduce((n, modes) => n + Object.values(modes).reduce((m, q) => m + Object.keys(q).length, 0), 0);
   if (diff.length) {

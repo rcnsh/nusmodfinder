@@ -1,14 +1,13 @@
 // @ts-check
 import { fork } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadCorpusFile, loadPinnedWith, writeRunCatalogue } from '../lib/corpus.mjs';
+import { loadSetCorpus, writeRunCatalogue } from '../lib/corpus.mjs';
 import { assertCorrectedEmbedded, rankerCorrector, writeRankerGroups, writeRankerRows, writeRankerVocabulary } from '../lib/corrected.mjs';
 import { assertCorpusTextsEmbedded, base64ToF32, cachePart, embeddingKey, loadCorpusEmbeddings, packLookup, queryTextForms, readCache, readManifest, DIMS, MODEL } from '../lib/embeddings.mjs';
-import { REPO, layout, loadQueries, runFile, searchParams, setFile, setKey, studyMapSha256 } from '../lib/sets.mjs';
+import { REPO, layout, loadQueries, queriesSha256, runFile, searchParams, setFile, setKey, studyMapSha256 } from '../lib/sets.mjs';
 import { constraintFieldsSha256 } from '../lib/compliance.mjs';
 import { buildWorkspace } from '../lib/workspace.mjs';
 
@@ -48,7 +47,7 @@ export async function runVariant(options) {
 
   const ws = await buildWorkspace({ ref, name: `${set.name}-${variant}` });
   const fixtureCorpus = join(set.dir, 'corpus.json');
-  const corpus = existsSync(fixtureCorpus) ? await loadCorpusFile(fixtureCorpus) : await loadPinnedWith(ws.root);
+  const corpus = await loadSetCorpus(set, ws.root);
 
   const cache = await readCache(setFile(set, 'embeddings.json'), key, set.name);
   /** @type {{ keys: string[], vectors: Float32Array }[]} */
@@ -95,7 +94,7 @@ export async function runVariant(options) {
     embedding,
     queries: {
       version: querySet.version,
-      sha256: createHash('sha256').update(JSON.stringify(querySet.queries)).digest('hex'),
+      sha256: queriesSha256(querySet.queries),
       count: querySet.queries.length,
     },
     config: {
@@ -131,7 +130,7 @@ export async function runVariant(options) {
     perQueryOutput: set.perQueryOutput,
     payload,
     reporter: reporterOptions,
-  }, ws.root, log);
+  }, ws.root);
   return { ok: outcome.ok, output, problems: outcome.problems };
 }
 
@@ -164,10 +163,9 @@ async function writeBundle(root, modules, lookup, embedding) {
 /**
  * @param {import('./vitest-child.mjs').ChildRequest} request
  * @param {string} workspace
- * @param {(line: string) => void} log
  * @returns {Promise<{ ok: boolean, written: string | null, problems: string[] }>}
  */
-function runInChild(request, workspace, log) {
+function runInChild(request, workspace) {
   const quiet = !request.perQueryOutput;
   const child = fork(CHILD, [], {
     cwd: REPO,
@@ -179,8 +177,7 @@ function runInChild(request, workspace, log) {
     /** @type {{ ok: boolean, written: string | null, problems: string[] } | null} */
     let outcome = null;
     child.on('message', (/** @type {import('./vitest-child.mjs').ChildMessage} */ msg) => {
-      if (msg.type === 'log') log(msg.line);
-      else if (msg.type === 'outcome') outcome = msg.outcome;
+      if (msg.type === 'outcome') outcome = msg.outcome;
     });
     child.on('error', reject);
     child.on('exit', (code, signal) => {

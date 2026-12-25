@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MANIFEST, assertInManifest, decrypt, readKey } from './crypto.mjs';
 
@@ -58,6 +58,21 @@ export function layout(name, dirOverride) {
     countLog = join(REPO, COUNT_LOG);
   }
   return { name, ...base, dir, runsDir, ledger, retiredLog, countLog };
+}
+
+/** @typedef {{ set?: string, holdout?: boolean, 'set-dir'?: string }} SetArgs */
+
+/** @param {SetArgs} a */
+export const setOf = (a) => layout(a.holdout ? 'holdout' : /** @type {string} */ (a.set), a['set-dir'] ? resolve(a['set-dir']) : undefined);
+
+/** @param {SetArgs} a @returns {string | null} */
+export function encryptedSetName(a) {
+  try {
+    const set = setOf(a);
+    return set.encrypted ? set.name : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -166,9 +181,12 @@ const STUDY_MAP_PATH = join(REPO, 'eval/study-map.json');
 export const loadStudyMap = () => JSON.parse(readFileSync(STUDY_MAP_PATH, 'utf8'));
 export const studyMapSha256 = () => createHash('sha256').update(readFileSync(STUDY_MAP_PATH)).digest('hex');
 
+/** @param {unknown[]} queries */
+export const queriesSha256 = (queries) => createHash('sha256').update(JSON.stringify(queries)).digest('hex');
+
 /**
  * @param {import('./metrics.mjs').EvalQuery} q
- * @param {{ unfiltered?: boolean, mode?: string, strip?: string[], studyMap?: StudyMap }} [options]
+ * @param {{ unfiltered?: boolean, mode?: string, strip?: string[] }} [options]
  */
 export function searchParams(q, options = {}) {
   const mode = options.mode ?? 'hybrid';
@@ -183,7 +201,7 @@ export function searchParams(q, options = {}) {
       params[k] = v === true ? '1' : String(v);
     }
     if (params.ng !== undefined) {
-      const map = options.studyMap ?? loadStudyMap();
+      const map = loadStudyMap();
       const persona = /** @type {{ persona?: string }} */ (q).persona;
       const study = persona === undefined || persona === null ? map.noPersona : map.personas[persona];
       if (!study) throw new Error(`query ${q.id}: persona ${JSON.stringify(persona)} has no study level in eval/study-map.json`);

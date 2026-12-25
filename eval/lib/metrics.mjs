@@ -318,9 +318,8 @@ export function byShape(scores) {
 /**
  * @param {QueryScore[]} base
  * @param {QueryScore[]} cand
- * @param {{ resamples?: number, seed?: number }} [options]
  */
-export function compare(base, cand, options = {}) {
+export function compare(base, cand) {
   const byId = new Map(cand.map((s) => [s.id, s]));
   if (base.length !== cand.length || base.some((s) => !byId.has(s.id))) {
     throw new Error('compare: runs must score the same queries');
@@ -337,9 +336,9 @@ export function compare(base, cand, options = {}) {
       base: mean(ps.map(({ b }) => b[m])),
       cand: mean(ps.map(({ c }) => c[m])),
       delta: mean(d),
-      bca: bcaInterval(d, { ...options, ...extra }),
-      signFlip: signFlipP(d, options),
-      cluster: clusteredInterval(d, ps.map(({ b }) => b.persona), { ...options, ...extra }),
+      bca: bcaInterval(d, extra),
+      signFlip: signFlipP(d),
+      cluster: clusteredInterval(d, ps.map(({ b }) => b.persona), extra),
     }];
   }));
 

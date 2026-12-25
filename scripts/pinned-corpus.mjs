@@ -27,8 +27,7 @@ export function sha256(bytes) {
  * }} PinnedCorpus
  */
 
-/** @returns {Promise<PinnedCorpus>} */
-export async function loadPinnedCorpus() {
+export async function readPinnedModuleInfo() {
   /** @type {Buffer} */
   let raw;
   try {
@@ -36,7 +35,7 @@ export async function loadPinnedCorpus() {
   } catch (err) {
     throw new Error(
       `pinned corpus missing at ${MODULE_INFO_PATH} (${/** @type {Error} */ (err).message}). ` +
-        `Get it from release ${PINNED_RELEASE}: gh release download ${PINNED_RELEASE} -D .data && gunzip .data/*.gz`,
+        `Get it from release ${PINNED_RELEASE}: gh release download ${PINNED_RELEASE} -p '${PINNED_ACAD_YEAR}-moduleInfo.json.gz' -D .data && gunzip .data/${PINNED_ACAD_YEAR}-moduleInfo.json.gz`,
       { cause: err },
     );
   }
@@ -44,13 +43,19 @@ export async function loadPinnedCorpus() {
   if (actual !== PINNED_MODULE_INFO_SHA256) {
     throw new Error(`pinned corpus sha256 mismatch: ${MODULE_INFO_PATH} is ${actual}, expected ${PINNED_MODULE_INFO_SHA256}`);
   }
+  return raw;
+}
+
+/** @returns {Promise<PinnedCorpus>} */
+export async function loadPinnedCorpus() {
+  const raw = await readPinnedModuleInfo();
   const ngRaw = await readFile(NG_PATH);
   const ngJson = JSON.parse(ngRaw.toString('utf8'));
   const records = JSON.parse(raw.toString('utf8'));
   const { modules, skipped } = offeredModules(records, PINNED_ACAD_YEAR, await loadNgCourses(PINNED_ACAD_YEAR));
   return {
     acadYear: PINNED_ACAD_YEAR,
-    moduleInfoSha256: actual,
+    moduleInfoSha256: PINNED_MODULE_INFO_SHA256,
     ngSha256: sha256(ngRaw),
     records,
     modules,

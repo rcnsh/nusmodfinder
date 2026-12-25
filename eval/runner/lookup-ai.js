@@ -19,8 +19,6 @@ async function sha256Hex(s) {
 }
 
 export class LookupAI {
-  /** @type {{ method: string, args: unknown[] }[]} */
-  calls = [];
   /** @type {string[]} */
   missing = [];
 
@@ -41,7 +39,6 @@ export class LookupAI {
    * @param {{ text: string | string[] }} input
    */
   async run(model, input) {
-    this.calls.push({ method: 'run', args: [model, input] });
     const texts = Array.isArray(input?.text) ? input.text : [input?.text ?? ''];
     if (model !== this.model) {
       throw new Error(`eval fake AI: no precomputed embeddings for model ${model} (have ${this.model})`);

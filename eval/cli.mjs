@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadCorpusFile, loadPinnedWith } from './lib/corpus.mjs';
+import { loadSetCorpus } from './lib/corpus.mjs';
 import { assertBaselineAt, baselinePinFor, pinLabel } from './lib/baseline.mjs';
 import { applyComplianceRule, loadRuleSources } from './lib/compliance.mjs';
 import { devComplianceReport } from './lib/compliance-report.mjs';
@@ -17,8 +17,8 @@ import { poolCandidate } from './lib/judging.mjs';
 import { appendLook, assertLookAllowed, finaliseLook, reserveLook, withLedgerLock } from './lib/ledger.mjs';
 import { assertComparable, assertSameCorpus, byShape, compare, K, scoreRun, summarise, unscoredIds } from './lib/metrics.mjs';
 import { comparisonTable, complianceVerdictOnly, fmt, shapeTable, summaryTable, UNSCORED_NOTE, verdictBlock, verdictOnly } from './lib/report.mjs';
-import { MODES, REPO, assertPlainManifest, layout, loadQrels, loadQueries, readSetJson, runFile, setFile, setKey } from './lib/sets.mjs';
-import { rng } from './lib/stats.mjs';
+import { MODES, REPO, assertPlainManifest, layout, encryptedSetName, loadQrels, loadQueries, queriesSha256, readSetJson, runFile, setFile, setKey, setOf } from './lib/sets.mjs';
+import { rng, shuffle } from './lib/stats.mjs';
 
 const OPTIONS = /** @type {const} */ ({
   variant: { type: 'string' },
@@ -69,11 +69,6 @@ function fail(msg) {
 /**
  * @typedef {ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>['values']} Args
  */
-
-/** @param {Args} a */
-function setOf(a) {
-  return layout(a.holdout ? 'holdout' : /** @type {string} */ (a.set), a['set-dir'] ? resolve(a['set-dir']) : undefined);
-}
 
 /**
  * @param {Args} a
@@ -183,9 +178,7 @@ async function fullReport(set, candPath, basePath, a, change) {
   const groups = await loadGroups();
   const scored = withCorpusGroups(qrels, groups);
   const currentSha = /** @type {any} */ (cand.queries)?.sha256;
-  const { createHash } = await import('node:crypto');
-  const nowSha = createHash('sha256').update(JSON.stringify(querySet.queries)).digest('hex');
-  if (currentSha !== nowSha) console.warn(`warning: ${cand.variant} was run on a different version of the ${set.name} queries; re-run it`);
+  if (currentSha !== queriesSha256(querySet.queries)) console.warn(`warning: ${cand.variant} was run on a different version of the ${set.name} queries; re-run it`);
 
   if (change.kind === 'compliance') {
     if (!base) fail('--change-kind compliance compares a candidate with --baseline <variant>');
@@ -194,10 +187,7 @@ async function fullReport(set, candPath, basePath, a, change) {
     try {
       const r = devComplianceReport({ set, queries: querySet.queries, qrels: scored, qrelsVersion: qrels.version, base, cand, sources, change });
       console.log(r.text);
-      if (a.json) {
-        await mkdir(dirname(resolve(a.json)), { recursive: true });
-        await writeFile(resolve(a.json), `${JSON.stringify(r.json, null, 1)}\n`);
-      }
+      if (a.json) await writeJson(a.json, r.json);
     } finally {
       await sources.close();
     }
@@ -224,10 +214,7 @@ async function fullReport(set, candPath, basePath, a, change) {
       Object.assign(json, { baseline: base.variant, baseSummary: summarise(baseScores), comparison: { ...cmp, shapes: undefined }, diagnostic: true });
       console.log(`\nper shape (${set.name} only)`);
       console.log(shapeTable(byShape(baseScores), byShape(candScores), cmp));
-      if (a.json) {
-        await mkdir(dirname(resolve(a.json)), { recursive: true });
-        await writeFile(resolve(a.json), `${JSON.stringify(json, null, 1)}\n`);
-      }
+      if (a.json) await writeJson(a.json, json);
       return;
     }
     const kept = (/** @type {import('./lib/metrics.mjs').QueryScore} */ s) => !exempt.includes(s.id);
@@ -248,10 +235,13 @@ async function fullReport(set, candPath, basePath, a, change) {
   }
   console.log(`\nper shape (${set.name} only)`);
   console.log(shapeTable(baseScores ? byShape(baseScores) : {}, byShape(candScores), cmp));
-  if (a.json) {
-    await mkdir(dirname(resolve(a.json)), { recursive: true });
-    await writeFile(resolve(a.json), `${JSON.stringify(json, null, 1)}\n`);
-  }
+  if (a.json) await writeJson(a.json, json);
+}
+
+/** @param {string} path @param {unknown} value */
+async function writeJson(path, value) {
+  await mkdir(dirname(resolve(path)), { recursive: true });
+  await writeFile(resolve(path), `${JSON.stringify(value, null, 1)}\n`);
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -260,11 +250,10 @@ const today = () => new Date().toISOString().slice(0, 10);
  * @param {import('./lib/sets.mjs').SetLayout} set
  * @param {string} candPath
  * @param {string} basePath
- * @param {Args} a
  * @param {import('./lib/gate.mjs').Change} change
  * @param {string | null} [reserved]
  */
-async function verdictReport(set, candPath, basePath, a, change, reserved = null) {
+async function verdictReport(set, candPath, basePath, change, reserved = null) {
   const ledger = /** @type {string} */ (set.ledger);
   /** @param {import('./lib/ledger.mjs').LockHandle} [lock] */
   const body = async (lock) => {
@@ -358,7 +347,7 @@ async function cmdRun(a) {
   }
   if (!set.encrypted && a.baseline) await precheckCorpus(set, a);
   try {
-    await runAndReport(a, set, change, reserved && look ? { line: reserved, row: look } : null);
+    await runAndReport(a, set, change, reserved);
   } catch (err) {
     if (reserved && look) await abortLook(set, reserved, look);
     throw err;
@@ -405,7 +394,7 @@ function abortLook(set, reserved, row) {
  * @param {Args} a
  * @param {import('./lib/sets.mjs').SetLayout} set
  * @param {import('./lib/gate.mjs').Change} change
- * @param {{ line: string, row: import('./lib/ledger.mjs').LedgerRow } | null} reserved
+ * @param {string | null} reserved
  */
 async function runAndReport(a, set, change, reserved) {
   const { runVariant } = await import('./runner/run.mjs');
@@ -435,7 +424,6 @@ async function runAndReport(a, set, change, reserved) {
   }
   if (!res.ok) {
     if (set.encrypted) throw new RunFailedError(res.problems.join('; '));
-    if (reserved) await abortLook(set, reserved.line, reserved.row);
     console.error(`eval: run ${a.variant} failed:\n  ${res.problems.join('\n  ')}`);
     process.exit(1);
   }
@@ -448,7 +436,7 @@ async function runAndReport(a, set, change, reserved) {
   }
   if (set.encrypted) await recordInManifest(set.dir, [res.output]);
   if (a['store-only']) return;
-  if (set.encrypted) return verdictReport(set, res.output, runPath(set, /** @type {string} */ (a.baseline)), a, change, reserved?.line ?? null);
+  if (set.encrypted) return verdictReport(set, res.output, runPath(set, /** @type {string} */ (a.baseline)), change, reserved);
   return fullReport(set, res.output, a.baseline ? runPath(set, a.baseline) : undefined, a, change);
 }
 
@@ -461,7 +449,7 @@ async function cmdReport(a) {
   if (set.encrypted) {
     if (!a.baseline) fail(`the ${set.name} set reports only a verdict against --baseline <variant>`);
     if (a.qrels || a.json) fail('--qrels and --json are not allowed for encrypted sets');
-    return verdictReport(set, cand, runPath(set, a.baseline), a, change);
+    return verdictReport(set, cand, runPath(set, a.baseline), change);
   }
   return fullReport(set, cand, a.baseline ? runPath(set, a.baseline) : undefined, a, change);
 }
@@ -504,23 +492,13 @@ async function cmdPool(a) {
   const qrelsPath = a.qrels ? resolve(a.qrels) : setFile(set, 'qrels.json');
   if (a.qrels && !existsSync(qrelsPath)) fail(`no qrels at ${qrelsPath}`);
   const qrels = a.unjudged && existsSync(qrelsPath) ? await readSetJson(set, qrelsPath) : { queries: {} };
-  const corpusFile = join(set.dir, 'corpus.json');
-  const corpus = existsSync(corpusFile) ? await loadCorpusFile(corpusFile) : await loadPinnedWith(REPO);
+  const corpus = await loadSetCorpus(set);
   const byCode = new Map(corpus.modules.map((m) => [m.code, m]));
 
   const rand = rng(seed);
-  /** @template T @param {T[]} xs */
-  const shuffle = (xs) => {
-    const out = [...xs];
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
-    }
-    return out;
-  };
 
   let docs = 0;
-  const queries = shuffle(querySet.queries).map((q) => {
+  const queries = shuffle(querySet.queries, rand).map((q) => {
     const judged = new Set(Object.keys(qrels.queries?.[q.id]?.judgments ?? {}));
     const codes = [...new Set(runs.flatMap((r) => r.results[q.id]?.codes.slice(0, K) ?? []))].filter((c) => !judged.has(c)).sort();
     docs += codes.length;
@@ -530,7 +508,7 @@ async function cmdPool(a) {
       narrative: q.narrative ?? null,
       filters: q.filters ?? {},
       constraints: q.constraints ?? q.filters ?? {},
-      candidates: shuffle(codes).map((code) => {
+      candidates: shuffle(codes, rand).map((code) => {
         const m = byCode.get(code);
         if (!m) throw new Error(`pooled code ${code} is not in the corpus`);
         return poolCandidate(m);
@@ -565,20 +543,11 @@ if (values.help) {
 const commands = { run: cmdRun, report: cmdReport, pool: cmdPool, 'retire-run': cmdRetireRun };
 const fn = /** @type {Record<string, (a: Args) => Promise<void>>} */ (commands)[command];
 if (!fn) fail(`unknown command "${command}"; expected run, report, pool or retire-run`);
-/** @returns {string | null} */
-function encryptedSetName() {
-  try {
-    const set = setOf(values);
-    return set.encrypted ? set.name : null;
-  } catch {
-    return null;
-  }
-}
 
 try {
   await fn(values);
 } catch (err) {
-  const hidden = encryptedSetName();
+  const hidden = encryptedSetName(values);
   if (hidden) {
     console.error(`eval: ${hidden} run failed (${errorClass(err)}); details withheld`);
     process.exit(1);

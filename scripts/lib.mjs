@@ -54,7 +54,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   const ageMs = sidecar ? now() - Date.parse(sidecar.fetchedAt) : null;
   /** @param {string} body @param {boolean} revalidated */
   const fromCache = (body, revalidated) =>
-    ({ data: parseJson(body, cachePath.pathname), bytes: Buffer.byteLength(body), url, cached: true, revalidated, ageMs });
+    ({ data: parseJson(body, cachePath.pathname), bytes: Buffer.byteLength(body), url, cached: true, revalidated });
   const vouched = onDisk !== null && sidecar?.sha256 === bodySha256(onDisk);
 
   if (offline) {
@@ -97,7 +97,7 @@ export async function fetchAcadYearFile(acadYear, file, options = {}) {
   /** @type {CacheSidecar} */
   const next = { url, etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified'), fetchedAt: stamp, sha256: bodySha256(body) };
   await writeFile(sidecarPath, `${JSON.stringify(next, null, 2)}\n`);
-  return { data, bytes: Buffer.byteLength(body), url, cached: false, revalidated: cached !== null, ageMs: 0 };
+  return { data, bytes: Buffer.byteLength(body), url, cached: false, revalidated: cached !== null };
 }
 
 /** @param {string} body @param {string} where */

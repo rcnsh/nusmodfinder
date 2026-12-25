@@ -17,7 +17,6 @@ import { writeEncryptedJson } from '../lib/crypto.mjs';
  *   set: string,
  *   header: Record<string, unknown>,
  *   expectedIds: string[],
- *   log?: (line: string) => void,
  * }} EvalReporterOptions
  */
 
@@ -35,7 +34,6 @@ export class EvalReporter {
   /** @param {EvalReporterOptions} options */
   constructor(options) {
     this.options = options;
-    this.log = options.log ?? ((/** @type {string} */ l) => console.log(l));
   }
 
   /** @param {TestCase} testCase */

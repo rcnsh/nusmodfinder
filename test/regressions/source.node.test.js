@@ -68,11 +68,12 @@ describe('ops', () => {
 
 describe('eval', () => {
   it('the eval gate\'s lists come from eval/dev (judged qrels) and the fixture', async () => {
-    const { LOCK_PATH, SEEDS } = await import('../../eval/lib/ranking-lock.mjs');
+    const { LOCK_PATH } = await import('../../eval/lib/ranking-lock.mjs');
+    const { layout, REPO } = await import('../../eval/lib/sets.mjs');
     const lock = JSON.parse(read(LOCK_PATH));
     expect(Object.keys(lock.lists).sort()).toEqual(['dev', 'fixture']);
-    expect(SEEDS.dev.dir).toBe('eval/dev');
-    expect(SEEDS.fixture.dir).toBe('eval/fixtures');
+    expect(layout('dev').dir).toBe(`${REPO}/eval/dev`);
+    expect(layout('fixture').dir).toBe(`${REPO}/eval/fixtures`);
     const dev = JSON.parse(read('eval/dev/queries.json')).queries.map((/** @type {{ id: string }} */ q) => q.id).sort();
     for (const mode of ['filtered', 'strip-ng', 'unfiltered']) expect(Object.keys(lock.lists.dev[mode]).sort()).toEqual(dev);
     expect(JSON.parse(read('eval/dev/qrels.json')).version).toMatch(/^qrels-dev-v\d+$/);
