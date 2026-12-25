@@ -217,8 +217,8 @@ do not apply.
   About 150 pairs stratified by grade (equal shares where available) and by shape within
   each grade, rule-graded pairs excluded. Jacob grades them blind in a CSV. The importer reports
   agreement between Jacob and A and between Jacob and the final grade, and Δ(candidate −
-  baseline) nDCG@10 with its sign under A's grades, the final grades and, on the calibrated
-  subset, Jacob's. A judge the qrels hold no grades from (B) gets no row.
+  baseline) nDCG@10 with its sign under A's grades (a rule-graded pair keeps the rule's grade),
+  the final grades and, on the calibrated subset, Jacob's. A judge the qrels hold no grades from (B) gets no row.
 - **Agreement** between A and B (`agree`, two-judge rounds only): raw agreement,
   Krippendorff's ordinal α, binary Cohen's κ at grade ≥ 1, and quadratic-weighted κ, overall
   and per shape, with n. A statistic with no chance variation (everyone used one grade) is

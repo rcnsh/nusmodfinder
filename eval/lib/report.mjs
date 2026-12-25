@@ -5,7 +5,7 @@ export const fmt = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 /** @param {number} x */
 const pct = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '—');
 /** @param {number} x */
-const signed = (x) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(3)}` : '—');
+export const signed = (x) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(3)}` : '—');
 
 export const UNSCORED_NOTE = 'untagged, no grade-≥1 document; in neither set';
 

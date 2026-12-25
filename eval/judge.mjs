@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agreementBlock, agreementReport } from './lib/agreement.mjs';
 import { codeRuleGrades, countLines, withCodeRule } from './lib/code-rule.mjs';
-import { loadCorpusFile, loadPinnedWith } from './lib/corpus.mjs';
+import { loadSetCorpus } from './lib/corpus.mjs';
 import { readEncryptedJson, recordInManifest, writeEncryptedJson } from './lib/crypto.mjs';
 import { CorpusMismatchError, errorClass } from './lib/errors.mjs';
 import { GROUPS_VERSION, loadGroups, withCorpusGroups } from './lib/groups.mjs';
@@ -17,8 +17,9 @@ import {
   graderLabels, humanAgreement, isSingleJudge, judgeSlots, judgedPairKeys, mergeQrels, ndcgDelta, outputPath, poolCandidate, qrelsSlots, qrelsUnder,
   readCalibration, renderAdjudicationPacket, renderJudgePacket, sampleDrift, selfConsistency, sign,
 } from './lib/judging.mjs';
+import { assertComparable, assertSameCorpus } from './lib/metrics.mjs';
 import { fmt, table } from './lib/report.mjs';
-import { REPO, layout, loadQueries, readSetJson, runFile, setFile, setKey } from './lib/sets.mjs';
+import { REPO, encryptedSetName, loadQueries, readSetJson, runFile, setFile, setKey, setOf } from './lib/sets.mjs';
 import { SEED } from './lib/stats.mjs';
 
 const OPTIONS = /** @type {const} */ ({
@@ -53,15 +54,30 @@ const OPTIONS = /** @type {const} */ ({
   help: { type: 'boolean', default: false },
 });
 
+const USAGE = `usage: npm run eval:judge -- <command> [options]
+
+  prepare --round <r> --judges <idA>[,<idB>] [--pool <file>] [--batch-size <n>] [--repeat-rate <x>] [--drift-from <qrels>] [--drift-rate <x>] [--seed <n>]
+  drop-judge --round <r> --slot B --reason <text> [--force]
+  collect --round <r> [--slot A|B]
+  agree --round <r> [--json <file>]
+  adjudicate prepare --round <r> --adjudicator <id> [--batch-size <n>]
+  adjudicate collect --round <r> --pass 1|2
+  merge --round <r> [--base <qrels> | --no-base [--force]] [--out <file>] [--version <v>]
+  code-rule [--qrels <file>] [--out <file>] [--version <v>]
+  calibrate export [--qrels <file>] [--n <count>] [--seed <n>] [--out <csv>]
+  calibrate import --csv <file> [--qrels <file>] [--baseline <variant> --run <variant>]
+  status --round <r>
+  clean --round <r> [--state]
+
+every command: [--set dev|holdout|test|fixture | --holdout] [--set-dir <dir>]; commands with --round: [--work-dir <dir>]
+`;
+
 /** @typedef {ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>['values']} Args */
 /** @typedef {import('./lib/judging.mjs').Round} Round */
 
 class UsageError extends Error {}
 /** @param {string} msg @returns {never} */
 const usage = (msg) => { throw new UsageError(msg); };
-
-/** @param {Args} a */
-const setOf = (a) => layout(a.holdout ? 'holdout' : /** @type {string} */ (a.set), a['set-dir'] ? resolve(a['set-dir']) : undefined);
 
 /** @param {Args} a */
 function roundName(a) {
@@ -125,14 +141,8 @@ const readOrNull = async (path) => (existsSync(path) ? readFile(path, 'utf8') : 
 const cleanHint = (set, p, a) => `npm run eval:judge -- clean --set ${set.name}${a['set-dir'] ? ` --set-dir '${a['set-dir']}'` : ''}${a['work-dir'] ? ` --work-dir '${a['work-dir']}'` : ''} --round ${a.round}   (or: rm -rf '${p.plain}')`;
 
 /** @param {import('./lib/sets.mjs').SetLayout} set */
-async function setCorpus(set) {
-  const file = join(set.dir, 'corpus.json');
-  return existsSync(file) ? loadCorpusFile(file) : loadPinnedWith(REPO);
-}
-
-/** @param {import('./lib/sets.mjs').SetLayout} set */
 async function corpusModules(set) {
-  const corpus = await setCorpus(set);
+  const corpus = await loadSetCorpus(set);
   return new Map(corpus.modules.map((m) => [m.code, m]));
 }
 
@@ -150,7 +160,7 @@ const isUnder = (dir, p) => {
  * @param {import('./lib/metrics.mjs').CorpusIds | undefined} ids
  */
 async function codeRuleFor(set, ids) {
-  const corpus = await setCorpus(set);
+  const corpus = await loadSetCorpus(set);
   const moduleInfoSha256 = ids?.moduleInfoSha256;
   if (moduleInfoSha256 !== corpus.info.moduleInfoSha256) {
     throw new CorpusMismatchError(`the qrels were judged on a corpus with moduleInfoSha256 ${String(moduleInfoSha256).slice(0, 12)}…, but the ${set.name} corpus is ${corpus.info.moduleInfoSha256.slice(0, 12)}…`);
@@ -381,6 +391,17 @@ async function cmdAdjudicate(a, sub) {
   report(r.problems);
 }
 
+/** @param {import('./lib/sets.mjs').SetLayout} set @param {string} target @param {unknown} qrels */
+async function writeQrels(set, target, qrels) {
+  if (set.encrypted) {
+    await writeEncryptedJson(target, qrels, await setKey(), set.name);
+    if (isUnder(set.dir, target)) await recordInManifest(set.dir, [target]);
+  } else {
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, `${JSON.stringify(qrels, null, 1)}\n`);
+  }
+}
+
 /** @param {Args} a */
 async function cmdMerge(a) {
   const set = setOf(a);
@@ -394,13 +415,7 @@ async function cmdMerge(a) {
   const base = basePath ? await readSetJson(set, basePath) : null;
   const { grades: codeRule } = await codeRuleFor(set, round.pool.corpus ?? undefined);
   const qrels = mergeQrels(round, { base, version: a.version, codeRule });
-  if (set.encrypted) {
-    await writeEncryptedJson(target, qrels, await setKey(), set.name);
-    if (isUnder(set.dir, target)) await recordInManifest(set.dir, [target]);
-  } else {
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, `${JSON.stringify(qrels, null, 1)}\n`);
-  }
+  await writeQrels(set, target, qrels);
   const sources = { rule: 0, agreed: 0, adjudicated: 0, judged: 0 };
   for (const j of finalJudgments(round).values()) sources[j.source]++;
   const counts = isSingleJudge(round)
@@ -426,13 +441,7 @@ async function cmdCodeRule(a) {
     console.log(`qrels ${qrels.version}: the code rule changes nothing; not written`);
     return;
   }
-  if (set.encrypted) {
-    await writeEncryptedJson(target, next, await setKey(), set.name);
-    if (isUnder(set.dir, target)) await recordInManifest(set.dir, [target]);
-  } else {
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, `${JSON.stringify(next, null, 1)}\n`);
-  }
+  await writeQrels(set, target, next);
   console.log(`qrels ${next.version} -> ${target} (base ${qrels.version}), code rule ${GROUPS_VERSION} groups`);
   for (const line of countLines(stats, grades.size)) console.log(`  ${line}`);
   if (!set.perQueryOutput) return;
@@ -484,6 +493,8 @@ async function cmdCalibrate(a, sub) {
   }
   const readRun = async (/** @type {string} */ v) => JSON.parse(await readFile(v.includes('/') || v.endsWith('.json') ? resolve(v) : runFile(set, v), 'utf8'));
   const base = await readRun(a.baseline), cand = await readRun(a.run);
+  assertComparable([base, cand]);
+  assertSameCorpus(qrels, [base, cand]);
   const subset = new Map(graded.map((g) => [`${g.queryId}\t${g.code}`, g.grade]));
   const scored = withCorpusGroups(qrels, await loadGroups());
   const rows = [['grades', 'Δ nDCG@10 (all judged)', 'sign', 'n', 'Δ nDCG@10 (calibrated subset)', 'sign', 'n']];
@@ -526,22 +537,12 @@ async function cmdClean(a) {
 
 const { positionals, values } = parseArgs({ options: OPTIONS, allowPositionals: true });
 if (values.help || !positionals[0]) {
-  const src = await readFile(new URL(import.meta.url), 'utf8');
-  console.log(src.split('\n').slice(2, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  (values.help ? process.stdout : process.stderr).write(USAGE);
   process.exit(values.help ? 0 : 1);
 }
 /** @type {Record<string, (a: Args, sub: string | undefined) => Promise<void>>} */
 const commands = { prepare: cmdPrepare, 'drop-judge': cmdDropJudge, collect: cmdCollect, agree: cmdAgree, adjudicate: cmdAdjudicate, merge: cmdMerge, 'code-rule': cmdCodeRule, calibrate: cmdCalibrate, status: cmdStatus, clean: cmdClean };
 const fn = commands[positionals[0]];
-
-function encryptedSet() {
-  try {
-    const set = setOf(values);
-    return set.encrypted ? set.name : null;
-  } catch {
-    return null;
-  }
-}
 
 try {
   if (!fn) usage(`unknown command "${positionals[0]}"; expected ${Object.keys(commands).join(', ')}`);
@@ -551,7 +552,7 @@ try {
     console.error(`eval:judge: ${err.message}`);
     process.exit(1);
   }
-  const hidden = encryptedSet();
+  const hidden = encryptedSetName(values);
   if (hidden) {
     console.error(`eval:judge: ${hidden} judging failed (${errorClass(err)}); details withheld`);
     process.exit(1);

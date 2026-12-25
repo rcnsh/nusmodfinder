@@ -26,6 +26,17 @@ const OPTIONS = /** @type {const} */ ({
   help: { type: 'boolean', default: false },
 });
 
+const USAGE = `usage: npm run eval:phrases -- <list | screen> [options]   (open sets only)
+
+  list [--lib <ref>] [--json <file>]
+      every query the frozen reference parse reads, with its constraints
+  screen [--candidate <ref>] [--pin <ref>] [--prefix <name>] [--reuse] [--json-dir <dir>]
+      the dev screen of a phrase change: the compliance rule on the candidate (default: the working tree)
+      against the pin (default: the shipped pin); --reuse keeps run files that exist
+
+both: [--set dev|fixture] [--set-dir <dir>]
+`;
+
 /** @param {string} msg @returns {never} */
 function fail(msg) {
   console.error(`eval:phrases: ${msg}`);
@@ -148,7 +159,7 @@ async function cmdScreen(a) {
 
 const { positionals, values } = parseArgs({ options: OPTIONS, allowPositionals: true });
 if (values.help || positionals.length === 0) {
-  console.log((await readFile(new URL(import.meta.url), 'utf8')).split('\n').slice(2, 23).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  (values.help ? process.stdout : process.stderr).write(USAGE);
   process.exit(values.help ? 0 : 1);
 }
 const commands = { list: cmdList, screen: cmdScreen };

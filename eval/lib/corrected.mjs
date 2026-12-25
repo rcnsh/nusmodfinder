@@ -73,11 +73,6 @@ export async function rankerIntentParser(root, vocab) {
   if (!existsSync(join(root, 'src/intents.js'))) return null;
   const url = (/** @type {string} */ f) => pathToFileURL(join(root, 'src', f)).href;
   const { buildIntentContext, parseQuery } = await import(url('query-intent.js'));
-  if (existsSync(join(root, 'src/query-texts.js'))) {
-    const { intentContextFrom } = await import(url('query-texts.js'));
-    const ctx = intentContextFrom(intentDataAt(root), vocab);
-    return (q) => parseQuery(q, ctx);
-  }
   const { compileConstraintPhrases, PARSE_PHRASES } = await import(url('intents.js'));
   const { STOPWORDS_IN_FORCE } = await import(url('fts-query.js'));
   const data = (/** @type {string} */ f) => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));

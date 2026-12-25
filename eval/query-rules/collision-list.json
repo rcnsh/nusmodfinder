@@ -115,6 +115,6 @@
  "notes": [
   "Every entry is a prefix of an offered module in the pinned corpus (test/full/query-suite-corpus.node.test.js checks it).",
   "GE is Geography's prefix and is on the list; the GE intent (`ge`, `gen ed`, `general education`) maps to the pillar prefixes, never GE\\d.",
-  "Every other offered prefix (241, pillars aside) was reviewed by the rule in eval/query-rules/collision-review.json, which records each decision and its reason."
+  "Every other offered prefix (241, pillars aside) was reviewed by the rule in eval/query-rules/collision-review.json, which records each decision; the reason for each addition is under `added` here."
  ]
 }

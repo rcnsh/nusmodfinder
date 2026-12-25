@@ -482,12 +482,13 @@ describe('calibration', () => {
     expect(() => readCalibration(toCsv([header, ...rows]))).toThrow(/row 3: your_grade must be 0, 1 or 2/);
   });
 
-  it('gradeBy reads a slot, the final grade, and 0 for rule pairs', () => {
+  it('gradeBy reads a slot, the final grade, and the rule\'s grade for rule pairs', () => {
     const j = qrels.queries['q-01'].judgments.CS101;
     expect(gradeBy(j, 'A')).toBe(1);
     expect(gradeBy(j, 'B')).toBe(2);
     expect(gradeBy(j, 'final')).toBe(1);
     expect(gradeBy(qrels.queries['q-01'].judgments.RULE1, 'A')).toBe(0);
+    expect(gradeBy({ grade: 2, source: 'rule', judges: { 'judge-a': { slot: 'A', grade: 1 }, rule: { slot: 'rule', grade: 2 } } }, 'A')).toBe(2);
     expect(gradeBy(2, 'A')).toBeNull();
   });
 

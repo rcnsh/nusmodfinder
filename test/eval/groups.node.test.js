@@ -79,7 +79,7 @@ describe('the committed eval/groups.json', () => {
     expect(f.counts.members).toBe(f.groups.flat().length);
     expect(new Set(f.groups.flat()).size).toBe(f.counts.members);
     expect(f.groups).toContainEqual(['TR3202I', 'TR3202N', 'TR3202S', 'TR3202T']);
-    expect(serialiseGroups(f)).toBe(serialiseGroups(JSON.parse(serialiseGroups(f))));
+    expect(JSON.parse(serialiseGroups(f))).toEqual(f);
   });
 });
 

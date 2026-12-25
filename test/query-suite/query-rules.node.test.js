@@ -40,15 +40,15 @@ describe('the query-rule lists', () => {
     expect(c.list.filter((/** @type {string} */ p) => pillars.includes(p))).toEqual([]);
   });
 
-  it('collision review: its additions are on the list with the same reason, and nothing it keeps off is', () => {
+  it('collision review: its additions are on the list, and nothing it keeps off is', () => {
     const c = readJson(join(RULES, 'collision-list.json'));
     const r = readJson(join(RULES, 'collision-review.json'));
-    for (const [p, why] of Object.entries(r.added)) expect(c.added[p], p).toBe(why);
+    for (const p of r.added) expect(c.added, p).toHaveProperty(p);
     const off = [...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)];
-    expect(new Set([...Object.keys(r.added), ...off]).size, 'groups are disjoint').toBe(Object.keys(r.added).length + off.length);
+    expect(new Set([...r.added, ...off]).size, 'groups are disjoint').toBe(r.added.length + off.length);
     for (const p of off) expect(c.list, p).not.toContain(p);
-    expect(r.counts).toEqual({ reviewed: Object.keys(r.added).length + off.length, added: Object.keys(r.added).length, keptOff: Object.keys(r.keptOff).length, dictionaryHitKeptOff: Object.keys(r.dictionaryHitKeptOff).length });
-    for (const p of r.source.dictionaryHitsAdded) expect(r.added, p).toHaveProperty(p);
+    expect(r.counts).toEqual({ reviewed: r.added.length + off.length, added: r.added.length, keptOff: Object.keys(r.keptOff).length, dictionaryHitKeptOff: Object.keys(r.dictionaryHitKeptOff).length });
+    for (const p of r.source.dictionaryHitsAdded) expect(r.added).toContain(p);
   });
 
   it('GE table: every pillar maps into the ten pillar prefixes, and every prefix has a pillar', () => {

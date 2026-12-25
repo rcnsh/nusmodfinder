@@ -55,15 +55,14 @@ export function run(cmd, args, opts = {}) {
 
 /** @returns {Promise<DeployBundle>} */
 async function productionBundle() {
-  const { fetchBundle, loadCheckedBundle, readVectorsManifest } = await import('./vectors-manifest.mjs');
+  const { fetchBundle, loadCheckedBundle, readVectorsManifest, sha256 } = await import('./vectors-manifest.mjs');
   const manifest = await readVectorsManifest();
   const entry = manifest.bundles.production;
   if (!entry) throw new Error('data/vectors.json has no production bundle (node scripts/vectors.mjs build --corpus production, runbook step 1).');
   const shim = await fetchBundle('production', { log: () => {} });
   const { bundle, bytes } = await loadCheckedBundle(entry);
-  const { createHash } = await import('node:crypto');
   return {
-    entry, header: bundle.header, sha256: createHash('sha256').update(bytes).digest('hex'), shim,
+    entry, header: bundle.header, sha256: sha256(bytes), shim,
     others: [manifest.bundles.fixture?.sha256, manifest.bundles.pinned?.sha256].filter((s) => typeof s === 'string'),
   };
 }

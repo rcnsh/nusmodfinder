@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { loadCorpusFile, loadPinnedWith } from '../eval/lib/corpus.mjs';
+import { loadPinnedWith, loadSetCorpus } from '../eval/lib/corpus.mjs';
 import { correctedTexts, rankerCorrector, suiteTexts } from '../eval/lib/corrected.mjs';
 import { readEncryptedJson, recordInManifest, sha256 } from '../eval/lib/crypto.mjs';
 import {
-  DIMS, EMB_DIR, MODEL, embeddingKey, estimateTokens, f32ToBase64, neuronsFor, readCache, writeCache, queryTextForms,
+  DIMS, EMB_DIR, MODEL, cosine, embeddingKey, estimateTokens, f32ToBase64, neuronsFor, readCache, writeCache, queryTextForms,
 } from '../eval/lib/embeddings.mjs';
 import { REPO, layout, loadQueries, setFile, setKey } from '../eval/lib/sets.mjs';
 import { buildWorkspace } from '../eval/lib/workspace.mjs';
@@ -127,14 +127,7 @@ async function embedAll(texts) {
     if (texts.length > BATCH) process.stdout.write(`\r  embedded ${Math.min(i + BATCH, texts.length)}/${texts.length}`);
   }
   if (texts.length > BATCH) process.stdout.write('\n');
-  return { vectors: out, cred };
-}
-
-/** @param {number[]} x @param {number[]} y */
-function cosine(x, y) {
-  let d = 0, nx = 0, ny = 0;
-  for (let i = 0; i < x.length; i++) { d += x[i] * y[i]; nx += x[i] * x[i]; ny += y[i] * y[i]; }
-  return d / Math.sqrt(nx * ny);
+  return out;
 }
 
 /**
@@ -181,8 +174,7 @@ if (a['corrected-from-ref']) {
     set = layout(/** @type {string} */ (a.set), a['set-dir'] ? resolve(a['set-dir']) : undefined);
     key = set.encrypted ? await setKey() : null;
     texts = (await loadQueries(set)).queries.map((q) => q.text);
-    const corpusFile = join(set.dir, 'corpus.json');
-    corpus = existsSync(corpusFile) ? await loadCorpusFile(corpusFile) : await loadPinnedWith(ws.root);
+    corpus = await loadSetCorpus(set, ws.root);
     cachePath = setFile(set, 'embeddings.json');
   }
   const label = a.suite ? 'suite' : /** @type {string} */ (a.set);
@@ -197,7 +189,7 @@ if (a['corrected-from-ref']) {
     process.exit(0);
   }
   const est = await gate(`${label} corrected texts from ${ref} (${ws.ranker.sha.slice(0, 7)}; ${wanted.length} in all)`, todo);
-  const { vectors } = await embedAll(todo);
+  const vectors = await embedAll(todo);
   await logSpend(`corrected:${label}`, est, `${ref} ${ws.ranker.sha.slice(0, 7)}${a.note ? `; ${a.note}` : ''}`);
   todo.forEach((t, i) => { cache.entries[embeddingKey(MODEL, t)] = f32ToBase64(Float32Array.from(vectors[i])); });
   await writeCache(cachePath, cache, key, set?.name ?? 'suite');
@@ -215,7 +207,7 @@ if (a['corrected-from-ref']) {
     process.exit(0);
   }
   const est = await gate('production vectors (missing texts)', todo);
-  const { vectors } = await embedAll(todo);
+  const vectors = await embedAll(todo);
   await logSpend('vectors:production', est, a.note ?? '');
   todo.forEach((t, i) => { cache.entries[embeddingKey(MODEL, t)] = f32ToBase64(Float32Array.from(vectors[i])); });
   await writeCache(out, cache, null, 'extra');
@@ -296,7 +288,7 @@ if (a['corrected-from-ref']) {
     process.exit(0);
   }
   const est = await gate(`${set.name} queries`, todo);
-  const { vectors } = await embedAll(todo);
+  const vectors = await embedAll(todo);
   await logSpend(`set:${set.name}`, est, a.note ?? '');
   todo.forEach((t, i) => { cache.entries[embeddingKey(MODEL, t)] = f32ToBase64(Float32Array.from(vectors[i])); });
   await writeCache(cachePath, cache, key, set.name);

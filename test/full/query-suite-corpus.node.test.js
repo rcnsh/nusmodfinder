@@ -204,8 +204,8 @@ describe.skipIf(!available)('the query suite against the pinned corpus', () => {
 
   it('the collision review covers every offered prefix that is on neither the list nor the pillar list, once', () => {
     const r = readJson('eval/query-rules/collision-review.json');
-    const reviewed = [...Object.keys(r.added), ...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)].sort();
-    const before = collision.list.filter((/** @type {string} */ p) => !(p in r.added));
+    const reviewed = [...r.added, ...Object.keys(r.keptOff), ...Object.keys(r.dictionaryHitKeptOff)].sort();
+    const before = collision.list.filter((/** @type {string} */ p) => !r.added.includes(p));
     expect(reviewed).toEqual([...prefixes].filter((p) => !before.includes(p) && !pillars.includes(p)).sort());
     expect(prefixes.size).toBe(304);
   });

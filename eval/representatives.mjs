@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadCorpusFile, loadPinnedWith } from './lib/corpus.mjs';
+import { loadSetCorpus } from './lib/corpus.mjs';
 import { appendCountRow, assertRoute } from './lib/count-log.mjs';
 import { buildGroups, groupIndex } from './lib/groups.mjs';
 import { compareRepresentatives } from './lib/representatives.mjs';
-import { COUNT_LOG, REPO, layout, loadQueries, readSetJson, runFile } from './lib/sets.mjs';
+import { COUNT_LOG, REPO, layout, loadQueries, queriesSha256, readSetJson, runFile } from './lib/sets.mjs';
 
 const { values: a } = parseArgs({
   options: { set: { type: 'string', default: 'dev' }, 'set-dir': { type: 'string' }, run: { type: 'string' }, baseline: { type: 'string' }, route: { type: 'string' } },
@@ -34,9 +32,8 @@ if (!a.run || !a.baseline) {
 const { queries } = await loadQueries(set);
 const run = await readSetJson(set, runFile(set, a.run));
 const baseline = await readSetJson(set, runFile(set, a.baseline));
-const own = join(set.dir, 'corpus.json');
-const corpus = existsSync(own) ? await loadCorpusFile(own) : await loadPinnedWith(REPO);
-const sha = createHash('sha256').update(JSON.stringify(queries)).digest('hex');
+const corpus = await loadSetCorpus(set);
+const sha = queriesSha256(queries);
 for (const [name, r] of [[a.run, run], [a.baseline, baseline]]) {
   if (r.queries?.sha256 !== sha) {
     console.error(`eval:representatives: run ${name} was not made on the ${set.name} set's current queries`);

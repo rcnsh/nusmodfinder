@@ -2,10 +2,7 @@
 import { applyComplianceRule } from './compliance.mjs';
 import { gateFor } from './gate.mjs';
 import { byShape, summarise } from './metrics.mjs';
-import { comparisonTable, fmt, shapeTable, summaryTable, verdictBlock } from './report.mjs';
-
-/** @param {number} x */
-const signed = (x) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(3)}` : '—');
+import { comparisonTable, fmt, shapeTable, signed, summaryTable, verdictBlock } from './report.mjs';
 
 /**
  * @param {{

@@ -1,12 +1,7 @@
 // @ts-check
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadPinnedWith } from '../../eval/lib/corpus.mjs';
-import { EMB_DIR, assertCorpusTextsEmbedded, embeddingKey, loadCorpusEmbeddings, MODEL } from '../../eval/lib/embeddings.mjs';
-import { REPO } from '../../eval/lib/sets.mjs';
-import { EMBEDDING_TEXT_VARIANT, embeddingTextFor } from '../../scripts/lib.mjs';
-import { MODULE_INFO_PATH } from '../../scripts/pinned-corpus.mjs';
+import { assertCorpusTextsEmbedded, embeddingKey, MODEL } from '../../eval/lib/embeddings.mjs';
+import { embeddingTextFor } from '../../scripts/lib.mjs';
 
 /** @type {import('../../scripts/lib.mjs').NusModsRecord[]} */
 const records = [
@@ -50,14 +45,5 @@ describe('assertCorpusTextsEmbedded', () => {
     const mixed = corpusOf(v0Text);
     mixed[1] = { ...mixed[1], text: embeddingTextFor(records[1], 'v1') };
     expect(() => assertCorpusTextsEmbedded(mixed, v0, 'x')).toThrow(/^1 of 2 corpus texts of ranker x .*first: PLS8001/);
-  });
-
-  const local = existsSync(MODULE_INFO_PATH) && existsSync(join(EMB_DIR, 'emb-bge-small-v0', 'corpus.index.json'));
-  it.skipIf(!local)('on real data: the v0 asset refuses this checkout\'s ranker, every module of it', async () => {
-    expect(EMBEDDING_TEXT_VARIANT).toMatch(/^v[123]$/);
-    const corpus = await loadPinnedWith(REPO);
-    const emb = await loadCorpusEmbeddings('emb-bge-small-v0');
-    expect(() => assertCorpusTextsEmbedded(corpus.modules, emb, 'WORKTREE'))
-      .toThrow(/^6771 of 6771 corpus texts of ranker WORKTREE have no vector in corpus embedding emb-bge-small-v0 \(embedded from eval-v0;/);
   });
 });

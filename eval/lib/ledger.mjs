@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { LedgerLockError, LedgerTamperError, LookLimitError } from './errors.mjs';
 import { REPO } from './sets.mjs';
 
-const HEADER = `# Holdout ledger
+export const LEDGER_HEADER = `# Holdout ledger
 
 Append-only. One row per look at an encrypted set (\`holdout\` max 12, \`test\` max 1), written
 by \`npm run eval\` and \`npm run eval:report\` on those sets. A look past the limit is refused.
@@ -154,12 +154,10 @@ export function formatRow(row) {
 export async function appendLook(path, row, line) {
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, HEADER);
+    writeFileSync(path, LEDGER_HEADER);
   }
   appendFileSync(path, `${line ?? formatRow(/** @type {LedgerRow} */ (row))}\n`);
 }
-
-export const LEDGER_HEADER = HEADER;
 
 export const LOCK_STALE_MS = 30 * 60 * 1000;
 const BREAK_STALE_MS = 60_000;
@@ -255,26 +253,24 @@ export async function withLedgerLock(path, fn, options = {}) {
  * @param {string} path
  * @param {number} max
  * @param {Omit<LedgerRow, 'verdict' | 'ndcg' | 'p5'>} row
- * @param {{ repo?: string, waitMs?: number }} [options]
  * @returns {Promise<string>}
  */
-export function reserveLook(path, max, row, options = {}) {
+export function reserveLook(path, max, row) {
   return withLedgerLock(path, async (lock) => {
-    await assertLookAllowed(path, row.set, max, options);
+    await assertLookAllowed(path, row.set, max);
     const line = formatRow({ ...row, verdict: `reserved ${randomBytes(4).toString('hex')}`, ndcg: '—', p5: '—' });
     lock.assertHeld();
     await appendLook(path, row, line);
     return line;
-  }, options);
+  });
 }
 
 /**
  * @param {string} path
  * @param {string} reserved
  * @param {LedgerRow} row
- * @param {{ waitMs?: number }} [options]
  */
-export function finaliseLook(path, reserved, row, options = {}) {
+export function finaliseLook(path, reserved, row) {
   return withLedgerLock(path, async (lock) => {
     const lines = existsSync(path) ? (await readFile(path, 'utf8')).split('\n') : [];
     const i = lines.findIndex((l) => l.trim() === reserved);
@@ -282,5 +278,5 @@ export function finaliseLook(path, reserved, row, options = {}) {
     if (i < 0) return appendLook(path, row);
     lines[i] = formatRow(row);
     writeFileSync(path, lines.join('\n'));
-  }, options);
+  });
 }
