@@ -204,8 +204,8 @@ it as `earlier`): the docs do not say whether `processedUpToDatetime` is when a 
 accepted or when it was processed, and in the second reading an earlier batch would pass while
 the last is still queued. If a mutating request was retried after a 5xx or a dropped connection,
 its first attempt may have queued a mutation whose id never came back, so that run (and any rerun
-carrying its entry over) waits by id only (`sentAt` saved as null). A rerun after exit 3 has
-nothing to send but still waits for that mutation, and writes `src/data-version.json` only once
+carrying its entry over) waits by id only (`sentAt` saved as null). A rerun after exit 3
+(without `--force`) has nothing to send but still waits for that mutation, and writes `src/data-version.json` only once
 it is confirmed. If the state file cannot be written mid-run, the run carries on but ends with
 exit 1, naming the mutation ids it could not record, and does not write `src/data-version.json`.
 
@@ -217,8 +217,9 @@ other) and rerun the same command. It then has nothing to wait for and writes
 `src/data-version.json`. Run `npm run verify` after.
 
 **One run at a time.** A run holds `.data/ingest-state.json.lock` (created exclusively, holding
-its pid and a nonce) until it exits. The first Ctrl-C (SIGINT) or SIGTERM stops the run after the
-requests in flight, records their mutation ids, releases the lock and exits 130/143; the rerun
+its pid and a nonce) until it exits. The first Ctrl-C (SIGINT), SIGTERM or SIGHUP (a closed
+terminal) stops the run after the requests in flight, records their mutation ids, releases the
+lock and exits 130/143/129; the rerun
 waits for those mutations. A second signal stops it at once (a mutation in flight may then go
 unrecorded: run `npm run verify` after the rerun). A second `npm run ingest` from the same
 checkout refuses with exit 1 and names the pid. If no ingest is running (a run that crashed or was
@@ -246,7 +247,9 @@ hash of those three columns (the ones the 0006 FTS update trigger watches) that 
 computes from what D1 stores. It is not decided by `text_hash`, which also changes with the model
 or the embedded-text version. Before a batch would pass the budget, the run stops cleanly (exit 2)
 and prints how to resume. Rerun the same command: the hash skip sends only what is still pending.
-A stopped `--force` run resumes with `--from <code>`.
+`--force` ignores the hash skip, so a stopped, interrupted or failed `--force` run prints the
+`--from <code>` to add: the earliest module not stored, a failed batch included. Everything from
+there is sent again. Once every module is stored, it says to rerun without `--force` or `--from`.
 
 A forced re-ingest of every module (re-embed and rewrite, no FTS writes) reads about 35,100 rows
 locally; D1 reports about 34,400 written, and the budget charges about 37,300, so it finishes in
@@ -261,8 +264,8 @@ been measured.
 
 Other flags: `--force` (re-embed and rewrite everything), `--batch`, `--concurrency` and
 `--wait-timeout` (default `10m`). Exit codes: 0 done, 1 refused or failed, 2 stopped by the
-budget, 3 Vectorize did not confirm the last mutation in time (D1 is complete; rerun the same
-command later, then verify).
+budget, 3 Vectorize did not confirm the last mutation in time (D1 is complete; rerun the
+command it prints later, then verify).
 
 ### The admin routes
 

@@ -163,11 +163,17 @@ export async function runIngest({
     idOnly = true;
     if (last) persist({ ...last, sentAt: null });
   };
+  const sameCommand = () => {
+    if (!o.force) return 'the same command';
+    return result.resumeFrom ? `the same command with --from ${result.resumeFrom}` : 'the same command without --force or --from';
+  };
+  const whatIsResent = () => (o.force && result.resumeFrom
+    ? '--force sends every module from there again' : 'the hash skip sends only what is still pending');
   const unrecordedNote = () => (unrecorded.ids.length
     ? ` Could not record Vectorize mutation${unrecorded.ids.length === 1 ? '' : 's'} ${unrecorded.ids.join(', ')} `
       + `in the pending store (${unrecorded.error}), so a rerun cannot wait for ${unrecorded.ids.length === 1 ? 'it' : 'them'}: `
       + `fix the state file, wait until \`wrangler vectorize info\` reports processedUpToMutation ${unrecorded.ids.at(-1)} `
-      + '(or a processedUpToDatetime after it was sent), then rerun the same command.'
+      + `(or a processedUpToDatetime after it was sent), then rerun ${sameCommand()}.`
     : '');
   /** @param {IngestStatus} status @param {string} message */
   const stop = async (status, message) => {
@@ -315,11 +321,19 @@ export async function runIngest({
     result.rowsCharged += Math.max(written, estimate);
   };
 
+  /** @param {string} code */
+  const resumeAt = (code) => {
+    if (result.resumeFrom === null || code < result.resumeFrom) result.resumeFrom = code;
+  };
   /** @param {WorkItem[]} batch @param {number} estimate @param {number} held */
   const upsertBatch = async (batch, estimate, held) => {
     const body = await send(`/admin/ingest${mode}`, { modules: batch }, `batch ${batch[0].code}…`);
     reserved -= held;
-    if (!body) { result.failed += batch.length; return; }
+    if (!body) {
+      result.failed += batch.length;
+      resumeAt(batch[0].code);
+      return;
+    }
     account(body, estimate);
     const rate = Number(body?.meta?.rows_written ?? 0) / batch.length;
     maxRate = maxRate === null ? rate : Math.max(maxRate, rate);
@@ -330,8 +344,6 @@ export async function runIngest({
 
   const queue = batches.slice(0, -1);
   const tail = batches.at(-1);
-  /** @type {string | null} */
-  let firstUnsent = null;
   const started = now();
   const progress = () => log(`  ${result.upserted + result.failed}/${work.length}  charged ${result.rowsCharged} `
     + `(D1 reported ${result.rowsWritten})  failed ${result.failed}  ${((now() - started) / 1000).toFixed(0)}s`);
@@ -340,7 +352,7 @@ export async function runIngest({
       const batch = /** @type {WorkItem[]} */ (queue[0]);
       const estimate = estimateBatch(batch);
       const held = reserve(estimate, batch.length);
-      if (held === null) { budgetHit = true; firstUnsent = batch[0].code; break; }
+      if (held === null) { budgetHit = true; resumeAt(batch[0].code); break; }
       queue.shift();
       await upsertBatch(batch, estimate, held);
       progress();
@@ -349,7 +361,7 @@ export async function runIngest({
   if (tail && !budgetHit && !aborted()) {
     const estimate = estimateBatch(tail);
     const held = reserve(estimate, tail.length);
-    if (held === null) { budgetHit = true; firstUnsent = tail[0].code; }
+    if (held === null) { budgetHit = true; resumeAt(tail[0].code); }
     else { await upsertBatch(tail, estimate, held); progress(); }
   }
 
@@ -362,30 +374,28 @@ export async function runIngest({
     }
   };
 
+  const progressSoFar = () => `${result.upserted} of ${work.length} modules upserted${result.failed ? `, ${result.failed} failed` : ''}`;
   /** @param {string} where */
-  const interrupted = (where) => stop('interrupted', `Interrupted ${where}: ${result.upserted} of ${work.length} modules upserted, `
+  const interrupted = (where) => stop('interrupted', `Interrupted ${where}: ${progressSoFar()}, `
     + `${result.deleted} deleted; every Vectorize mutation sent is in the pending store and src/data-version.json was not written. `
-    + `Rerun the same command${o.force && result.resumeFrom ? ` with --from ${result.resumeFrom}` : ''}: the hash skip sends only `
-    + 'what is still pending, and it waits for those mutations.');
+    + `Rerun ${sameCommand()}: ${whatIsResent()}, and it waits for those mutations.`);
   if (aborted() && !budgetHit) {
     const unsent = queue[0] ?? (result.upserted + result.failed < work.length ? tail : undefined);
-    result.resumeFrom = unsent?.[0]?.code ?? null;
+    if (unsent) resumeAt(unsent[0].code);
     return interrupted('during the upserts');
   }
 
   if (budgetHit) {
-    result.resumeFrom = firstUnsent;
     if (result.upserted > 0) await facets();
     return stop('budget', `Write budget: the next batch would take rows charged past --write-budget ${o.writeBudget} `
-      + `(${result.rowsCharged} charged so far, ${result.rowsWritten} reported by D1). Stopped cleanly: `
-      + `${result.upserted} of ${work.length} modules upserted, `
-      + 'no deletes run, src/data-version.json not written. To resume, rerun the same command '
-      + `${o.force ? `with --from ${firstUnsent} ` : ''}once the day's D1 write headroom allows `
-      + `(the hash skip sends only what is still pending${o.force ? '; --force alone would start over' : ''}).`);
+      + `(${result.rowsCharged} charged so far, ${result.rowsWritten} reported by D1). Stopped cleanly: ${progressSoFar()}, `
+      + `no deletes run, src/data-version.json not written. To resume, rerun ${sameCommand()} `
+      + `once the day's D1 write headroom allows (${whatIsResent()}).`);
   }
   if (result.failed > 0) {
     if (result.upserted > 0) await facets();
-    return stop('failed', `${result.failed} modules failed; deletes skipped. Rerun the same command: the hash skip retries only what failed.`);
+    return stop('failed', `${result.failed} modules failed, the first in the batch from ${result.resumeFrom}; deletes skipped. `
+      + `Rerun ${sameCommand()}: ${whatIsResent()}.`);
   }
 
   for (let i = 0; i < plan.deletes.length; i += o.deleteBatchSize) {
@@ -394,16 +404,15 @@ export async function runIngest({
     const estimate = Math.ceil(codes.length * o.writesPerDelete);
     const held = reserve(estimate, codes.length);
     if (held === null) {
-      result.resumeFrom = codes[0];
       await facets();
       return stop('budget', `Write budget reached before deleting ${plan.deletes.length - result.deleted} modules `
-        + `(${result.rowsCharged} rows charged). Rerun the same command to finish the deletes.`);
+        + `(${result.rowsCharged} rows charged). Rerun ${sameCommand()} to finish the deletes.`);
     }
     const body = await send(`/admin/delete${mode}`, { codes }, `delete ${codes[0]}…`);
     reserved -= held;
     if (!body) {
       await facets();
-      return stop('failed', `Deleting ${codes.length} modules from ${codes[0]} failed; rerun the same command.`);
+      return stop('failed', `Deleting ${codes.length} modules from ${codes[0]} failed; rerun ${sameCommand()}.`);
     }
     account(body, estimate);
     result.deleted += Number(body.deleted ?? 0);
@@ -436,14 +445,14 @@ export async function runIngest({
       if (held === null) {
         await facets();
         return stop('budget', `Write budget reached loading catalogue_only (${result.catalogue.upserted} of ${upserts.length} rows written, `
-          + `${result.catalogue.deleted} of ${drops.length} deleted; ${result.rowsCharged} rows charged). Rerun the same command to finish: `
+          + `${result.catalogue.deleted} of ${drops.length} deleted; ${result.rowsCharged} rows charged). Rerun ${sameCommand()} to finish: `
           + 'only rows still different are sent.');
       }
       const body = await send('/admin/catalogue', call, `catalogue ${call.upsert[0]?.code ?? call.delete[0]}…`);
       reserved -= held;
       if (!body) {
         await facets();
-        return stop('failed', 'Loading catalogue_only failed; rerun the same command (only rows still different are sent).');
+        return stop('failed', `Loading catalogue_only failed; rerun ${sameCommand()} (only rows still different are sent).`);
       }
       account(body, estimate);
       result.catalogue.upserted += Number(body.upserted ?? 0);
@@ -471,7 +480,7 @@ export async function runIngest({
       target = await pending.read();
     } catch (err) {
       return stop('failed', `Could not read the pending store (${/** @type {Error} */ (err).message}), so whether an earlier `
-        + 'run left a Vectorize mutation unconfirmed is unknown; src/data-version.json was not written. Fix the state file and rerun.');
+        + `run left a Vectorize mutation unconfirmed is unknown; src/data-version.json was not written. Fix the state file, then rerun ${sameCommand()}.`);
     }
   }
   if (target) {
@@ -480,7 +489,7 @@ export async function runIngest({
     if (!waited && aborted()) return interrupted(`waiting for Vectorize mutation ${target.id}`);
     if (!waited) {
       return stop('wait-timeout', `Vectorize had not processed mutation ${target.id} after ${o.waitTimeoutMs / 1000}s. `
-        + 'D1 is complete; rerun the same command once `wrangler vectorize info` shows it: with nothing left to send, '
+        + `D1 is complete; rerun ${sameCommand()} once \`wrangler vectorize info\` shows it: with nothing left to send, `
         + 'it waits for that mutation and then writes the data version. Run npm run verify after.');
     }
     await pending.write(null).catch((err) => log(`  could not clear the pending store: ${/** @type {Error} */ (err).message}`));

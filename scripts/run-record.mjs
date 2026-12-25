@@ -60,7 +60,7 @@ export function gitState({ cwd = ROOT } = {}) {
  * @param {number} code
  * @returns {Outcome}
  */
-export const outcomeForExit = (code) => (code === 0 ? 'ok' : code === 130 || code === 143 ? 'interrupted' : 'failed');
+export const outcomeForExit = (code) => (code === 0 ? 'ok' : code === 129 || code === 130 || code === 143 ? 'interrupted' : 'failed');
 
 /** @param {string} [dir] */
 const runsDirFor = (dir) => resolve(dir ?? process.env.VNM_RUNS_DIR ?? RUNS_DIR);

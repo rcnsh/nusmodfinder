@@ -105,7 +105,7 @@ export function handleSignals(lock, controller, proc = process, log = console.er
   /** @type {number | null} */
   let code = null;
   /** @type {[NodeJS.Signals, number][]} */
-  const signals = [['SIGINT', 130], ['SIGTERM', 143]];
+  const signals = [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]];
   const handlers = signals.map(([signal, c]) => {
     const h = () => {
       if (code === null) {
@@ -225,7 +225,7 @@ function noteBookmarkAndPreflight(record, log) {
 }
 
 /** @type {Record<number, import('./run-record.mjs').Outcome>} */
-const OUTCOME_BY_CODE = { 0: 'ok', 2: 'partial', 3: 'partial', 130: 'interrupted', 143: 'interrupted' };
+const OUTCOME_BY_CODE = { 0: 'ok', 2: 'partial', 3: 'partial', 129: 'interrupted', 130: 'interrupted', 143: 'interrupted' };
 
 /**
  * @param {string[]} argv
@@ -359,5 +359,6 @@ async function ingestLocked(args, { fetchImpl, log, dataVersionPath, manifestPat
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  for (const terminal of [process.stdout, process.stderr]) terminal.on('error', () => {});
   process.exitCode = await main(process.argv.slice(2));
 }
