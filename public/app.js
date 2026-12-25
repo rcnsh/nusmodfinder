@@ -15,7 +15,7 @@ import { errorSentence } from './messages.js';
 import { searchAgain, searchKey, transition } from './nav.js';
 import { hiddenStamp, settlePartial, shortlistToggle, showLoading, showMessage, showResults } from './render.js';
 import { forgetList, restoreOffer, saveList } from './saved.js';
-import { answerOf, askable, exportQuestion, summary, workOut, yearLine } from './shortlist.js';
+import { answerOf, askable, exportQuestion, staleRows, summary, workOut, yearLine } from './shortlist.js';
 import { toCsv } from './csv.js';
 import { SITE_URL, buildExport, fileName } from './export.js';
 import { createPrintView } from './print.js';
@@ -301,9 +301,11 @@ const ANSWERS_KEPT = 50;
 const targets = { status: els.status, results: els.results };
 const moduleClient = createModuleClient();
 const modules = {
-  /** @param {string} code */
-  get: (code) => moduleClient.get(code).then((outcome) => {
-    if (outcome.kind === 'ok' && typeof outcome.body?.acad_year === 'string') rowYears.set(code.trim().toUpperCase(), outcome.body.acad_year);
+  /** @param {string} code @param {{ reload?: boolean }} [opts] */
+  get: (code, opts) => moduleClient.get(code, opts).then((outcome) => {
+    const key = code.trim().toUpperCase();
+    if (outcome.kind === 'ok' && typeof outcome.body?.acad_year === 'string') rowYears.set(key, outcome.body.acad_year);
+    else if (outcome.kind === 'error' && outcome.error.status === 404) rowYears.delete(key);
     return outcome;
   }),
 };
@@ -544,7 +546,7 @@ async function show(s, { fromUser = false, submitted = false } = {}) {
   }
   lastError = null;
   remember(key, outcome.body);
-  render(s, key, outcome.body);
+  render(current, key, outcome.body);
 }
 
 /**
@@ -898,6 +900,8 @@ const rowAnswers = new Map();
 const rowWanted = new Set();
 /** @type {string[]} */
 const rowQueue = [];
+/** @type {Set<string>} */
+const rowReloaded = new Set();
 let rowsActive = 0;
 const ROWS_AT_ONCE = 4;
 /** @type {{ removed: import('./list.js').Removed, where: 'card' | 'view' } | null} */
@@ -1021,14 +1025,24 @@ function ensureRows() {
   }
   pumpRows();
 }
+function queueStaleRows() {
+  if (rowsActive || rowQueue.length) return;
+  for (const code of staleRows(rowAnswers)) {
+    if (rowReloaded.has(code) || !hasEntry(list, code)) continue;
+    rowReloaded.add(code);
+    rowQueue.push(code);
+  }
+}
 function pumpRows() {
+  queueStaleRows();
   while (rowsActive < ROWS_AT_ONCE && rowQueue.length) {
     const code = /** @type {string} */ (rowQueue.shift());
     rowsActive += 1;
-    modules.get(code).then((outcome) => {
+    modules.get(code, { reload: rowReloaded.has(code) }).then((outcome) => {
       rowsActive -= 1;
       rowWanted.delete(code);
-      rowAnswers.set(code, answerOf(outcome));
+      const answer = answerOf(outcome);
+      if (answer.kind !== 'failed' || !rowAnswers.has(code)) rowAnswers.set(code, answer);
       rowSettled.get(code)?.forEach((fn) => fn());
       rowSettled.delete(code);
       if (current.view) updateAsked();

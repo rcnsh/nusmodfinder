@@ -183,6 +183,20 @@ describe('/module/:code for the detail and the hidden-code lines', () => {
     expect(calls.map((c) => c.url)).toEqual(['/module/EE4407', '/module/CS3244', '/module/CS3244']);
   });
 
+  it('a reload skips the browser\'s cache and replaces the kept answer; a failed reload keeps it', async () => {
+    const answers = [jsonResponse({ code: 'CS3244', v: 1 }), jsonResponse({ error: 'internal' }, 500), jsonResponse({ code: 'CS3244', v: 2 })];
+    /** @type {unknown[]} */
+    const caches = [];
+    const modules = createModuleClient({ fetch: async (_url, init) => { caches.push(/** @type {any} */ (init)?.cache); return /** @type {() => Promise<Response>} */ (answers.shift())(); } });
+    const first = await modules.get('CS3244');
+    expect(await modules.get('CS3244', { reload: true })).toMatchObject({ kind: 'error' });
+    expect(await modules.get('CS3244')).toBe(first);
+    const fresh = await modules.get('CS3244', { reload: true });
+    expect(fresh).toEqual({ kind: 'ok', body: { code: 'CS3244', v: 2 } });
+    expect(await modules.get('CS3244')).toBe(fresh);
+    expect(caches).toEqual([undefined, 'reload', 'reload']);
+  });
+
   it('the code is encoded into the path, so a crafted one stays one segment', async () => {
     const { fetch, calls } = fakeFetch([jsonResponse({ error: 'bad_request' }, 400)]);
     await createModuleClient({ fetch }).get('../admin/x?y');

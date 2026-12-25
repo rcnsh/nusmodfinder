@@ -37,12 +37,13 @@ function errorDetail(body) {
  * @param {typeof fetch} doFetch
  * @param {string} url
  * @param {AbortController} ctrl
+ * @param {RequestInit} [init]
  * @returns {Promise<Outcome>}
  */
-async function getJson(doFetch, url, ctrl) {
+async function getJson(doFetch, url, ctrl, init = {}) {
   const timer = setTimeout(() => ctrl.abort(TIMEOUT), SEARCH_TIMEOUT_MS);
   try {
-    const res = await doFetch(url, { signal: ctrl.signal, headers: { accept: 'application/json' } });
+    const res = await doFetch(url, { ...init, signal: ctrl.signal, headers: { accept: 'application/json' } });
     if (res.status === 429) {
       return { kind: 'error', error: { code: 'rate_limited', status: 429, retryAfter: parseRetryAfter(res.headers.get('retry-after')) } };
     }
@@ -102,18 +103,21 @@ export function fetchSearch(params, { fetch: doFetch = (...a) => fetch(...a) } =
 
 /**
  * @param {Deps} [deps]
- * @returns {{ get: (code: string) => Promise<Outcome> }}
+ * @returns {{ get: (code: string, opts?: { reload?: boolean }) => Promise<Outcome> }}
  */
 export function createModuleClient({ fetch: doFetch = (...a) => fetch(...a) } = {}) {
   /** @type {Map<string, Promise<Outcome>>} */
   const cache = new Map();
   return {
-    get(code) {
+    get(code, { reload = false } = {}) {
       const key = code.trim().toUpperCase();
       const hit = cache.get(key);
-      if (hit) return hit;
-      const pending = getJson(doFetch, `/module/${encodeURIComponent(key)}`, new AbortController()).then((outcome) => {
-        if (outcome.kind === 'error' && outcome.error.status !== 404) cache.delete(key);
+      if (hit && !reload) return hit;
+      const pending = getJson(doFetch, `/module/${encodeURIComponent(key)}`, new AbortController(), reload ? /** @type {any} */ ({ cache: 'reload' }) : {}).then((outcome) => {
+        if (outcome.kind === 'error' && outcome.error.status !== 404) {
+          if (hit) cache.set(key, hit);
+          else cache.delete(key);
+        }
         return outcome;
       });
       cache.set(key, pending);
