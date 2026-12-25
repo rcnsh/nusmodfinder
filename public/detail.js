@@ -1,6 +1,6 @@
 // @ts-check
 import { h, setChildren } from './dom.js';
-import { noteText, reasonLine, sourceNote, stampText, statusText } from './explain.js';
+import { noteText, reasonLine, sourceNote, stampText, statusText, studyAdj } from './explain.js';
 import { cleanPrereq, codeSegments, examLines, prereqView, semLabel, workloadText } from './format.js';
 import { icon } from './icons.js';
 import { noteItem, searchLink, stamp } from './render.js';
@@ -98,9 +98,6 @@ function semBlock(e, sem, mine, sources) {
       ...reasons.map((r) => noteItem(r, noteText(r, sem), h('span', { class: 'src' }, sourceNote(r.id, sources)))))) : null);
 }
 
-/** @type {Readonly<Record<string, string>>} */
-const STUDY_AS = Object.freeze({ ug1: '1st-year', ug2: '2nd-year', ug3: '3rd-year', ug4: '4th-year (or later)', grad: 'graduate' });
-
 /**
  * @param {unknown} raw
  * @param {DetailContext} ctx
@@ -125,7 +122,7 @@ function exchangeSection(raw, ctx) {
   if (study) {
     const chosen = ctx.filters.sem === 1 || ctx.filters.sem === 2 ? ctx.filters.sem : 0;
     return h('section', { class: 'detail-part avail' },
-      h('div', null, h('h4', { class: 'big' }, 'Can you take it?'), h('p', { class: 'for' }, `As a ${STUDY_AS[study] ?? study} exchange student`)),
+      h('div', null, h('h4', { class: 'big' }, 'Can you take it?'), h('p', { class: 'for' }, `As a ${studyAdj(study) || study} exchange student`)),
       ...[1, 2].map((sem) => semBlock(at(sem, study), sem, sem === chosen, sources)),
       check, sourcesLine);
   }

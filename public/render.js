@@ -1,10 +1,11 @@
 // @ts-check
 import { h, setChildren } from './dom.js';
-import { NOT_OFFERED_STAMP, boxNotOffered, codesCount, codesOnly, noteLead, noteText, notOfferedLine, partialCodeLine, stampText, studyAdj, typedCodes, unpinnedLine } from './explain.js';
+import { NOT_OFFERED_STAMP, boxNotOffered, codesCount, codesOf, codesOnly, noteLead, noteText, notOfferedLine, partialCodeLine, stampText, studyAdj, typedCodes, unpinnedLine } from './explain.js';
 import { examParts, quoteUser, semLabel } from './format.js';
 import { icon } from './icons.js';
+import { isCode } from './list.js';
 import { degradedNote, noMatchSentence } from './messages.js';
-import { isCode, unitsLabel } from './state.js';
+import { unitsLabel } from './state.js';
 
 /** @typedef {{ status: HTMLElement, results: HTMLElement }} Targets */
 /**
@@ -28,7 +29,7 @@ const STAMP = Object.freeze({ open: 'open', note: 'note', closed: 'closed' });
  * @param {import('./dom.js').Child[]} content
  * @param {boolean} [error]
  */
-export function setStatus(t, content, error = false) {
+function setStatus(t, content, error = false) {
   t.status.className = `status${error ? ' error' : ''}`;
   setChildren(t.status, ...content);
 }
@@ -151,10 +152,10 @@ function exchangeBlock(m, filters) {
   return null;
 }
 
-export const MIN_REVIEWS = 3;
+const MIN_REVIEWS = 3;
 
 /** @param {number} x */
-export function overallWord(x) {
+function overallWord(x) {
   return x >= 4 ? 'Well liked' : x >= 3.4 ? 'Liked' : x >= 2.6 ? 'Mixed' : x >= 1.8 ? 'Disliked' : 'Strongly disliked';
 }
 
@@ -326,7 +327,7 @@ export function showResults(t, data, ctx) {
   const noteLine = note ? h('p', { class: 'degraded' }, note) : null;
   const results = Array.isArray(data.results) ? data.results : [];
   const query = String(data.query ?? '');
-  const shown = new Set(results.flatMap((/** @type {any} */ r) => [String(r?.code ?? ''), ...(Array.isArray(r?.variants) ? r.variants.map((/** @type {any} */ v) => String(v?.code ?? '')) : [])]));
+  const shown = new Set(results.flatMap((/** @type {any} */ r) => codesOf(r)));
   const unpinned = unpinnedLine(query, {
     pinned: Array.isArray(data.interpreted?.pin) ? data.interpreted.pin.map(String) : [],
     hidden: Array.isArray(data.hiddenPins) ? data.hiddenPins.map(String) : [],

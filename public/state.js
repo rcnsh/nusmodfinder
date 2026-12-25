@@ -3,8 +3,6 @@
 import { hasHidden } from './format.js';
 import { emptyList, isCode, listPairs } from './list.js';
 
-export { isCode };
-
 /**
  * @typedef {{
  *   q: string, sem: string, level: string, credits: string, faculty: string,

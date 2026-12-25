@@ -1,11 +1,12 @@
 // @ts-check
 import { h, setChildren } from './dom.js';
 import { noteText, stampText, studyAdj } from './explain.js';
-import { cleanPrereq, examLine, examLines, semLabel, workloadText } from './format.js';
+import { CANVAS_LINE, formLine } from './export.js';
+import { cleanPrereq, examLine, examLines, lower, semLabel, workloadText } from './format.js';
 import { icon } from './icons.js';
 import { noteItem, stamp } from './render.js';
 import {
-  APPLICANT_LINES, COURSEREG_BOX, FORM_LINES, GRO_POPULAR, TOTAL_LINES,
+  APPLICANT_LINES, COURSEREG_BOX, FORM_LINES, GRO_POPULAR, TOTAL_LINES, exchangeAt, semChoices,
 } from './shortlist.js';
 import { STUDIES, unitsLabel } from './state.js';
 
@@ -60,16 +61,7 @@ function relabel(b, text, code) {
 const ariaDisabled = (el, on) => (on ? el.setAttribute('aria-disabled', 'true') : el.removeAttribute('aria-disabled'));
 
 /** @param {string} s */
-const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-/** @param {string} s */
 const stop = (s) => (/[.!?”)]$/.test(s) ? s : `${s}.`);
-
-/**
- * @param {any} c
- * @param {number} sem
- * @param {string} study
- */
-const exchangeAt = (c, sem, study) => (Array.isArray(c?.exchange) ? c.exchange : []).find((/** @type {any} */ x) => String(x.sem) === String(sem) && x.study === study);
 
 /**
  * @param {any} c
@@ -185,7 +177,7 @@ export function createShortlistView(root, on) {
   const forget = h('button', { class: 'linkbtn', attrs: { type: 'button' } }, 'Forget this list on this device');
   forget.addEventListener('click', on.forget);
   const applicantClosing = [
-    h('p', null, 'NUS posts each course\'s full syllabus on Canvas when the semester starts; the text here is NUS\'s course description (the Registrar\'s NG course list).'),
+    h('p', null, `${CANVAS_LINE}.`),
     h('p', null, 'For courses that have prerequisites, NUS asks for the syllabi of the courses you have completed or are taking (NUS\'s brochure).'),
   ];
   const closing = h('div', { class: 'sl-close-lines' },
@@ -296,7 +288,7 @@ export function createShortlistView(root, on) {
    * @param {Row} r
    * @param {Worked} w
    * @param {Model} m
-   * @param {{ first: boolean, last: boolean, count: number }} where
+   * @param {{ first: boolean, last: boolean }} where
    */
   function fillRow(r, w, m, where) {
     const exchange = m.result.exchange;
@@ -309,9 +301,7 @@ export function createShortlistView(root, on) {
       setChildren(r.form, `Application form, ${semLabel(w.sem)}: `, h('b', null, String(w.form.number)), w.faculty === 'biz' ? ', if it\'s a core BBA course' : null);
       r.form.classList.remove('mark');
     } else {
-      const text = w.form.text === 'Not on the form' && w.sem && w.status === 'closed' ? `Not on the form: not open in ${semLabel(w.sem)}`
-        : w.form.text === 'Not on the form' && !w.sem && (w.kind === 'row' || w.kind === 'ng-listed') ? 'Not on the form until you choose a semester'
-          : w.form.text;
+      const text = formLine(w, exchange);
       setChildren(r.form, text);
       r.form.classList.toggle('mark', text === FORM_LINES.over);
     }
@@ -349,7 +339,7 @@ export function createShortlistView(root, on) {
     relabel(r.make, w.which === 'pick' ? 'Make backup' : 'Make primary', w.code);
     const answer = m.answers.get(w.code);
     const loaded = !!answer && answer.kind !== 'loading' && answer.kind !== 'failed';
-    semButtons(r, w, choicesFor(answer, m.study), loaded);
+    semButtons(r, w, semChoices(answer, m.study), loaded);
     if (w.kind === 'failed') {
       if (!r.retrySlot.firstChild) r.retrySlot.append(rowButton('Try again', w.code, 'retry'));
     } else setChildren(r.retrySlot);
@@ -388,25 +378,13 @@ export function createShortlistView(root, on) {
       out.push(h('div', { class: 'stamps' }, stamp(w.status, stampText(w.status, Number(w.sem), w.reasons))));
     } else if (c && !w.sem && m.study) {
       const per = [1, 2].map((s) => ({ s, x: exchangeAt(c, s, m.study) })).filter((p) => p.x);
-      if (per.length) out.push(h('div', { class: `stamps${per.length === 2 ? ' both' : ''}` }, ...per.map((p) => stamp(p.x.status, stampText(p.x.status, p.s, p.x.reasons ?? [], true)))));
+      if (per.length) out.push(h('div', { class: `stamps${per.length === 2 ? ' both' : ''}` }, ...per.map(({ s, x }) => stamp(/** @type {any} */ (x).status, stampText(/** @type {any} */ (x).status, s, x?.reasons ?? [], true)))));
     }
     const items = w.sem ? w.reasons.map((r) => noteItem(r, noteText(r, Number(w.sem)))) : c && m.study ? bothSemNotes(c, m.study) : [];
     for (const line of w.lines) if (line !== w.why) items.push(h('li', null, stop(line)));
     if (items.length) out.push(h('div', { class: 'notes-box' }, h('ul', { class: 'notes' }, ...items)));
     if (w.notes.length) out.push(h('ul', { class: 'sl-nus' }, ...w.notes.map((n) => h('li', null, icon('check'), h('span', null, stop(n))))));
     return out;
-  }
-
-  /**
-   * @param {Answer | undefined} a
-   * @param {string} study
-   */
-  function choicesFor(a, study) {
-    if (!a) return [];
-    if (a.kind === 'ng-listed') return (a.course.ng_semesters ?? []).filter((s) => s === 1 || s === 2);
-    if (a.kind !== 'row') return [];
-    const sems = new Set([...(a.course.semesters ?? []), ...(study ? a.course.ng_semesters ?? [] : [])].map(Number));
-    return [1, 2].filter((s) => sems.has(s));
   }
 
   /** @param {Model} m */
@@ -451,8 +429,7 @@ export function createShortlistView(root, on) {
     }
     const tables = r.order.map((s) => {
       const t = r.sems[s].form;
-      const order = [...r.entries.filter((w) => w.which === 'pick'), ...r.entries.filter((w) => w.which === 'alt')]
-        .filter((w) => w.sem === s && (w.form.number || w.form.text === FORM_LINES.over));
+      const order = r.entries.filter((w) => w.sem === s && (w.form.number || w.form.text === FORM_LINES.over));
       if (!t || !order.length) return null;
       return h('div', null,
         h('table', { class: 'sl-ftab' },
@@ -479,7 +456,7 @@ export function createShortlistView(root, on) {
     for (const [key, set] of askSets) if (!want.includes(key)) { set.remove(); askSets.delete(key); }
     want.forEach((key, i) => {
       let set = askSets.get(key);
-      const sig = key.startsWith('entry:') ? choicesFor(m.answers.get(key.slice('entry:'.length)), m.study).join() : '';
+      const sig = key.startsWith('entry:') ? semChoices(m.answers.get(key.slice('entry:'.length)), m.study).join() : '';
       if (!set || set.dataset.choices !== sig) {
         const fresh = askSet(key, m);
         fresh.dataset.choices = sig;
@@ -515,7 +492,7 @@ export function createShortlistView(root, on) {
         radios('slAskSem', [['1', 'Sem 1'], ['2', 'Sem 2'], ['', 'Both semesters']], on.askSem));
     }
     const code = key.slice('entry:'.length);
-    const choices = choicesFor(m.answers.get(code), m.study);
+    const choices = semChoices(m.answers.get(code), m.study);
     return h('fieldset', null, h('legend', null, `${code}: which semester?`),
       radios(`slAskEntry-${code}`, (choices.length ? choices : [1, 2]).map((s) => [String(s), semLabel(s)]), (v) => on.askEntry(code, /** @type {'1' | '2'} */ (v))));
   }
@@ -556,7 +533,7 @@ export function createShortlistView(root, on) {
       for (const w of r.entries) if (!rows.has(w.code)) makeRow(w.code);
       for (const code of [...rows.keys()]) if (!r.entries.some((w) => w.code === code)) { rows.get(code)?.li.remove(); rows.delete(code); }
       for (const ws of [picks, alts]) {
-        ws.forEach((w, i) => fillRow(/** @type {Row} */ (rows.get(w.code)), w, m, { first: i === 0, last: i === ws.length - 1, count: ws.length }));
+        ws.forEach((w, i) => fillRow(/** @type {Row} */ (rows.get(w.code)), w, m, { first: i === 0, last: i === ws.length - 1 }));
       }
       place(pickList, picks.map((w) => w.code));
       place(altList, alts.map((w) => w.code));

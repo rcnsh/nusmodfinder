@@ -92,7 +92,7 @@ export function pillGroup(root, name, options, { seg = 0, multi = false } = {}) 
  * @param {HTMLElement} root
  * @param {string} inputId
  * @param {ComboOption} any
- * @returns {Choice & { upsert: (o: ComboOption) => void, retain: (values: Set<string>) => void, readonly open: boolean }}
+ * @returns {Choice & { upsert: (o: ComboOption) => void, retain: (values: Set<string>) => void }}
  */
 export function combobox(root, inputId, any) {
   const listId = `${inputId}-list`;
@@ -240,7 +240,6 @@ export function combobox(root, inputId, any) {
       if (typing()) draw();
       else reset();
     },
-    get open() { return isOpen(); },
     ensure(v, label) {
       if (v && !options.some((o) => o.value === v)) options = [...options, { value: v, label: typeof label === 'string' ? label : v }];
       if (v === value && !typing()) input.value = labelOf(value);

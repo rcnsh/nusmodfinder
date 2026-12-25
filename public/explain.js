@@ -111,7 +111,7 @@ export function reasonLine(r, sem, sources) {
  * @param {unknown} echo
  * @param {unknown} v
  */
-export const echoHas = (echo, v) => (Array.isArray(echo) ? echo : [echo]).some((x) => String(x) === String(v));
+const echoHas = (echo, v) => (Array.isArray(echo) ? echo : [echo]).some((x) => String(x) === String(v));
 
 /**
  * @param {{ semesters?: unknown, level?: unknown, credits?: unknown, faculty?: unknown }} m
@@ -248,6 +248,9 @@ export function codesOnly(query) {
   return typedCodes(query).length > 0 && query.replace(CODE_WORD, (match, letters, space) => (isTypedCode(query, match, letters, space) ? '' : match)).replace(/[\s,;+&/]+/g, '') === '';
 }
 
+/** @param {any} r @returns {string[]} */
+export const codesOf = (r) => [String(r?.code ?? ''), ...(Array.isArray(r?.variants) ? r.variants.map((/** @type {any} */ v) => String(v?.code ?? '')) : [])];
+
 /**
  * @param {string} query
  * @param {any[]} results
@@ -256,8 +259,6 @@ export function codesOnly(query) {
  */
 export function codesCount(query, results, pinned) {
   const typed = typedCodes(query);
-  /** @param {any} r */
-  const codesOf = (r) => [String(r?.code ?? ''), ...(Array.isArray(r?.variants) ? r.variants.map((/** @type {any} */ v) => String(v?.code ?? '')) : [])];
   const top = results.findIndex((r) => !codesOf(r).some((c) => pinned.includes(c)));
   const lead = top < 0 ? results : results.slice(0, top);
   const atTop = new Set(lead.flatMap(codesOf));

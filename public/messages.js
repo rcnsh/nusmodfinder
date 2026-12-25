@@ -43,8 +43,6 @@ export function errorSentence(error) {
  * @typedef {{ query: string, noMatch?: NoMatch | null }} NoMatchBody
  */
 
-const quoted = quoteUser;
-
 /** @param {unknown} sems */
 const listedFor = (sems) => {
   const list = Array.isArray(sems) ? sems.filter((s) => s === 1 || s === 2) : [];
@@ -57,14 +55,14 @@ export const NO_MATCH = Object.freeze({
   'not-offered': (_b, nm) => `${nm.code}${nm.title ? ` (${nm.title})` : ''} isn't offered this academic year.`,
   'unknown-code': (_b, nm) => `There is no course ${nm.code} in the NUS catalogue. Check the code.`,
   'ng-unscheduled': (_b, nm) => `NUS lists ${nm.code}${nm.title ? ` (${nm.title})` : ''} for ${listedFor(nm.ngSemesters)}, but NUSMods shows no classes for it this academic year.`,
-  'no-signal': (b) => `Nothing in the catalogue matches ${quoted(b.query)}. Try other words for the topic.`,
+  'no-signal': (b) => `Nothing in the catalogue matches ${quoteUser(b.query)}. Try other words for the topic.`,
 });
 
 /** @param {NoMatchBody} body */
 export function noMatchSentence(body) {
   const nm = body.noMatch;
   if (nm && Object.hasOwn(NO_MATCH, nm.reason)) return NO_MATCH[nm.reason](body, nm);
-  return `No courses match ${quoted(body.query)}.`;
+  return `No courses match ${quoteUser(body.query)}.`;
 }
 
 /** @param {{ source: string, reason: string } | null | undefined} degraded */

@@ -8,7 +8,7 @@ import { unitsLabel } from './state.js';
 /** @typedef {import('./export.js').Entry} Entry */
 
 const FACTS = /** @type {const} */ ([
-  'department', 'level', 'grading', 'counts', 'status', 'nus', 'exam', 'workload', 'estimate', 'flags', 'prerequisite', 'preclusion', 'nusmods',
+  'department', 'grading', 'counts', 'status', 'nus', 'exam', 'workload', 'estimate', 'flags', 'prerequisite', 'preclusion',
 ]);
 
 /** @param {string} text */
@@ -39,8 +39,6 @@ function course(e, doc) {
     if (key === 'department') {
       const v = [[c.department, c.faculty].filter(Boolean).join(', '), c.level].filter(Boolean).join(' · ');
       if (v) { dt = c.level ? 'Department, level' : 'Department, faculty'; dd = v; }
-    } else if (key === 'level') {
-      continue;
     } else if (key === 'status') {
       if (c.status) {
         dt = e.sem ? `Exchange status, ${c.sem}` : 'Exchange status';
@@ -50,8 +48,6 @@ function course(e, doc) {
       }
     } else if (key === 'nus' || key === 'flags') {
       if (c[key]) dd = list(lines(c[key]));
-    } else if (key === 'nusmods') {
-      continue;
     } else if (c[key]) dd = c[key];
     if (dd !== null) facts.push(h('dt', null, dt), h('dd', null, dd));
   }

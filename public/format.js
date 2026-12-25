@@ -7,7 +7,7 @@ const SEM_NAMES = Object.freeze({ 1: 'Sem 1', 2: 'Sem 2', 3: 'Special term 1', 4
 export const semLabel = (s) => SEM_NAMES[String(s)] ?? String(s);
 
 /** @param {number} n */
-const num = (n) => String(Math.round(n * 100) / 100);
+export const num = (n) => String(Math.round(n * 100) / 100);
 
 /** @param {{ lecture: number, tutorial: number, lab: number, project: number, prep: number, total: number } | { raw: string } | null | undefined} w */
 export function workloadText(w) {
@@ -19,9 +19,12 @@ export function workloadText(w) {
   return `${num(w.total)} hour${w.total === 1 ? '' : 's'} a week${split ? `: ${split}` : ''}`;
 }
 
+/** @param {string} s */
+export const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** @param {string} iso */
 function sgt(iso) {
