@@ -1,0 +1,60 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:42:19.352Z",
+  "finishedAt": "2026-12-29T07:42:42.676Z",
+  "script": "smoke",
+  "args": [],
+  "commit": {
+    "sha": "509fd94756e5567921c4c2587d8f7345da858d80",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "https://nusmodfinder.rcn.sh",
+  "read": [],
+  "written": [],
+  "requests": {
+    "/health": 2,
+    "/": 1,
+    "/module/SP2402": 1,
+    "/search": 1,
+    "/facets": 1
+  },
+  "versions": {
+    "versionId": "cf035928-df32-4b6d-881a-2eb4f09931d8",
+    "tag": "509fd94"
+  },
+  "bookmark": null,
+  "details": {
+    "checks": [
+      {
+        "name": "/health",
+        "pass": true,
+        "detail": "tag 509fd94, data version 71e3c5548379, production bundle"
+      },
+      {
+        "name": "/",
+        "pass": true,
+        "detail": "200 with the CSP header"
+      },
+      {
+        "name": "/module/SP2402",
+        "pass": true,
+        "detail": "\"Science & Technology Industry Insights II\""
+      },
+      {
+        "name": "/search",
+        "pass": true,
+        "detail": "SP2402 in the top 5, a cache miss, not degraded"
+      },
+      {
+        "name": "/facets",
+        "pass": true,
+        "detail": "200"
+      }
+    ],
+    "expect": "509fd94756e5567921c4c2587d8f7345da858d80"
+  },
+  "exitCode": 0,
+  "message": "5 of 5 checks pass",
+  "outcome": "ok"
+}

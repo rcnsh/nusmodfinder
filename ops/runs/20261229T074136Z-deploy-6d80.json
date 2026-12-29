@@ -1,0 +1,118 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:41:36.653Z",
+  "finishedAt": "2026-12-29T07:42:19.068Z",
+  "script": "deploy",
+  "args": [],
+  "commit": {
+    "sha": "509fd94756e5567921c4c2587d8f7345da858d80",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "nusmodfinder",
+  "read": [
+    {
+      "what": "D1 rows (the guard, over the D1 REST query: modules and catalogue_only with every column, and the schema check)",
+      "estimate": 21386,
+      "actual": 21491
+    }
+  ],
+  "written": [],
+  "requests": {
+    "wrangler whoami --json": 1,
+    "wrangler versions upload": 1,
+    "wrangler deployments status": 1,
+    "wrangler versions deploy": 1,
+    "wrangler triggers deploy": 1
+  },
+  "versions": {
+    "tag": "509fd94",
+    "dataVersion": "71e3c5548379",
+    "catalogueKey": "95c013d32764",
+    "versionId": "cf035928-df32-4b6d-881a-2eb4f09931d8",
+    "startupMs": 2,
+    "previousVersionId": "6054ccdc-551a-4207-af16-16cbfbe6a981",
+    "deployTag": "deploy/20261229T074211Z-cf035928"
+  },
+  "bookmark": null,
+  "details": {
+    "preflight": [
+      {
+        "name": "git",
+        "status": "ok",
+        "message": "HEAD 509fd94 is on origin/main, at its tip"
+      },
+      {
+        "name": "ci",
+        "status": "ok",
+        "message": "CI run 52472479807 succeeded"
+      },
+      {
+        "name": "vars",
+        "status": "ok",
+        "message": "only DENSE_BACKEND"
+      },
+      {
+        "name": "bundle",
+        "status": "ok",
+        "message": "production, 6929 rows, data version 71e3c5548379, sha256 b34f62fe3f57"
+      },
+      {
+        "name": "corpus manifest",
+        "status": "ok",
+        "message": "prod-2026-2027-20261229: data version 71e3c5548379 and catalogueKey 95c013d32764 follow it; the catalogue files are fresh"
+      },
+      {
+        "name": "year check",
+        "status": "ok",
+        "message": "2026-2027: the year's sources agree (2 notes: YST Sem 2: 2025/26's page (YST hasn't published 2026/27's) …)"
+      },
+      {
+        "name": "source inputs",
+        "status": "ok",
+        "message": "no source-derived input changed since deploy/20261225T154147Z-6054ccdc"
+      },
+      {
+        "name": "startup",
+        "status": "ok",
+        "message": "wrangler check startup passed"
+      }
+    ],
+    "guard": [
+      {
+        "name": "rowsKey",
+        "ok": true,
+        "d1": "53f9e852c23decb3917fcbbb21d3d9ef5c8023b606e342f620cb68f1e464fe32",
+        "expected": "53f9e852c23decb3917fcbbb21d3d9ef5c8023b606e342f620cb68f1e464fe32"
+      },
+      {
+        "name": "dataVersion",
+        "ok": true,
+        "d1": "71e3c5548379",
+        "expected": "71e3c5548379"
+      },
+      {
+        "name": "rowHashes",
+        "ok": true,
+        "d1": "none",
+        "expected": "none"
+      },
+      {
+        "name": "catalogueKey",
+        "ok": true,
+        "d1": "95c013d32764",
+        "expected": "95c013d32764"
+      },
+      {
+        "name": "catalogueRows",
+        "ok": true,
+        "d1": "none",
+        "expected": "none"
+      }
+    ],
+    "tagPushed": true
+  },
+  "exitCode": 0,
+  "message": null,
+  "outcome": "ok"
+}

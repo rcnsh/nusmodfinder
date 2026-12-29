@@ -1,0 +1,53 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:41:09.982Z",
+  "finishedAt": "2026-12-29T07:41:19.534Z",
+  "script": "ingest",
+  "args": [
+    "--d1-only"
+  ],
+  "commit": {
+    "sha": "509fd94756e5567921c4c2587d8f7345da858d80",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "http://127.0.0.1:62436 (wrangler dev --remote (production D1, Vectorize and Workers AI bindings) on 127.0.0.1:62436)",
+  "read": [
+    {
+      "what": "D1 rows (ingest and delete calls; /admin/hashes and facets not metered)",
+      "estimate": null,
+      "actual": 2143
+    }
+  ],
+  "written": [
+    {
+      "what": "D1 rows (estimate: charged to the write budget, with FTS)",
+      "estimate": 16430,
+      "actual": 10602
+    }
+  ],
+  "requests": {
+    "/admin/hashes": 1,
+    "/admin/catalogue": 4,
+    "/admin/ingest": 38,
+    "/admin/delete": 1,
+    "/admin/facets": 1
+  },
+  "versions": {
+    "dataVersion": "71e3c5548379"
+  },
+  "bookmark": "00000622-00000000-00005150-a8755c1936b52bbc02b0f789e0402ff9",
+  "details": {
+    "bookmarkRecord": "20261229T074024Z-d1-bookmark-4074.json",
+    "preflight": "20261229T074016Z-deploy-preflight-b5bd.json",
+    "corpus": {
+      "release": "prod-2026-2027-20261229",
+      "sha256": "c7c46cff03a44ab9089c3f1e6376ca39fc488b07ebcff628f7eaa9ab4320f1fe"
+    },
+    "mode": "d1-only",
+    "status": "done"
+  },
+  "exitCode": 0,
+  "message": "done (D1 only)     1890 rows written, 83 deleted, 2143 rows read, 16430 rows charged (10602 reported by D1); data version 71e3c5548379 = src/data-version.json; no Vectorize or Workers AI call",
+  "outcome": "ok"
+}

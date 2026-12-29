@@ -1,0 +1,30 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:40:24.163Z",
+  "finishedAt": "2026-12-29T07:40:25.992Z",
+  "script": "d1:bookmark",
+  "args": [],
+  "commit": {
+    "sha": "509fd94756e5567921c4c2587d8f7345da858d80",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "nusmods-apac",
+  "read": [
+    {
+      "what": "D1 Time Travel bookmark (no table rows)",
+      "estimate": 0,
+      "actual": 0
+    }
+  ],
+  "written": [],
+  "requests": {
+    "wrangler d1 time-travel info": 1
+  },
+  "versions": {},
+  "bookmark": "00000622-00000000-00005150-a8755c1936b52bbc02b0f789e0402ff9",
+  "details": {},
+  "exitCode": 0,
+  "message": null,
+  "outcome": "ok"
+}

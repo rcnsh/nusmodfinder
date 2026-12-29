@@ -1,0 +1,38 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:45:46.158Z",
+  "finishedAt": "2026-12-29T07:46:01.894Z",
+  "script": "verify",
+  "args": [],
+  "commit": {
+    "sha": "509fd94756e5567921c4c2587d8f7345da858d80",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "http://127.0.0.1:63628 (wrangler dev --remote (production D1, Vectorize and Workers AI bindings) on 127.0.0.1:63628)",
+  "read": [
+    {
+      "what": "D1 rows (/admin/verify)",
+      "estimate": null,
+      "actual": 6929
+    },
+    {
+      "what": "Vectorize ids listed (wrangler vectorize list-vectors)",
+      "estimate": null,
+      "actual": 6929
+    }
+  ],
+  "written": [],
+  "requests": {
+    "/admin/verify": 1,
+    "wrangler vectorize list-vectors": 7
+  },
+  "versions": {},
+  "bookmark": null,
+  "details": {
+    "mode": "post-standby"
+  },
+  "exitCode": 0,
+  "message": "D1 and Vectorize agree",
+  "outcome": "ok"
+}
