@@ -1,0 +1,44 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:09:03.029Z",
+  "finishedAt": "2026-12-29T07:09:07.305Z",
+  "script": "eval:embed",
+  "args": [
+    "--texts",
+    ".data/vectors/missing-production.json",
+    "--out",
+    ".data/vectors/extra-production.json"
+  ],
+  "commit": {
+    "sha": "1280f6734440870026da54925e269b782ef7c030",
+    "dirty": true,
+    "diffSha256": "5dabfc9ec2a003ddce434ae9646604346a0e77bf8f81a388b5aa1d4309aad2d5"
+  },
+  "target": "api.cloudflare.com Workers AI REST (@cf/baai/bge-small-en-v1.5)",
+  "read": [
+    {
+      "what": "Workers AI neurons (vectors:production; estimated from tokens)",
+      "estimate": 101.7,
+      "actual": null
+    }
+  ],
+  "written": [],
+  "requests": {
+    "/ai/run/@cf/baai/bge-small-en-v1.5": 3
+  },
+  "versions": {},
+  "bookmark": null,
+  "details": {
+    "mode": "production vectors",
+    "estimate": {
+      "texts": 259,
+      "tokens": 55252,
+      "neurons": 101.7,
+      "requests": 3
+    },
+    "texts": 259
+  },
+  "exitCode": 0,
+  "message": "exited before the record was finished",
+  "outcome": "ok"
+}
