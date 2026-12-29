@@ -26,15 +26,15 @@
     },
     "production": {
       "corpus": "production",
-      "embedding": "emb-bge-small-v1-x5dccd3e3",
+      "embedding": "emb-bge-small-v1-xfe5ce389",
       "model": "@cf/baai/bge-small-en-v1.5",
-      "count": 6818,
-      "dataVersion": "7eb77cf0828b",
-      "rowsKey": "4193fd99547e918ebf5984240df9864d62f01f9f588016e9bf570a978983b171",
-      "sha256": "45121dab840824884f65f6448e0bdfd6d2e5cee79f22665c1e4323f54c95494a",
-      "bytes": 10758136,
-      "release": "vec-production-7eb77cf0828b-emb-bge-small-v1-x5dccd3e3",
-      "asset": "vec-production-7eb77cf0828b-emb-bge-small-v1-x5dccd3e3.bin"
+      "count": 6929,
+      "dataVersion": "71e3c5548379",
+      "rowsKey": "53f9e852c23decb3917fcbbb21d3d9ef5c8023b606e342f620cb68f1e464fe32",
+      "sha256": "b34f62fe3f577d6e1626dd2d8dc97157e80ba2444940b853f3001a056493b4b5",
+      "bytes": 10933264,
+      "release": "vec-production-71e3c5548379-emb-bge-small-v1-xfe5ce389",
+      "asset": "vec-production-71e3c5548379-emb-bge-small-v1-xfe5ce389.bin"
     }
   }
 }

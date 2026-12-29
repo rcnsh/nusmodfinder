@@ -1,6 +1,6 @@
 {
   "schema": "vnm-corpus-manifest/1",
-  "current": "prod-2026-2027-20261112",
+  "current": "prod-2026-2027-20261229",
   "corpora": {
     "prod-2026-2027-20261104": {
       "year": "2026-2027",
@@ -17,6 +17,14 @@
       "sha256": "7dbf2238c7b82fc331f99a19f048e516866b97dd0d76ca3804ad5ff4cc50e40e",
       "bytes": 18957964,
       "fetchedAt": "2026-11-12T11:33:24.364Z"
+    },
+    "prod-2026-2027-20261229": {
+      "year": "2026-2027",
+      "release": "prod-2026-2027-20261229",
+      "asset": "2026-2027-moduleInfo.json.gz",
+      "sha256": "c7c46cff03a44ab9089c3f1e6376ca39fc488b07ebcff628f7eaa9ab4320f1fe",
+      "bytes": 19167499,
+      "fetchedAt": "2026-12-29T07:08:42.425Z"
     }
   }
 }

@@ -1,0 +1,36 @@
+{
+  "schema": "vnm-run/1",
+  "time": "2026-12-29T07:08:43.671Z",
+  "finishedAt": "2026-12-29T07:08:48.945Z",
+  "script": "corpus publish",
+  "args": [
+    "publish",
+    "--new-data-version"
+  ],
+  "commit": {
+    "sha": "1280f6734440870026da54925e269b782ef7c030",
+    "dirty": false,
+    "diffSha256": null
+  },
+  "target": "GitHub release prod-2026-2027-20261229",
+  "read": [],
+  "written": [
+    {
+      "what": "GitHub release asset",
+      "estimate": null,
+      "actual": 1
+    }
+  ],
+  "requests": {
+    "gh release create": 1
+  },
+  "versions": {
+    "release": "prod-2026-2027-20261229",
+    "dataVersion": "71e3c5548379"
+  },
+  "bookmark": null,
+  "details": {},
+  "exitCode": 0,
+  "message": null,
+  "outcome": "ok"
+}
