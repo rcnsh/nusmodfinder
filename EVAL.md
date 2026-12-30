@@ -90,6 +90,8 @@ change is compared with is the commit `SHIPPED_BASELINE` names in
    npm run eval:report -- --holdout --run cand --baseline shipped-<sha7> [--change-kind <kind>]
    ```
    The verdict appends one row to the ledger, pass or fail. Commit the ledger at once.
+   Before a retry, count the holdout lists that differ from the failed candidate; if almost none
+   do, the look will tell you nothing (one retry differed in 1 of 81).
    A change that a no-look route covers skips this step and takes the route's checks and count
    instead (below).
 4. **Rewrite the lock with its evidence**, in the PR that ships the change:

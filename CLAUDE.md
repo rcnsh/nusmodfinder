@@ -40,6 +40,9 @@ npm run reviews -- crawl | score | build        # course review scores (docs/dat
 
 Commit before `eval:lock -- --check`: it reads committed content only.
 
+Run checks on the Node in `.nvmrc` (22), as CI does: it prints an experimental warning for
+`node:sqlite` that newer versions don't, which breaks tests that read stderr.
+
 ## Rules that bite
 
 - **Ranking changes pass the eval gate.** Run `npm run eval:lock -- --check` on any change to
@@ -56,6 +59,14 @@ Commit before `eval:lock -- --check`: it reads committed content only.
   - The inline script's CSP hash: `test/web/source.node.test.js` prints the new one.
   - Aria snapshots: `VNM_ARIA_UPDATE=1 npx playwright test aria --project chromium`.
   - Data manifests (`data/vectors.json`, `data/corpus.json`): rebuilt by their scripts, never by hand.
+- **Don't rewrite history.** Commit hashes are pinned in eval baselines, the schema-rebuild recipe,
+  deploy tags and encrypted run names (bound into the AES-GCM AAD). A rewrite must remap each one
+  (`git grep -nE '[0-9a-f]{7,40}'`), re-encrypt renamed runs with the holdout key, and keep
+  branch-only commits the eval reads as parentless snapshot tags.
+- **Keep the tags.** The eval extracts ranker files from `eval-v0`, `parse-reference`,
+  `typo-corrector` and `embedding-text-v1` to `v3` (all but `eval-v0` are parentless snapshots no
+  branch holds), releases hang off `vec-*`, `prod-*`, `sources-*`, `emb-*` and `data-*`, and
+  rollback reads `deploy/*`. Never delete one in a clean-up.
 - **`vnm-` identifiers stay** (schema ids, seeds, temp dirs, storage keys): they sit inside
   sealed-set hashes, the bundle and the pinned ranker hash (ADR 0009).
 - **Migrations are append-only.** Add the next numbered file; never rename, edit or squash an
@@ -80,6 +91,8 @@ Commit before `eval:lock -- --check`: it reads committed content only.
   `<!-- pointer -->` sentences hold no number, and README commands exist. Other tests read named
   headings (`docs/data.md` "## Re-ingesting", `docs/cost.md`, ADR 0003's "No-look routes" and
   "Shipped-ranker pin", `docs/year-refresh/README.md` sections); grep `test/` before renaming one.
+- **Tests over production data assert invariants**, never counts or course names: a NUSMods refresh
+  changes them.
 - **Years in code** live only in `scripts/lib.mjs`, `public/year.js` and the header in
   `public/index.html`; `test/year-scan.node.test.js` fails on any other.
 - **Exchange-mode rules are data.** Change `data/ng-restrictions-<year>.json` through its builder,
